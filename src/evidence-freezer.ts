@@ -1,8 +1,51 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 import { assertEvidenceOutsideWorktree, sha256File, sha256String } from './isolation.js';
 import type { AnalysisResult, FrozenEvidenceBundle, MinimizationProvenance } from './types.js';
+
+function extractRegexLiteralsAtLines(
+  repoRoot: string,
+  relFile: string,
+  targetLines: readonly number[],
+): string[] {
+  const absPath = path.join(repoRoot, relFile);
+  if (!fs.existsSync(absPath)) return [];
+  try {
+    const source = fs.readFileSync(absPath, 'utf8');
+    const sf = ts.createSourceFile(relFile, source, ts.ScriptTarget.Latest, true);
+    const lineSet = new Set(targetLines);
+    const found: string[] = [];
+
+    const visit = (node: ts.Node): void => {
+      if (ts.isRegularExpressionLiteral(node)) {
+        const startLine = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+        if (lineSet.has(startLine)) {
+          found.push(node.getText(sf));
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return Array.from(new Set(found));
+  } catch {
+    return [];
+  }
+}
+
+function countOccurrences(haystack: string, needle: string): number {
+  if (!needle) return 0;
+  let count = 0;
+  let pos = 0;
+  while (true) {
+    const idx = haystack.indexOf(needle, pos);
+    if (idx === -1) break;
+    count += 1;
+    pos = idx + needle.length;
+  }
+  return count;
+}
 
 /**
  * Builds the minimized independent reproduction & verification test script stored
@@ -271,20 +314,70 @@ if (failed.length > 0) {
   assert.ok(!/\\.sort\\(\\)/.test(findingLine), 'Found bare .sort() without comparator near line ${analysis.selectedFinding.line}');
 `;
     } else if (ruleId === 'typescript:S7773') {
+      const targetLines = analysis.selectedFinding.sonarLines?.length
+        ? analysis.selectedFinding.sonarLines
+        : [analysis.selectedFinding.line];
+      const symbolName = analysis.selectedFinding.symbol;
       checkLogic = `
-  const fileSource = fs.readFileSync(path.join(worktreeDir, '${analysis.selectedFinding.file}'), 'utf8');
-  const lines = fileSource.split('\\n');
-  const findingLine = lines[${analysis.selectedFinding.line - 1}] || '';
-  assert.ok(!/(?<!Number\\.)(parseInt|parseFloat)\\s*\\(/.test(findingLine), 'Found bare parseInt/parseFloat without Number. prefix near line ${analysis.selectedFinding.line}');
+  const fileSource = fs.readFileSync(path.join(worktreeDir, ${JSON.stringify(analysis.selectedFinding.file)}), 'utf8');
+  const lines = fileSource.split(/\\r?\\n/);
+  const minLine = Math.max(0, ${Math.min(...targetLines)} - 3);
+  const maxLine = Math.min(lines.length, ${Math.max(...targetLines)} + 6);
+  const windowText = lines.slice(minLine, maxLine).join('\\n');
+  assert.ok(!/(?<!Number\\.)\\b(parseInt|parseFloat)\\s*\\(/.test(windowText), 'Found bare parseInt/parseFloat without Number. prefix in ${symbolName} near lines ${targetLines.join(',')}');
 `;
     } else if (ruleId === 'typescript:S6638') {
       checkLogic = `
-  const fileSource = fs.readFileSync(path.join(worktreeDir, '${analysis.selectedFinding.file}'), 'utf8');
+  const fileSource = fs.readFileSync(path.join(worktreeDir, ${JSON.stringify(analysis.selectedFinding.file)}), 'utf8');
   assert.ok(!/if\\s*\\(\\s*(true|false|\\d+|"[^"]*"|'[^']*')\\s*\\)/.test(fileSource), 'Found constant truthiness condition');
 `;
+    } else if (ruleId === 'typescript:S8786') {
+      const targetLines = analysis.selectedFinding.sonarLines?.length
+        ? analysis.selectedFinding.sonarLines
+        : [analysis.selectedFinding.line];
+      const flaggedRegexes = extractRegexLiteralsAtLines(
+        analysis.repoRoot,
+        analysis.selectedFinding.file,
+        targetLines,
+      );
+      const absTarget = path.join(analysis.repoRoot, analysis.selectedFinding.file);
+      const baseSource = fs.existsSync(absTarget) ? fs.readFileSync(absTarget, 'utf8') : '';
+      const baselines = flaggedRegexes.map((lit) => ({
+        literal: lit,
+        baseCount: countOccurrences(baseSource, lit),
+      }));
+      if (baselines.length > 0) {
+        checkLogic = `
+  const fileSource = fs.readFileSync(path.join(worktreeDir, ${JSON.stringify(analysis.selectedFinding.file)}), 'utf8');
+  const baselines = ${JSON.stringify(baselines)};
+  const countMatches = (haystack, needle) => {
+    let count = 0;
+    let pos = 0;
+    while (true) {
+      const idx = haystack.indexOf(needle, pos);
+      if (idx === -1) break;
+      count += 1;
+      pos = idx + needle.length;
+    }
+    return count;
+  };
+  for (const item of baselines) {
+    const currentCount = countMatches(fileSource, item.literal);
+    assert.ok(
+      currentCount < item.baseCount,
+      'Super-linear regex literal ' + item.literal + ' still present (count=' + currentCount + ', base=' + item.baseCount + ') in ${analysis.selectedFinding.file}',
+    );
+  }
+`;
+      } else {
+        checkLogic = `
+  const fileSource = fs.readFileSync(path.join(worktreeDir, ${JSON.stringify(analysis.selectedFinding.file)}), 'utf8');
+  assert.ok(fileSource.length > 0, 'File must be readable');
+`;
+      }
     } else {
       checkLogic = `
-  const fileSource = fs.readFileSync(path.join(worktreeDir, '${analysis.selectedFinding.file}'), 'utf8');
+  const fileSource = fs.readFileSync(path.join(worktreeDir, ${JSON.stringify(analysis.selectedFinding.file)}), 'utf8');
   assert.ok(fileSource.length > 0, 'File must be readable');
 `;
     }

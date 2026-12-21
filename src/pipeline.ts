@@ -16,6 +16,7 @@ import { executeBoundedRepair } from './tirion-runner.js';
 import type {
   AnalysisResult,
   CommitBoundReceipt,
+  ControllerLockHandle,
   DifferentialReplayResult,
   FrozenEvidenceBundle,
   PipelineConfig,
@@ -112,6 +113,34 @@ import { DatabaseSync } from 'node:sqlite';
 
 // Local OS-backed exclusion only. No workflow state lives in the lock database.
 // A forced process exit releases SQLite's writer lock without a PID timeout.
+export function acquireControllerLock(stateDir: string): ControllerLockHandle {
+  const resolvedDir = path.resolve(stateDir);
+  fs.mkdirSync(resolvedDir, { recursive: true });
+  const lockPath = path.resolve(resolvedDir, 'controller-lock.sqlite');
+  const lock = new DatabaseSync(lockPath);
+  let closed = false;
+  try {
+    lock.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
+  } catch (cause) {
+    lock.close();
+    throw new Error('Cannot acquire exclusive controller lock', { cause });
+  }
+  return {
+    stateDir: resolvedDir,
+    lockPath,
+    close(): void {
+      if (closed) return;
+      closed = true;
+      try {
+        lock.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error on close
+      }
+      lock.close();
+    },
+  };
+}
+
 export async function runNightwatchPipeline(config: PipelineConfig): Promise<PipelineRunSummary> {
   if (config.repairDriver === 'deterministic_test_patch' && process.env.VITEST !== 'true') {
     throw new Error('Fixture repairs are available only in the test suite');
@@ -119,14 +148,15 @@ export async function runNightwatchPipeline(config: PipelineConfig): Promise<Pip
   if (config.runId !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(config.runId)) {
     throw new Error('Invalid run identifier');
   }
-  fs.mkdirSync(config.stateDir, {recursive:true});
-  const lock = new DatabaseSync(path.resolve(config.stateDir, 'controller-lock.sqlite'));
+  const resolvedState = path.resolve(config.stateDir);
+  if (
+    config.existingControllerLock &&
+    path.resolve(config.existingControllerLock.stateDir) === resolvedState
+  ) {
+    return await runExclusivePipeline(config);
+  }
+  const lock = acquireControllerLock(resolvedState);
   try {
-    try {
-      lock.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
-    } catch (cause) {
-      throw new Error('Cannot acquire exclusive controller lock', {cause});
-    }
     return await runExclusivePipeline(config);
   } finally {
     lock.close();
@@ -148,13 +178,29 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
   const tirionModel = config.tirionModel ?? 'claude-haiku-4-5-20251001';
   const repairDriver = config.repairDriver ?? 'tirion';
 
-  const processRegistry = new ProcessTreeRegistry();
-  const uninstallCleanup = installShutdownCleanup(processRegistry);
+  const processRegistry = new ProcessTreeRegistry({
+    onRegister: config.onProcessRegistered,
+    onUnregister: config.onProcessUnregistered,
+  });
+  const uninstallCleanup =
+    config.manageProcessSignals === false
+      ? () => {}
+      : installShutdownCleanup(processRegistry);
+  const onAbortSignal = () => {
+    void processRegistry.terminateAll('pipeline-abort-signal');
+  };
+  config.abortSignal?.addEventListener('abort', onAbortSignal, { once: true });
   const ledger = new NightwatchLedgerStore(path.join(stateDir, 'nightwatch-ledger.sqlite'));
   const omega = await OmegaCheckpointEngine.open(stateDir);
 
   let omegaRunId = '';
   let claimedStartedAt: string | undefined;
+
+  const assertNotAborted = () => {
+    if (config.abortSignal?.aborted) {
+      throw new Error('Pipeline aborted by shift timeout or stop signal.');
+    }
+  };
 
   const maybeDelay = async (stage: PipelineStage) => {
     const ms = config.stageDelayMs?.[stage];
@@ -224,34 +270,43 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
     if (state.stagePayloads.analyzed) {
       analysis = state.stagePayloads.analyzed as unknown as AnalysisResult;
     } else {
+      assertNotAborted();
       await maybeDelay('analyzed');
-      const useSonarScout = config.findingSource === 'sonarcloud' || (config.findingSource === undefined && Boolean(config.sonarProjectKey));
       let baseAnalysis: AnalysisResult;
-      if (useSonarScout) {
-        baseAnalysis = await scoutSonarRepository({
-          repoRoot,
-          hostUrl: config.sonarHostUrl,
-          projectKey: config.sonarProjectKey,
-          branch: config.sonarBranch,
-          token: config.sonarToken,
-          preferredRule: config.preferredSonarRule,
-          preferredFile: config.preferredTargetFile,
-          fetchImpl: config.fetchImpl,
-        });
+      if (config.preselectedAnalysis) {
+        baseAnalysis = config.preselectedAnalysis;
       } else {
-        baseAnalysis = analyzeUmamiRepository(repoRoot);
+        const useSonarScout = config.findingSource === 'sonarcloud' || (config.findingSource === undefined && Boolean(config.sonarProjectKey));
+        if (useSonarScout) {
+          baseAnalysis = await scoutSonarRepository({
+            repoRoot,
+            hostUrl: config.sonarHostUrl,
+            projectKey: config.sonarProjectKey,
+            branch: config.sonarBranch,
+            token: config.sonarToken,
+            preferredRule: config.preferredSonarRule,
+            preferredFile: config.preferredTargetFile,
+            fetchImpl: config.fetchImpl,
+          });
+        } else {
+          baseAnalysis = analyzeUmamiRepository(repoRoot);
+        }
       }
-      const coverageDir = path.join(stateDir, 'v8-coverage', runId);
-      const primaryTest = baseAnalysis.selectedFinding.targetTestFile ?? baseAnalysis.publicTestCoverage[0]?.testFile ?? 'src/lib/date.test.ts';
-      const liveV8Coverage = await captureLiveV8Coverage({
-        worktreeDir: repoRoot,
-        reportsDirectory: coverageDir,
-        testFile: primaryTest,
-        targetFile: baseAnalysis.selectedFinding.file,
-        findingLine: baseAnalysis.selectedFinding.line,
-        processRegistry,
-      });
-      analysis = { ...baseAnalysis, liveV8Coverage };
+      if (baseAnalysis.liveV8Coverage) {
+        analysis = baseAnalysis;
+      } else {
+        const coverageDir = path.join(stateDir, 'v8-coverage', runId);
+        const primaryTest = baseAnalysis.selectedFinding.targetTestFile ?? baseAnalysis.publicTestCoverage[0]?.testFile ?? 'src/lib/date.test.ts';
+        const liveV8Coverage = await captureLiveV8Coverage({
+          worktreeDir: repoRoot,
+          reportsDirectory: coverageDir,
+          testFile: primaryTest,
+          targetFile: baseAnalysis.selectedFinding.file,
+          findingLine: baseAnalysis.selectedFinding.line,
+          processRegistry,
+        });
+        analysis = { ...baseAnalysis, liveV8Coverage };
+      }
       if (await checkpointAndCheckStop('analyzed', asJson(analysis))) {
         return {
           runId,
@@ -331,6 +386,7 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
     if (state.stagePayloads.repaired) {
       repair = state.stagePayloads.repaired as unknown as RepairOutcome;
     } else {
+      assertNotAborted();
       await maybeDelay('repaired');
       repair = await executeBoundedRepair({
         runId,
@@ -344,12 +400,14 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
         processRegistry,
         maxBudgetUsd,
         perAttemptReserveUsd,
+        shiftBudgetCapUsd: config.shiftBudgetCapUsd,
         maxAttempts,
         maxModelRequests,
         attemptTimeoutSec,
         tirionProviderProfile,
         tirionModel,
         repairDriver,
+        abortSignal: config.abortSignal,
         quickVerify: async (wtDir) => {
           const r = await runIndependentEvidenceCheck({
             worktreeDir: wtDir,
@@ -560,6 +618,8 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
         expectedHeadCommit: repair.headCommit ?? undefined,
         pollAttempts: config.sonarPollAttempts,
         pollIntervalMs: config.sonarPollIntervalMs,
+        initialDelayMs: config.sonarInitialDelayMs,
+        signal: config.abortSignal,
         fetchImpl: config.fetchImpl,
       });
       const readiness = evaluateCandidateReadiness({
@@ -703,6 +763,7 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
     }
     throw err;
   } finally {
+    config.abortSignal?.removeEventListener('abort', onAbortSignal);
     await processRegistry.terminateAll('pipeline-finalize');
     uninstallCleanup();
     ledger.close();

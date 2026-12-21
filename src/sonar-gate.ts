@@ -1,4 +1,9 @@
 import { redactSecrets } from './isolation.js';
+import {
+  computeSonarPrPollDelayMs,
+  fetchWithRateLimitBackoff,
+  interruptibleSleep,
+} from './rate-limit.js';
 import type { SonarGateResult } from './types.js';
 
 export interface SonarGateOptions {
@@ -21,8 +26,14 @@ export interface SonarGateOptions {
   readonly fetchImpl?: typeof fetch;
   /** Number of evaluation attempts when polling for fresh Automatic Analysis (default 1). */
   readonly pollAttempts?: number;
-  /** Delay between poll attempts in ms (default 5000). */
+  /** Base delay between poll attempts in ms (default 5000); progressively backed off when polling. */
   readonly pollIntervalMs?: number;
+  /** Optional initial wait before the first PR poll to respect SonarCloud Automatic Analysis startup delay. */
+  readonly initialDelayMs?: number;
+  /** Optional AbortSignal to stop polling cleanly on shift shutdown or task timeout. */
+  readonly signal?: AbortSignal;
+  /** Optional callback invoked when waiting due to HTTP 429/503 rate limits. */
+  readonly onRateLimitWait?: (waitMs: number, reason: string) => void | Promise<void>;
 }
 
 interface SonarPrListEntry {
@@ -52,10 +63,6 @@ interface SonarQualityGateResponse {
   readonly commitSha?: string;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function shouldRetryAttempt(result: SonarGateResult): boolean {
   // Retry only when analysis is still pending — no gate status yet, NONE, or SHA not bound
   return (
@@ -79,14 +86,41 @@ async function executeOnceAttempt(params: {
   fetchFn: typeof fetch;
   timeoutMs: number;
   checkedAt: string;
+  signal?: AbortSignal;
+  onRateLimitWait?: (waitMs: number, reason: string) => void | Promise<void>;
+  isMockFetch: boolean;
 }): Promise<SonarGateResult> {
-  const { hostUrl, projectKey, token, pullRequestKey, expectedHeadCommit, fetchFn, timeoutMs, checkedAt } =
-    params;
+  const {
+    hostUrl,
+    projectKey,
+    token,
+    pullRequestKey,
+    expectedHeadCommit,
+    fetchFn,
+    timeoutMs,
+    checkedAt,
+    signal,
+    onRateLimitWait,
+    isMockFetch,
+  } = params;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   // Declared outside try so catch block can reference it
   let prAnalysisDate: string | null = null;
+
+  const rateLimitedGet = (url: string, headers: Record<string, string>) =>
+    fetchWithRateLimitBackoff(
+      url,
+      { method: 'GET', headers },
+      {
+        fetchImpl: fetchFn,
+        timeoutMs,
+        maxRetries: 2,
+        baseDelayMs: isMockFetch ? 10 : 2_000,
+        maxDelayMs: 60_000,
+        signal,
+        onRateLimitWait,
+      },
+    );
 
   try {
     // Build auth headers — token is optional (public SonarCloud projects work without it)
@@ -103,11 +137,7 @@ async function executeOnceAttempt(params: {
     try {
       const prListUrl = new URL('/api/project_pull_requests/list', hostUrl);
       prListUrl.searchParams.set('project', projectKey);
-      const prListResp = await fetchFn(prListUrl.toString(), {
-        method: 'GET',
-        headers: baseHeaders,
-        signal: controller.signal,
-      });
+      const prListResp = await rateLimitedGet(prListUrl.toString(), baseHeaders);
       if (prListResp.ok) {
         const prListBody = (await prListResp.json()) as SonarPrListResponse;
         if (Array.isArray(prListBody?.pullRequests)) {
@@ -131,11 +161,7 @@ async function executeOnceAttempt(params: {
     gateUrl.searchParams.set('projectKey', projectKey);
     gateUrl.searchParams.set('pullRequest', pullRequestKey);
 
-    const gateResp = await fetchFn(gateUrl.toString(), {
-      method: 'GET',
-      headers: baseHeaders,
-      signal: controller.signal,
-    });
+    const gateResp = await rateLimitedGet(gateUrl.toString(), baseHeaders);
 
     if (!gateResp.ok) {
       return {
@@ -175,11 +201,7 @@ async function executeOnceAttempt(params: {
       issuesUrl.searchParams.set('pullRequest', pullRequestKey);
       issuesUrl.searchParams.set('resolved', 'false');
       issuesUrl.searchParams.set('ps', '1');
-      const issuesResp = await fetchFn(issuesUrl.toString(), {
-        method: 'GET',
-        headers: baseHeaders,
-        signal: controller.signal,
-      });
+      const issuesResp = await rateLimitedGet(issuesUrl.toString(), baseHeaders);
       if (issuesResp.ok) {
         const issuesBody = (await issuesResp.json()) as SonarIssuesCountResponse;
         if (typeof issuesBody?.total === 'number') {
@@ -313,8 +335,6 @@ async function executeOnceAttempt(params: {
       recommendedPrState: 'draft',
       checkedAt,
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -385,12 +405,42 @@ export async function evaluateSonarPrCandidateGate(
   }
 
   const fetchFn = options.fetchImpl ?? globalThis.fetch;
+  const isMockFetch = options.fetchImpl !== undefined;
+  const initialDelayMs = options.initialDelayMs ?? 0;
+
+  if (initialDelayMs > 0) {
+    const waited = await interruptibleSleep(initialDelayMs, { signal: options.signal });
+    if (!waited.completed) {
+      return {
+        status: 'unavailable',
+        graphAvailable: false,
+        commitBound: false,
+        expectedHeadCommit,
+        analyzedCommitSha: null,
+        hostUrl,
+        projectKey,
+        pullRequestKey,
+        qualityGateStatus: null,
+        newIssuesCount: null,
+        analysisDate: null,
+        reason: 'Sonar PR gate poll interrupted before initial check; PR candidate kept in draft state.',
+        recommendedPrState: 'draft',
+        checkedAt: new Date().toISOString(),
+      };
+    }
+  }
 
   let lastResult!: SonarGateResult;
 
   for (let attempt = 0; attempt < pollAttempts; attempt++) {
     if (attempt > 0) {
-      await sleep(pollIntervalMs);
+      const delayMs = isMockFetch
+        ? pollIntervalMs
+        : computeSonarPrPollDelayMs(attempt - 1, pollIntervalMs, 60_000);
+      const waited = await interruptibleSleep(delayMs, { signal: options.signal });
+      if (!waited.completed) {
+        break;
+      }
     }
 
     lastResult = await executeOnceAttempt({
@@ -402,10 +452,13 @@ export async function evaluateSonarPrCandidateGate(
       fetchFn,
       timeoutMs,
       checkedAt: new Date().toISOString(),
+      signal: options.signal,
+      onRateLimitWait: options.onRateLimitWait,
+      isMockFetch,
     });
 
     // Only retry when analysis is still pending and more attempts remain
-    if (attempt < pollAttempts - 1 && shouldRetryAttempt(lastResult)) {
+    if (attempt < pollAttempts - 1 && shouldRetryAttempt(lastResult) && !options.signal?.aborted) {
       continue;
     }
     break;

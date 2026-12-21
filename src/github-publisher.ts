@@ -343,6 +343,116 @@ export interface GitHubPrHeadState {
   readonly state: string;
 }
 
+export interface OpenGitHubPrInfo {
+  readonly number: number;
+  readonly url: string;
+  readonly headRefName: string;
+  readonly headRefOid: string;
+  readonly isDraft: boolean;
+  readonly state: string;
+  readonly title: string;
+  readonly body: string;
+}
+
+/**
+ * Read-only query listing open PRs on an allowlisted fork repository.
+ * Used by the overnight scheduler to reuse existing open PRs (such as earlier tasks)
+ * rather than modifying or duplicating them.
+ */
+export function listOpenGitHubPrs(params: {
+  readonly repoFullName: string;
+  readonly allowedRepos?: ReadonlySet<string>;
+  readonly ghRunner?: (args: string[], cwd: string) => string;
+  readonly cwd?: string;
+}): OpenGitHubPrInfo[] {
+  const { repoFullName, allowedRepos } = params;
+  const ghRunner = params.ghRunner ?? makeDefaultGhRunner();
+  const cwd = params.cwd ?? process.cwd();
+
+  assertAllowedPublishTarget(repoFullName, allowedRepos);
+
+  const raw = ghRunner(
+    [
+      'pr',
+      'list',
+      '--repo',
+      repoFullName,
+      '--state',
+      'open',
+      '--limit',
+      '100',
+      '--json',
+      'number,url,headRefName,headRefOid,isDraft,state,title,body',
+    ],
+    cwd,
+  );
+  const parsed = JSON.parse(raw) as unknown;
+  if (!Array.isArray(parsed)) return [];
+  return parsed.map((item) => {
+    const rec = item as Record<string, unknown>;
+    return {
+      number: Number(rec.number),
+      url: String(rec.url ?? ''),
+      headRefName: String(rec.headRefName ?? ''),
+      headRefOid: String(rec.headRefOid ?? ''),
+      isDraft: Boolean(rec.isDraft),
+      state: String(rec.state ?? 'OPEN'),
+      title: String(rec.title ?? ''),
+      body: String(rec.body ?? ''),
+    };
+  });
+}
+
+export interface ExistingPrMatch {
+  readonly pr: OpenGitHubPrInfo;
+  readonly matchKind: 'branch' | 'finding_id' | 'sonar_issue_key' | 'rule_file_symbol';
+  readonly isExternalBranch: boolean;
+}
+
+/**
+ * Checks whether an open PR on the target fork already addresses the given finding,
+ * either on the exact deterministic task branch or on an earlier task's branch.
+ */
+export function findMatchingOpenPrForFinding(params: {
+  readonly openPrs: readonly OpenGitHubPrInfo[];
+  readonly expectedBranchName: string;
+  readonly findingId: string;
+  readonly ruleId: string;
+  readonly file: string;
+  readonly symbol: string;
+  readonly sonarIssueKey?: string;
+}): ExistingPrMatch | null {
+  const { openPrs, expectedBranchName, findingId, ruleId, file, symbol, sonarIssueKey } = params;
+
+  const byBranch = openPrs.find((pr) => pr.headRefName === expectedBranchName);
+  if (byBranch) {
+    return { pr: byBranch, matchKind: 'branch', isExternalBranch: false };
+  }
+
+  for (const pr of openPrs) {
+    const text = `${pr.title}\n${pr.body}`;
+    if (findingId && text.includes(findingId)) {
+      return { pr, matchKind: 'finding_id', isExternalBranch: true };
+    }
+    if (sonarIssueKey && text.includes(sonarIssueKey)) {
+      return { pr, matchKind: 'sonar_issue_key', isExternalBranch: true };
+    }
+    if (
+      ruleId &&
+      file &&
+      symbol &&
+      symbol !== '<module>' &&
+      text.includes(ruleId) &&
+      text.includes(file) &&
+      text.includes(symbol)
+    ) {
+      return { pr, matchKind: 'rule_file_symbol', isExternalBranch: true };
+    }
+  }
+
+  return null;
+}
+
 /**
  * Read-only query for a PR's live head commit SHA and draft/open state.
  * Used by the Morning Report Approve controller to refuse stale receipts fail-closed.
