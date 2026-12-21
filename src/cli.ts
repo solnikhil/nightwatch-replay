@@ -4,6 +4,7 @@ import { NightwatchLedgerStore } from './ledger-store.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { runNightwatchPipeline } from './pipeline.js';
 import { replayStoredRun, startReportServer } from './report-server.js';
+import { fetchSonarOpenIssues, rankAllSonarIssues } from './sonar-scout.js';
 import type { PipelineStage } from './types.js';
 
 function parseArgs(argv: string[]): { command: string; flags: Record<string, string | boolean> } {
@@ -56,8 +57,33 @@ Commands:
            [--preferred-rule <ruleId>] [--preferred-file <path>] [--allow-promote-ready]
   replay   --state-dir <path> --run-id <id>
   inspect  --state-dir <path> --run-id <id>
+  scout    --repo <path> [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
   serve    --state-dir <path> [--port 4319]
 `);
+    return;
+  }
+
+  if (command === 'scout') {
+    const repoRoot = path.resolve(strFlag(flags, 'repo') ?? path.resolve(process.cwd(), '..', 'umami-reference'));
+    const hostUrl = (strFlag(flags, 'sonar-host') ?? 'https://sonarcloud.io').replace(/\/$/, '');
+    const projectKey = strFlag(flags, 'sonar-project') ?? 'solnikhil_umami';
+    const branchFlag = strFlag(flags, 'sonar-branch');
+    const fetched = await fetchSonarOpenIssues({
+      hostUrl,
+      projectKey,
+      branch: branchFlag,
+    });
+    const report = rankAllSonarIssues({
+      repoRoot,
+      hostUrl,
+      projectKey,
+      branch: fetched.branch,
+      analyzedBranchSha: fetched.analyzedBranchSha,
+      rawIssues: fetched.issues,
+      preferredRule: strFlag(flags, 'preferred-rule'),
+      preferredFile: strFlag(flags, 'preferred-file'),
+    });
+    console.log(JSON.stringify(report, null, 2));
     return;
   }
 

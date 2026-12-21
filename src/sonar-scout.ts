@@ -13,10 +13,14 @@ import { mapPublicTestCoverage } from './umami-analyzer.js';
 import type {
   AnalysisResult,
   FindingSource,
+  ReplayOracleKind,
+  SonarFullRankingReport,
+  SonarRankedIssue,
   SonarRawIssue,
   SonarScoutCandidate,
   SonarScoutRejectionCounts,
   SonarScoutReport,
+  SonarSkipReasonCode,
   StaticFinding,
 } from './types.js';
 
@@ -224,8 +228,484 @@ function findEnclosingSymbol(sourceFile: ts.SourceFile, targetLine: number): str
 }
 
 // ---------------------------------------------------------------------------
-// Triage
+// Triage & Full Per-Issue Ranking
 // ---------------------------------------------------------------------------
+
+const SEVERITY_ORDER: Readonly<Record<string, number>> = {
+  BLOCKER: 5,
+  CRITICAL: 4,
+  MAJOR: 3,
+  MINOR: 2,
+  INFO: 1,
+};
+
+const TEST_FILE_EXTS = ['.test.ts', '.test.tsx', '.spec.ts', '.spec.tsx'] as const;
+
+function buildSonarIssueUrl(hostUrl: string, projectKey: string, issueKey: string): string {
+  return `${hostUrl}/project/issues?id=${encodeURIComponent(projectKey)}&issues=${encodeURIComponent(issueKey)}&open=${encodeURIComponent(issueKey)}`;
+}
+
+function replayOracleKindForRule(rule: string): ReplayOracleKind {
+  return rule === 'typescript:S7767' ? 'behavioral_minimized' : 'static_plus_public_test';
+}
+
+function findPublicTestFile(repoRoot: string, posixRel: string): string | null {
+  const base = posixRel.replace(/\.(ts|tsx|js|jsx)$/, '');
+  for (const ext of TEST_FILE_EXTS) {
+    if (fs.existsSync(path.join(repoRoot, base + ext))) {
+      return base + ext;
+    }
+  }
+  return null;
+}
+
+function isSecurityOrHotspotIssue(issue: SonarRawIssue): boolean {
+  return (
+    issue.type === 'VULNERABILITY' ||
+    issue.type === 'SECURITY_HOTSPOT' ||
+    /^secrets:/i.test(issue.rule) ||
+    /^docker:/i.test(issue.rule) ||
+    /^githubactions:/i.test(issue.rule)
+  );
+}
+
+interface IssueGateSkip {
+  readonly code: SonarSkipReasonCode;
+  readonly reason: string;
+  readonly rejectionBucket: keyof SonarScoutRejectionCounts;
+}
+
+function evaluatePreGroupGate(params: {
+  issue: SonarRawIssue;
+  posixRel: string;
+  repoRoot: string;
+  preferredRule?: string;
+  preferredFile?: string;
+}): IssueGateSkip | null {
+  const { issue, posixRel, repoRoot, preferredRule, preferredFile } = params;
+
+  if (isSecurityOrHotspotIssue(issue)) {
+    return {
+      code: 'security_or_hotspot',
+      reason: `Excluded by safety policy: ${issue.type} / security-domain rule ${issue.rule} requires human review`,
+      rejectionBucket: 'securityOrHotspot',
+    };
+  }
+
+  if (isSensitiveFilePath(posixRel)) {
+    return {
+      code: 'sensitive_file',
+      reason: `Excluded by safety policy: '${posixRel}' matches a sensitive path pattern`,
+      rejectionBucket: 'sensitiveFile',
+    };
+  }
+
+  const isTestFile =
+    /\.(test|spec)\.(ts|tsx|js|jsx)$/.test(posixRel) || /\.(test|spec)\//.test(posixRel);
+  if (isTestFile) {
+    return {
+      code: 'test_file',
+      reason: `Skipped: '${posixRel}' is a protected test/spec file (Nightwatch never modifies existing tests)`,
+      rejectionBucket: 'nonSourceOrScript',
+    };
+  }
+
+  const isSourceDir = posixRel.startsWith('src/') || posixRel.startsWith('packages/');
+  if (!isSourceDir) {
+    return {
+      code: 'non_source_or_script',
+      reason: `Skipped: '${posixRel}' is outside production source roots (src/, packages/)`,
+      rejectionBucket: 'nonSourceOrScript',
+    };
+  }
+
+  if (!(issue.rule in SUPPORTED_SAFE_RULES)) {
+    return {
+      code: 'unsupported_rule',
+      reason: `Skipped: rule '${issue.rule}' has no verified Nightwatch repair contract or independent replay oracle`,
+      rejectionBucket: 'unsupportedRule',
+    };
+  }
+
+  const ruleMismatch = Boolean(preferredRule && issue.rule !== preferredRule);
+  const fileMismatch = Boolean(preferredFile && !posixRel.includes(preferredFile));
+  if (ruleMismatch || fileMismatch) {
+    return {
+      code: 'filtered_by_preference',
+      reason: `Skipped: excluded by caller preferredRule/preferredFile filter`,
+      rejectionBucket: 'unsupportedRule',
+    };
+  }
+
+  if (!fs.existsSync(path.join(repoRoot, posixRel))) {
+    return {
+      code: 'missing_local_file',
+      reason: `Skipped: source file '${posixRel}' not found in local checkout`,
+      rejectionBucket: 'missingPublicTest',
+    };
+  }
+
+  return null;
+}
+
+function compareRankedIssues(a: SonarRankedIssue, b: SonarRankedIssue): number {
+  if (a.replayable !== b.replayable) {
+    return a.replayable ? -1 : 1;
+  }
+  if (b.score !== a.score) {
+    return b.score - a.score;
+  }
+  const sevDiff = (SEVERITY_ORDER[b.severity] ?? 0) - (SEVERITY_ORDER[a.severity] ?? 0);
+  if (sevDiff !== 0) {
+    return sevDiff;
+  }
+  const fileDiff = a.file.localeCompare(b.file);
+  if (fileDiff !== 0) {
+    return fileDiff;
+  }
+  const lineDiff = (a.line ?? 0) - (b.line ?? 0);
+  if (lineDiff !== 0) {
+    return lineDiff;
+  }
+  return a.key.localeCompare(b.key);
+}
+
+function loadSourceFileCached(
+  repoRoot: string,
+  relFile: string,
+  astCache: Map<string, ts.SourceFile | null>,
+): ts.SourceFile | null {
+  if (astCache.has(relFile)) return astCache.get(relFile) ?? null;
+  const absPath = path.join(repoRoot, relFile);
+  if (!fs.existsSync(absPath)) {
+    astCache.set(relFile, null);
+    return null;
+  }
+  try {
+    const src = fs.readFileSync(absPath, 'utf8');
+    const sf = ts.createSourceFile(relFile, src, ts.ScriptTarget.Latest, true);
+    astCache.set(relFile, sf);
+    return sf;
+  } catch {
+    astCache.set(relFile, null);
+    return null;
+  }
+}
+
+function buildSkippedRankedIssue(params: {
+  issue: SonarRawIssue;
+  hostUrl: string;
+  projectKey: string;
+  posixRel: string;
+  symbol: string | null;
+  skipReasonCode: SonarSkipReasonCode;
+  skipReason: string;
+  frameworkCoupled: boolean;
+}): SonarRankedIssue {
+  const { issue, hostUrl, projectKey, posixRel, symbol, skipReasonCode, skipReason, frameworkCoupled } =
+    params;
+  return {
+    rank: 0,
+    key: issue.key,
+    rule: issue.rule,
+    type: issue.type,
+    severity: issue.severity,
+    file: posixRel,
+    line: issue.line ?? issue.textRange?.startLine ?? null,
+    symbol,
+    message: issue.message,
+    replayable: false,
+    replayOracleKind: null,
+    score: 0,
+    scoreBreakdown: 'skipped',
+    skipReasonCode,
+    skipReason,
+    publicTestFile: null,
+    frameworkCoupled,
+    candidateFindingId: null,
+    sonarIssueUrl: buildSonarIssueUrl(hostUrl, projectKey, issue.key),
+  };
+}
+
+function extractEvidenceSnippet(sf: ts.SourceFile | null, issueLine: number, fallback: string): string {
+  if (!sf) return fallback;
+  const srcLines = sf.getText().split('\n');
+  const snipLo = Math.max(0, issueLine - 1 - 4);
+  const snipHi = Math.min(srcLines.length - 1, issueLine - 1 + 4);
+  return srcLines
+    .slice(snipLo, snipHi + 1)
+    .map((lineText, idx) => `${snipLo + idx + 1}: ${lineText}`)
+    .join('\n');
+}
+
+function computeCandidateScore(
+  priority: number,
+  posixRel: string,
+  issueCount: number,
+  frameworkCoupled: boolean,
+): { score: number; scoreBreakdown: string } {
+  let score = priority;
+  const reasons: string[] = [`rule=${priority}`];
+  if (posixRel.startsWith('src/lib/')) {
+    score += 15;
+    reasons.push('+15(src/lib)');
+  }
+  const multiBonus = Math.min(25, (issueCount - 1) * 5);
+  if (multiBonus > 0) {
+    score += multiBonus;
+    reasons.push(`+${multiBonus}(multi-issue)`);
+  }
+  if (!frameworkCoupled) {
+    score += 10;
+    reasons.push('+10(no-db-react)');
+  }
+  return { score, scoreBreakdown: reasons.join(', ') };
+}
+
+function buildReplayableGroupEntries(params: {
+  hostUrl: string;
+  projectKey: string;
+  posixRel: string;
+  rule: string;
+  symbol: string;
+  issues: readonly SonarRawIssue[];
+  publicTestFile: string;
+  sf: ts.SourceFile | null;
+  frameworkCoupled: boolean;
+}): { candidate: SonarScoutCandidate; rankedEntries: SonarRankedIssue[] } {
+  const { hostUrl, projectKey, posixRel, rule, symbol, issues, publicTestFile, sf, frameworkCoupled } =
+    params;
+  const ruleMeta = SUPPORTED_SAFE_RULES[rule]!;
+  const firstIssue = issues[0]!;
+  const issueLine = firstIssue.line ?? firstIssue.textRange?.startLine ?? 1;
+  const { score, scoreBreakdown } = computeCandidateScore(
+    ruleMeta.priority,
+    posixRel,
+    issues.length,
+    frameworkCoupled,
+  );
+
+  const sonarLines = Array.from(
+    new Set(
+      issues
+        .map((i) => i.line ?? i.textRange?.startLine)
+        .filter((l): l is number => l !== undefined),
+    ),
+  ).sort((a, b) => a - b);
+
+  const evidenceSnippet = extractEvidenceSnippet(sf, issueLine, firstIssue.message);
+  const fingerprint = `${rule}::${posixRel}::${symbol}::${issueLine}`;
+  const findingId = `sonar_${fingerprint.replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 48)}`;
+
+  const finding: StaticFinding = {
+    findingId,
+    ruleId: rule,
+    severity: 'medium',
+    file: posixRel,
+    symbol,
+    line: issueLine,
+    column: firstIssue.textRange?.startOffset ?? 0,
+    title: firstIssue.message,
+    summary: `${issues.length} SonarCloud issue(s) for rule ${rule} in ${posixRel}#${symbol}`,
+    evidenceSnippet,
+    rootCause: ruleMeta.rootCause,
+    expectedContract: ruleMeta.expectedContract,
+    fingerprint,
+    source: 'sonarcloud' as FindingSource,
+    sonarIssueKey: firstIssue.key,
+    relatedSonarIssueKeys: issues.slice(1).map((i) => i.key),
+    sonarLines: sonarLines.length > 0 ? sonarLines : undefined,
+    sonarProjectKey: projectKey,
+    sonarIssueUrl: buildSonarIssueUrl(hostUrl, projectKey, firstIssue.key),
+    sonarType: firstIssue.type,
+    sonarSeverity: firstIssue.severity,
+    targetTestFile: publicTestFile,
+  };
+
+  const oracleKind = replayOracleKindForRule(rule);
+  const rankedEntries: SonarRankedIssue[] = issues.map((issue) => ({
+    rank: 0,
+    key: issue.key,
+    rule: issue.rule,
+    type: issue.type,
+    severity: issue.severity,
+    file: posixRel,
+    line: issue.line ?? issue.textRange?.startLine ?? null,
+    symbol,
+    message: issue.message,
+    replayable: true,
+    replayOracleKind: oracleKind,
+    score,
+    scoreBreakdown,
+    skipReasonCode: null,
+    skipReason: null,
+    publicTestFile,
+    frameworkCoupled,
+    candidateFindingId: findingId,
+    sonarIssueUrl: buildSonarIssueUrl(hostUrl, projectKey, issue.key),
+  }));
+
+  return {
+    candidate: { finding, issueCount: issues.length, score, scoreBreakdown, publicTestFile },
+    rankedEntries,
+  };
+}
+
+/**
+ * Ranks every open SonarCloud issue and records per-issue replayability
+ * and explicit skip reasons when non-replayable. Does not throw if 0 issues
+ * are replayable.
+ */
+export function rankAllSonarIssues(params: {
+  repoRoot: string;
+  hostUrl: string;
+  projectKey: string;
+  branch: string;
+  analyzedBranchSha: string | null;
+  rawIssues: readonly SonarRawIssue[];
+  preferredRule?: string;
+  preferredFile?: string;
+}): SonarFullRankingReport {
+  const { repoRoot, hostUrl, projectKey, branch, analyzedBranchSha, rawIssues } = params;
+  const fetchedAt = new Date().toISOString();
+
+  const rejected: SonarScoutRejectionCounts = {
+    securityOrHotspot: 0,
+    sensitiveFile: 0,
+    nonSourceOrScript: 0,
+    unsupportedRule: 0,
+    missingPublicTest: 0,
+  };
+  const skipReasonBreakdown: Record<string, number> = {};
+  const recordSkipReason = (code: SonarSkipReasonCode): void => {
+    skipReasonBreakdown[code] = (skipReasonBreakdown[code] ?? 0) + 1;
+  };
+
+  const componentPrefix = `${projectKey}:`;
+  const astCache = new Map<string, ts.SourceFile | null>();
+  const unranked: SonarRankedIssue[] = [];
+  const groups = new Map<
+    string,
+    { relFile: string; posixRel: string; rule: string; symbol: string; issues: SonarRawIssue[] }
+  >();
+
+  for (const issue of rawIssues) {
+    const rel = issue.component.startsWith(componentPrefix)
+      ? issue.component.slice(componentPrefix.length)
+      : issue.component;
+    const posixRel = rel.replace(/\\/g, '/');
+    const gateSkip = evaluatePreGroupGate({
+      issue,
+      posixRel,
+      repoRoot,
+      preferredRule: params.preferredRule,
+      preferredFile: params.preferredFile,
+    });
+
+    if (gateSkip) {
+      rejected[gateSkip.rejectionBucket]++;
+      recordSkipReason(gateSkip.code);
+      unranked.push(
+        buildSkippedRankedIssue({
+          issue,
+          hostUrl,
+          projectKey,
+          posixRel,
+          symbol: null,
+          skipReasonCode: gateSkip.code,
+          skipReason: gateSkip.reason,
+          frameworkCoupled: false,
+        }),
+      );
+      continue;
+    }
+
+    const sf = loadSourceFileCached(repoRoot, rel, astCache);
+    const issueLine = issue.line ?? issue.textRange?.startLine ?? 1;
+    const symbol = sf ? findEnclosingSymbol(sf, issueLine) : '<module>';
+    const key = `${rel}::${issue.rule}::${symbol}`;
+    const existingGroup = groups.get(key);
+    if (existingGroup) {
+      existingGroup.issues.push(issue);
+    } else {
+      groups.set(key, { relFile: rel, posixRel, rule: issue.rule, symbol, issues: [issue] });
+    }
+  }
+
+  const candidates: SonarScoutCandidate[] = [];
+
+  for (const group of groups.values()) {
+    const publicTestFile = findPublicTestFile(repoRoot, group.posixRel);
+    const sf = loadSourceFileCached(repoRoot, group.relFile, astCache);
+    const frameworkCoupled = sf ? /prisma|clickhouse|react/i.test(sf.getText()) : false;
+
+    if (!publicTestFile) {
+      rejected.missingPublicTest++;
+      for (const issue of group.issues) {
+        recordSkipReason('missing_public_test');
+        unranked.push(
+          buildSkippedRankedIssue({
+            issue,
+            hostUrl,
+            projectKey,
+            posixRel: group.posixRel,
+            symbol: group.symbol,
+            skipReasonCode: 'missing_public_test',
+            skipReason: `Skipped: no co-located public unit test file found for '${group.posixRel}' to guard against regressions`,
+            frameworkCoupled,
+          }),
+        );
+      }
+      continue;
+    }
+
+    const built = buildReplayableGroupEntries({
+      hostUrl,
+      projectKey,
+      posixRel: group.posixRel,
+      rule: group.rule,
+      symbol: group.symbol,
+      issues: group.issues,
+      publicTestFile,
+      sf,
+      frameworkCoupled,
+    });
+    candidates.push(built.candidate);
+    unranked.push(...built.rankedEntries);
+  }
+
+  candidates.sort(
+    (a, b) =>
+      b.score - a.score ||
+      a.finding.file.localeCompare(b.finding.file) ||
+      a.finding.line - b.finding.line,
+  );
+
+  unranked.sort(compareRankedIssues);
+  const rankedIssues: SonarRankedIssue[] = unranked.map((item, idx) => ({
+    ...item,
+    rank: idx + 1,
+  }));
+
+  const replayableIssuesCount = rankedIssues.filter((i) => i.replayable).length;
+  const skippedIssuesCount = rankedIssues.length - replayableIssuesCount;
+
+  return {
+    hostUrl,
+    projectKey,
+    branch,
+    analyzedBranchSha,
+    fetchedAt,
+    totalOpenIssues: rawIssues.length,
+    replayableIssuesCount,
+    skippedIssuesCount,
+    skipReasonBreakdown,
+    rejected,
+    eligibleCandidates: candidates,
+    selectedCandidate: candidates[0] ?? null,
+    rankedIssues,
+  };
+}
 
 export function triageSonarIssues(params: {
   repoRoot: string;
@@ -237,240 +717,27 @@ export function triageSonarIssues(params: {
   preferredRule?: string;
   preferredFile?: string;
 }): SonarScoutReport {
-  const { repoRoot, hostUrl, projectKey, branch, analyzedBranchSha, rawIssues } = params;
-  const fetchedAt = new Date().toISOString();
-
-  const rejected: SonarScoutRejectionCounts = {
-    securityOrHotspot: 0,
-    sensitiveFile: 0,
-    nonSourceOrScript: 0,
-    unsupportedRule: 0,
-    missingPublicTest: 0,
-  };
-
-  // Build a component prefix: <projectKey>:
-  const componentPrefix = `${projectKey}:`;
-
-  // Parse component key → relative file path
-  const relPath = (component: string): string => {
-    if (component.startsWith(componentPrefix)) {
-      return component.slice(componentPrefix.length);
-    }
-    return component;
-  };
-
-  // Track which AST source files we've parsed
-  const astCache = new Map<string, ts.SourceFile>();
-
-  const getSourceFile = (relFile: string): ts.SourceFile | null => {
-    if (astCache.has(relFile)) return astCache.get(relFile)!;
-    const absPath = path.join(repoRoot, relFile);
-    if (!fs.existsSync(absPath)) return null;
-    try {
-      const src = fs.readFileSync(absPath, 'utf8');
-      const sf = ts.createSourceFile(relFile, src, ts.ScriptTarget.Latest, true);
-      astCache.set(relFile, sf);
-      return sf;
-    } catch {
-      return null;
-    }
-  };
-
-  // Group issues by (relFile, rule, symbol)
-  type GroupKey = string;
-  const groups = new Map<GroupKey, { relFile: string; rule: string; symbol: string; issues: SonarRawIssue[] }>();
-
-  for (const issue of rawIssues) {
-    // 1. Security / hotspot rejection
-    if (
-      issue.type === 'VULNERABILITY' ||
-      issue.type === 'SECURITY_HOTSPOT' ||
-      /^secrets:/i.test(issue.rule) ||
-      /^docker:/i.test(issue.rule) ||
-      /^githubactions:/i.test(issue.rule)
-    ) {
-      rejected.securityOrHotspot++;
-      continue;
-    }
-
-    const rel = relPath(issue.component);
-
-    // 2. Sensitive file
-    if (isSensitiveFilePath(rel)) {
-      rejected.sensitiveFile++;
-      continue;
-    }
-
-    // 3. Must be under src/ or packages/, and not a test/spec file
-    const posixRel = rel.replace(/\\/g, '/');
-    const isSourceDir = posixRel.startsWith('src/') || posixRel.startsWith('packages/');
-    const isTestFile = /\.(test|spec)\.(ts|tsx|js|jsx)$/.test(posixRel) || /\.(test|spec)\//.test(posixRel);
-    if (!isSourceDir || isTestFile) {
-      rejected.nonSourceOrScript++;
-      continue;
-    }
-
-    // 4. Supported rule check
-    const ruleInSupported = issue.rule in SUPPORTED_SAFE_RULES;
-    const matchesPreferred =
-      !params.preferredRule || issue.rule === params.preferredRule;
-    const fileMatchesPreferred =
-      !params.preferredFile || posixRel.includes(params.preferredFile);
-
-    if (!ruleInSupported || !matchesPreferred || !fileMatchesPreferred) {
-      rejected.unsupportedRule++;
-      continue;
-    }
-
-    // 5. Determine symbol from AST
-    const issueLine = issue.line ?? issue.textRange?.startLine ?? 1;
-    const sf = getSourceFile(rel);
-    const symbol = sf ? findEnclosingSymbol(sf, issueLine) : '<module>';
-
-    // 6. Group
-    const key: GroupKey = `${rel}::${issue.rule}::${symbol}`;
-    if (!groups.has(key)) {
-      groups.set(key, { relFile: rel, rule: issue.rule, symbol, issues: [] });
-    }
-    groups.get(key)!.issues.push(issue);
-  }
-
-  // Build candidates from groups, checking for co-located test files
-  const candidates: SonarScoutCandidate[] = [];
-
-  for (const [, group] of groups) {
-    const { relFile, rule, symbol, issues } = group;
-    const posixRel = relFile.replace(/\\/g, '/');
-
-    // Check for public test file
-    const base = posixRel.replace(/\.(ts|tsx|js|jsx)$/, '');
-    const testExts = ['.test.ts', '.test.tsx', '.spec.ts', '.spec.tsx'];
-    let publicTestFile: string | null = null;
-    for (const ext of testExts) {
-      const testPath = path.join(repoRoot, base + ext);
-      if (fs.existsSync(testPath)) {
-        publicTestFile = base + ext;
-        break;
-      }
-    }
-
-    if (!publicTestFile) {
-      rejected.missingPublicTest++;
-      continue;
-    }
-
-    const ruleMeta = SUPPORTED_SAFE_RULES[rule]!;
-    const firstIssue = issues[0]!;
-    const issueLine = firstIssue.line ?? firstIssue.textRange?.startLine ?? 1;
-
-    // Compute score
-    let score = ruleMeta.priority;
-    const scoreReasons: string[] = [`rule=${ruleMeta.priority}`];
-
-    if (posixRel.startsWith('src/lib/')) {
-      score += 15;
-      scoreReasons.push('+15(src/lib)');
-    }
-
-    const multiBonus = Math.min(25, (issues.length - 1) * 5);
-    if (multiBonus > 0) {
-      score += multiBonus;
-      scoreReasons.push(`+${multiBonus}(multi-issue)`);
-    }
-
-    // Check no DB/React imports
-    const sf = getSourceFile(relFile);
-    let hasFrameworkImports = false;
-    if (sf) {
-      const src = sf.getText();
-      hasFrameworkImports = /prisma|clickhouse|react/i.test(src);
-    }
-    if (!hasFrameworkImports) {
-      score += 10;
-      scoreReasons.push('+10(no-db-react)');
-    }
-
-    const sonarLines = Array.from(
-      new Set(
-        issues
-          .map((i) => i.line ?? i.textRange?.startLine)
-          .filter((l): l is number => l !== undefined),
-      ),
-    ).sort((a, b) => a - b);
-
-    // Extract surrounding source lines for evidenceSnippet (radius 4)
-    let evidenceSnippet = firstIssue.message;
-    if (sf) {
-      const srcLines = sf.getText().split('\n');
-      const snipLo = Math.max(0, issueLine - 1 - 4);
-      const snipHi = Math.min(srcLines.length - 1, issueLine - 1 + 4);
-      evidenceSnippet = srcLines
-        .slice(snipLo, snipHi + 1)
-        .map((lineText, idx) => `${snipLo + idx + 1}: ${lineText}`)
-        .join('\n');
-    }
-
-    // Build the finding fingerprint
-    const fingerprint = `${rule}::${posixRel}::${symbol}::${issueLine}`;
-
-    const finding: StaticFinding = {
-      findingId: `sonar_${fingerprint.replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 48)}`,
-      ruleId: rule,
-      severity: 'medium',
-      file: posixRel,
-      symbol,
-      line: issueLine,
-      column: firstIssue.textRange?.startOffset ?? 0,
-      title: firstIssue.message,
-      summary: `${issues.length} SonarCloud issue(s) for rule ${rule} in ${posixRel}#${symbol}`,
-      evidenceSnippet,
-      rootCause: ruleMeta.rootCause,
-      expectedContract: ruleMeta.expectedContract,
-      fingerprint,
-      source: 'sonarcloud' as FindingSource,
-      sonarIssueKey: firstIssue.key,
-      relatedSonarIssueKeys: issues.slice(1).map((i) => i.key),
-      sonarLines: sonarLines.length > 0 ? sonarLines : undefined,
-      sonarProjectKey: projectKey,
-      sonarIssueUrl: `${hostUrl}/project/issues?id=${encodeURIComponent(projectKey)}&issues=${encodeURIComponent(firstIssue.key)}&open=${encodeURIComponent(firstIssue.key)}`,
-      sonarType: firstIssue.type,
-      sonarSeverity: firstIssue.severity,
-      targetTestFile: publicTestFile,
-    };
-
-    candidates.push({
-      finding,
-      issueCount: issues.length,
-      score,
-      scoreBreakdown: scoreReasons.join(', '),
-      publicTestFile,
-    });
-  }
-
-  if (candidates.length === 0) {
+  const full = rankAllSonarIssues(params);
+  if (!full.selectedCandidate) {
     throw new Error(
-      `No eligible SonarCloud candidates found after triage. Rejected: ${JSON.stringify(rejected)}`,
+      `No eligible SonarCloud candidates found after triage. Rejected: ${JSON.stringify(full.rejected)}`,
     );
   }
 
-  // Sort deterministically
-  candidates.sort(
-    (a, b) =>
-      b.score - a.score ||
-      a.finding.file.localeCompare(b.finding.file) ||
-      a.finding.line - b.finding.line,
-  );
-
   return {
-    hostUrl,
-    projectKey,
-    branch,
-    analyzedBranchSha,
-    fetchedAt,
-    totalOpenIssues: rawIssues.length,
-    rejected,
-    eligibleCandidates: candidates,
-    selectedCandidate: candidates[0]!,
+    hostUrl: full.hostUrl,
+    projectKey: full.projectKey,
+    branch: full.branch,
+    analyzedBranchSha: full.analyzedBranchSha,
+    fetchedAt: full.fetchedAt,
+    totalOpenIssues: full.totalOpenIssues,
+    replayableIssuesCount: full.replayableIssuesCount,
+    skippedIssuesCount: full.skippedIssuesCount,
+    skipReasonBreakdown: full.skipReasonBreakdown,
+    rankedIssues: full.rankedIssues,
+    rejected: full.rejected,
+    eligibleCandidates: full.eligibleCandidates,
+    selectedCandidate: full.selectedCandidate,
   };
 }
 

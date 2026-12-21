@@ -92,6 +92,40 @@ export interface SonarRawIssue {
   readonly status: string;
 }
 
+export type SonarSkipReasonCode =
+  | 'security_or_hotspot'
+  | 'sensitive_file'
+  | 'test_file'
+  | 'non_source_or_script'
+  | 'unsupported_rule'
+  | 'filtered_by_preference'
+  | 'missing_local_file'
+  | 'missing_public_test';
+
+export type ReplayOracleKind = 'behavioral_minimized' | 'static_plus_public_test';
+
+export interface SonarRankedIssue {
+  readonly rank: number;
+  readonly key: string;
+  readonly rule: string;
+  readonly type: string;
+  readonly severity: string;
+  readonly file: string;
+  readonly line: number | null;
+  readonly symbol: string | null;
+  readonly message: string;
+  readonly replayable: boolean;
+  readonly replayOracleKind: ReplayOracleKind | null;
+  readonly score: number;
+  readonly scoreBreakdown: string;
+  readonly skipReasonCode: SonarSkipReasonCode | null;
+  readonly skipReason: string | null;
+  readonly publicTestFile: string | null;
+  readonly frameworkCoupled: boolean;
+  readonly candidateFindingId: string | null;
+  readonly sonarIssueUrl: string;
+}
+
 export interface SonarScoutRejectionCounts {
   securityOrHotspot: number;
   sensitiveFile: number;
@@ -115,9 +149,29 @@ export interface SonarScoutReport {
   readonly analyzedBranchSha: string | null;
   readonly fetchedAt: string;
   readonly totalOpenIssues: number;
+  readonly replayableIssuesCount?: number;
+  readonly skippedIssuesCount?: number;
+  readonly skipReasonBreakdown?: Readonly<Record<string, number>>;
+  readonly rankedIssues?: readonly SonarRankedIssue[];
   readonly rejected: SonarScoutRejectionCounts;
   readonly eligibleCandidates: readonly SonarScoutCandidate[];
   readonly selectedCandidate: SonarScoutCandidate;
+}
+
+export interface SonarFullRankingReport {
+  readonly hostUrl: string;
+  readonly projectKey: string;
+  readonly branch: string;
+  readonly analyzedBranchSha: string | null;
+  readonly fetchedAt: string;
+  readonly totalOpenIssues: number;
+  readonly replayableIssuesCount: number;
+  readonly skippedIssuesCount: number;
+  readonly skipReasonBreakdown: Readonly<Record<string, number>>;
+  readonly rejected: SonarScoutRejectionCounts;
+  readonly eligibleCandidates: readonly SonarScoutCandidate[];
+  readonly selectedCandidate: SonarScoutCandidate | null;
+  readonly rankedIssues: readonly SonarRankedIssue[];
 }
 
 export interface MinimizationStep {

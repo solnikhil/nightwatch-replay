@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { resolveExecutable } from '../src/executable-resolver.js';
 import {
   isSensitiveFilePath,
+  rankAllSonarIssues,
   triageSonarIssues,
   fetchSonarOpenIssues,
   scoutSonarRepository,
@@ -290,6 +291,90 @@ describe('triageSonarIssues', () => {
         rawIssues: [vuln],
       }),
     ).toThrow(/No eligible/);
+  });
+
+  test('rankAllSonarIssues ranks every open issue with per-issue replayability and explicit skip reasons', () => {
+    fs.mkdirSync(path.join(repoRoot, 'src', 'utils'), { recursive: true });
+    fs.writeFileSync(
+      path.join(repoRoot, 'src', 'utils', 'untested.ts'),
+      'export function u(v: number) { return ~~v; }\n',
+    );
+    fs.writeFileSync(
+      path.join(repoRoot, 'src', 'lib', 'numbers.ts'),
+      'export function n(s: string) { return parseInt(s, 10); }\n',
+    );
+    fs.writeFileSync(
+      path.join(repoRoot, 'src', 'lib', 'numbers.test.ts'),
+      "import { n } from './numbers.js'; export { n };\n",
+    );
+
+    const mixedIssues: SonarRawIssue[] = [
+      makeIssue({ key: 'k-replay-s7767', rule: 'typescript:S7767', component: 'my-project:src/lib/format.ts', line: 3, severity: 'MAJOR' }),
+      makeIssue({ key: 'k-replay-s7773', rule: 'typescript:S7773', component: 'my-project:src/lib/numbers.ts', line: 1, severity: 'MINOR' }),
+      makeIssue({ key: 'k-sec', type: 'VULNERABILITY', rule: 'typescript:S2245', component: 'my-project:src/lib/format.ts', line: 3, severity: 'CRITICAL' }),
+      makeIssue({ key: 'k-sens', rule: 'typescript:S7767', component: 'my-project:src/lib/auth.ts', line: 1, severity: 'MAJOR' }),
+      makeIssue({ key: 'k-test', rule: 'typescript:S7767', component: 'my-project:src/lib/format.test.ts', line: 2, severity: 'MINOR' }),
+      makeIssue({ key: 'k-script', rule: 'typescript:S7767', component: 'my-project:scripts/tool.js', line: 1, severity: 'MINOR' }),
+      makeIssue({ key: 'k-unsup', rule: 'typescript:S9999', component: 'my-project:src/lib/format.ts', line: 4, severity: 'MINOR' }),
+      makeIssue({ key: 'k-missing-file', rule: 'typescript:S7767', component: 'my-project:src/lib/ghost.ts', line: 1, severity: 'MAJOR' }),
+      makeIssue({ key: 'k-missing-test', rule: 'typescript:S7767', component: 'my-project:src/utils/untested.ts', line: 1, severity: 'MAJOR' }),
+    ];
+
+    const report = rankAllSonarIssues({
+      repoRoot,
+      hostUrl: 'https://sonarcloud.io',
+      projectKey: 'my-project',
+      branch: 'main',
+      analyzedBranchSha: 'sha123',
+      rawIssues: mixedIssues,
+    });
+
+    expect(report.totalOpenIssues).toBe(mixedIssues.length);
+    expect(report.rankedIssues).toHaveLength(mixedIssues.length);
+    expect(report.replayableIssuesCount).toBe(2);
+    expect(report.skippedIssuesCount).toBe(7);
+
+    // Replayable issues are ranked first in descending score order
+    expect(report.rankedIssues[0]!.rank).toBe(1);
+    expect(report.rankedIssues[0]!.key).toBe('k-replay-s7767');
+    expect(report.rankedIssues[0]!.replayable).toBe(true);
+    expect(report.rankedIssues[0]!.replayOracleKind).toBe('behavioral_minimized');
+    expect(report.rankedIssues[0]!.skipReasonCode).toBeNull();
+    expect(report.rankedIssues[0]!.skipReason).toBeNull();
+
+    expect(report.rankedIssues[1]!.rank).toBe(2);
+    expect(report.rankedIssues[1]!.key).toBe('k-replay-s7773');
+    expect(report.rankedIssues[1]!.replayable).toBe(true);
+    expect(report.rankedIssues[1]!.replayOracleKind).toBe('static_plus_public_test');
+
+    // Every skipped issue has an explicit reason code and human explanation
+    const byKey = new Map(report.rankedIssues.map((i) => [i.key, i]));
+    expect(byKey.get('k-sec')!.skipReasonCode).toBe('security_or_hotspot');
+    expect(byKey.get('k-sens')!.skipReasonCode).toBe('sensitive_file');
+    expect(byKey.get('k-test')!.skipReasonCode).toBe('test_file');
+    expect(byKey.get('k-script')!.skipReasonCode).toBe('non_source_or_script');
+    expect(byKey.get('k-unsup')!.skipReasonCode).toBe('unsupported_rule');
+    expect(byKey.get('k-missing-file')!.skipReasonCode).toBe('missing_local_file');
+    expect(byKey.get('k-missing-test')!.skipReasonCode).toBe('missing_public_test');
+
+    for (const item of report.rankedIssues.slice(2)) {
+      expect(item.replayable).toBe(false);
+      expect(item.skipReason).toBeTruthy();
+    }
+
+    // Also verifies filtered_by_preference and non-throwing 0-replayable report
+    const prefReport = rankAllSonarIssues({
+      repoRoot,
+      hostUrl: 'https://sonarcloud.io',
+      projectKey: 'my-project',
+      branch: 'main',
+      analyzedBranchSha: null,
+      rawIssues: [makeIssue({ key: 'k-pref', rule: 'typescript:S7767' })],
+      preferredRule: 'typescript:S2871',
+    });
+    expect(prefReport.replayableIssuesCount).toBe(0);
+    expect(prefReport.selectedCandidate).toBeNull();
+    expect(prefReport.rankedIssues[0]!.skipReasonCode).toBe('filtered_by_preference');
   });
 });
 
