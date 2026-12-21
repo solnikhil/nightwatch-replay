@@ -58,6 +58,6 @@ node dist/cli.js replay --state-dir .\.nightwatch-m2-live --run-id umami-sonar-1
 node dist/cli.js serve --state-dir .\.nightwatch-m2-live --port 4319
 ```
 
-## CI & SonarCloud Switch-Over
+## CI & SonarCloud Analysis
 
-`.github/workflows/ci.yml` runs `typecheck`, `build`, `test:coverage`, and `check:coverage` (`>=80%` LCOV) on every push/PR to `main` and uploads `coverage/lcov.info`. The `SonarSource/sonarqube-scan-action` step is gated on `vars.SONAR_CI_ANALYSIS == 'true'` (or `workflow_dispatch` with `run_sonar: true`) so it does not conflict with SonarCloud Automatic Analysis until switched off.
+`.github/workflows/ci.yml` runs `typecheck`, `build`, `test:coverage`, and `check:coverage` (`>=80%` LCOV) on every push/PR to `main`, uploads `coverage/lcov.info`, runs `SonarSource/sonarqube-scan-action@v9` with `sonar-project.properties` (CI-based analysis; Automatic Analysis is disabled on `solnikhil_nightwatch-replay`), and verifies the resulting Compute Engine task, quality gate, coverage, open issues, and read-only security hotspots via `tools/verify-sonar-ci.mjs`.
