@@ -335,6 +335,59 @@ export function publishOrReconcileGitHubDraftPr(
   };
 }
 
+export interface GitHubPrHeadState {
+  readonly prNumber: number;
+  readonly prUrl: string;
+  readonly headRefOid: string;
+  readonly isDraft: boolean;
+  readonly state: string;
+}
+
+/**
+ * Read-only query for a PR's live head commit SHA and draft/open state.
+ * Used by the Morning Report Approve controller to refuse stale receipts fail-closed.
+ */
+export function fetchGitHubPrHeadState(params: {
+  readonly repoFullName: string;
+  readonly prNumber: number;
+  readonly allowedRepos?: ReadonlySet<string>;
+  readonly ghRunner?: (args: string[], cwd: string) => string;
+  readonly cwd?: string;
+}): GitHubPrHeadState {
+  const { repoFullName, prNumber, allowedRepos } = params;
+  const ghRunner = params.ghRunner ?? makeDefaultGhRunner();
+  const cwd = params.cwd ?? process.cwd();
+
+  assertAllowedPublishTarget(repoFullName, allowedRepos);
+
+  const raw = ghRunner(
+    [
+      'pr',
+      'view',
+      String(prNumber),
+      '--repo',
+      repoFullName,
+      '--json',
+      'number,url,isDraft,headRefOid,state',
+    ],
+    cwd,
+  );
+  const parsed = JSON.parse(raw) as {
+    number: number;
+    url: string;
+    isDraft: boolean;
+    headRefOid: string;
+    state: string;
+  };
+  return {
+    prNumber: parsed.number,
+    prUrl: parsed.url,
+    headRefOid: parsed.headRefOid,
+    isDraft: Boolean(parsed.isDraft),
+    state: parsed.state,
+  };
+}
+
 /**
  * Promotes a draft PR to ready when readiness checks pass.
  * Fail-closed: refuses if readiness.ready is false.
@@ -343,14 +396,15 @@ export function promoteGitHubDraftPrIfReady(params: {
   repoFullName: string;
   prNumber: number;
   readiness: { ready: boolean; blockers: readonly string[] };
+  allowedRepos?: ReadonlySet<string>;
   ghRunner?: (args: string[], cwd: string) => string;
   cwd?: string;
 }): { promoted: boolean; reason: string } {
-  const { repoFullName, prNumber, readiness } = params;
+  const { repoFullName, prNumber, readiness, allowedRepos } = params;
   const ghRunner = params.ghRunner ?? makeDefaultGhRunner();
   const cwd = params.cwd ?? process.cwd();
 
-  assertAllowedPublishTarget(repoFullName);
+  assertAllowedPublishTarget(repoFullName, allowedRepos);
 
   if (!readiness.ready) {
     return {

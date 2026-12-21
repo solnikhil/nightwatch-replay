@@ -6,6 +6,8 @@ import type {
   CommitBoundReceipt,
   DifferentialReplayResult,
   FrozenEvidenceBundle,
+  HumanDecisionAction,
+  HumanDecisionAuditRecord,
   PrCandidateRecord,
   RepairAttemptRecord,
   SonarGateResult,
@@ -166,6 +168,23 @@ export class NightwatchLedgerStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_replay_run ON replay_history(run_id, executed_at DESC);
+
+      CREATE TABLE IF NOT EXISTS human_decisions (
+        decision_id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        receipt_id TEXT,
+        pr_idempotency_key TEXT,
+        action TEXT NOT NULL CHECK(action IN ('approved', 'rejected', 'approve_refused')),
+        reason TEXT NOT NULL,
+        head_commit TEXT,
+        observed_remote_head TEXT,
+        pr_url TEXT,
+        pr_number INTEGER,
+        actor TEXT NOT NULL DEFAULT 'human',
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_human_decisions_run ON human_decisions(run_id, created_at DESC);
     `);
     // Migrate existing tables — safely add missing columns
     const existingCols = (
@@ -765,6 +784,153 @@ export class NightwatchLedgerStore {
       .prepare('SELECT payload_json FROM replay_history WHERE run_id = ? ORDER BY executed_at DESC')
       .all(runId) as { payload_json: string }[];
     return rows.map((r) => JSON.parse(r.payload_json) as DifferentialReplayResult);
+  }
+
+  listAllReplays(): DifferentialReplayResult[] {
+    const rows = this.db
+      .prepare('SELECT payload_json FROM replay_history ORDER BY executed_at DESC')
+      .all() as { payload_json: string }[];
+    return rows.map((r) => JSON.parse(r.payload_json) as DifferentialReplayResult);
+  }
+
+  listAllEvidenceBundles(): FrozenEvidenceBundle[] {
+    const rows = this.db
+      .prepare('SELECT payload_json FROM evidence_bundles ORDER BY frozen_at DESC')
+      .all() as { payload_json: string }[];
+    return rows.map((r) => JSON.parse(r.payload_json) as FrozenEvidenceBundle);
+  }
+
+  listAllSpendReservations(): SpendReservation[] {
+    const rows = this.db
+      .prepare('SELECT * FROM spend_reservations ORDER BY created_at ASC, attempt_index ASC')
+      .all() as {
+      reservation_id: string;
+      run_id: string;
+      attempt_index: number;
+      reserved_usd: number;
+      settled_usd: number | null;
+      status: SpendReservation['status'];
+      created_at: string;
+      updated_at: string;
+    }[];
+    return rows.map((r) => ({
+      reservationId: r.reservation_id,
+      runId: r.run_id,
+      attemptIndex: r.attempt_index,
+      reservedUsd: r.reserved_usd,
+      settledUsd: r.settled_usd,
+      status: r.status,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  }
+
+  listAllRepairAttempts(): Array<{ runId: string; attempt: RepairAttemptRecord }> {
+    const rows = this.db
+      .prepare('SELECT run_id, payload_json FROM repair_attempts ORDER BY started_at ASC, attempt_index ASC')
+      .all() as { run_id: string; payload_json: string }[];
+    return rows.map((r) => ({
+      runId: r.run_id,
+      attempt: JSON.parse(r.payload_json) as RepairAttemptRecord,
+    }));
+  }
+
+  // --- Human Decision Audit Trail (Morning Report Approve / Reject) ---
+
+  recordHumanDecision(input: {
+    readonly runId: string;
+    readonly receiptId: string | null;
+    readonly prIdempotencyKey: string | null;
+    readonly action: HumanDecisionAction;
+    readonly reason: string;
+    readonly headCommit: string | null;
+    readonly observedRemoteHead?: string | null;
+    readonly prUrl?: string | null;
+    readonly prNumber?: number | null;
+    readonly actor?: string;
+    readonly decisionId?: string;
+    readonly createdAt?: string;
+  }): HumanDecisionAuditRecord {
+    return this.withImmediateTx(() => {
+      const decisionId =
+        input.decisionId ?? `dec_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`;
+      const createdAt = input.createdAt ?? new Date().toISOString();
+      const actor = input.actor ?? 'human';
+      const observedRemoteHead = input.observedRemoteHead ?? null;
+      const prUrl = input.prUrl ?? null;
+      const prNumber = input.prNumber ?? null;
+
+      this.db
+        .prepare(
+          `INSERT INTO human_decisions
+           (decision_id, run_id, receipt_id, pr_idempotency_key, action, reason, head_commit, observed_remote_head, pr_url, pr_number, actor, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          decisionId,
+          input.runId,
+          input.receiptId,
+          input.prIdempotencyKey,
+          input.action,
+          input.reason,
+          input.headCommit,
+          observedRemoteHead,
+          prUrl,
+          prNumber,
+          actor,
+          createdAt,
+        );
+
+      return {
+        decisionId,
+        runId: input.runId,
+        receiptId: input.receiptId,
+        prIdempotencyKey: input.prIdempotencyKey,
+        action: input.action,
+        reason: input.reason,
+        headCommit: input.headCommit,
+        observedRemoteHead,
+        prUrl,
+        prNumber,
+        actor,
+        createdAt,
+      };
+    });
+  }
+
+  listHumanDecisions(runId?: string): HumanDecisionAuditRecord[] {
+    const stmt = runId
+      ? this.db.prepare('SELECT * FROM human_decisions WHERE run_id = ? ORDER BY created_at DESC')
+      : this.db.prepare('SELECT * FROM human_decisions ORDER BY created_at DESC');
+    const rows = (runId ? stmt.all(runId) : stmt.all()) as {
+      decision_id: string;
+      run_id: string;
+      receipt_id: string | null;
+      pr_idempotency_key: string | null;
+      action: HumanDecisionAction;
+      reason: string;
+      head_commit: string | null;
+      observed_remote_head: string | null;
+      pr_url: string | null;
+      pr_number: number | null;
+      actor: string;
+      created_at: string;
+    }[];
+
+    return rows.map((r) => ({
+      decisionId: r.decision_id,
+      runId: r.run_id,
+      receiptId: r.receipt_id,
+      prIdempotencyKey: r.pr_idempotency_key,
+      action: r.action,
+      reason: r.reason,
+      headCommit: r.head_commit,
+      observedRemoteHead: r.observed_remote_head,
+      prUrl: r.pr_url,
+      prNumber: r.pr_number,
+      actor: r.actor,
+      createdAt: r.created_at,
+    }));
   }
 
   close(): void {

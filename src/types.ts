@@ -475,3 +475,20 @@ export interface PipelineRunSummary {
   readonly reportHtmlPath?: string;
   readonly reportJsonPath?: string;
 }
+
+export type HumanDecisionAction = 'approved' | 'rejected' | 'approve_refused';
+
+export interface HumanDecisionAuditRecord {
+  readonly decisionId: string;
+  readonly runId: string;
+  readonly receiptId: string | null;
+  readonly prIdempotencyKey: string | null;
+  readonly action: HumanDecisionAction;
+  readonly reason: string;
+  readonly headCommit: string | null;
+  readonly observedRemoteHead: string | null;
+  readonly prUrl: string | null;
+  readonly prNumber: number | null;
+  readonly actor: string;
+  readonly createdAt: string;
+}
