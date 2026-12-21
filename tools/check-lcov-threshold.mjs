@@ -12,18 +12,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const workspaceRoot = path.resolve(process.cwd());
-const rawLcovArg = process.argv[2] ?? 'coverage/lcov.info';
-const lcovPath = path.resolve(workspaceRoot, rawLcovArg);
-const coverageDir = path.join(workspaceRoot, 'coverage');
+const canonicalLcovPath = path.join(workspaceRoot, 'coverage', 'lcov.info');
+const ALLOWED_LCOV_PATHS = new Map([
+  ['coverage/lcov.info', canonicalLcovPath],
+  ['coverage\\lcov.info', canonicalLcovPath],
+]);
 
-// Validate path: must be under coverage/ and end with .info
-if (!lcovPath.startsWith(coverageDir + path.sep) || !lcovPath.endsWith('.info')) {
-  console.error('[check:coverage] Invalid LCOV file path');
+const requestedLcovArg = process.argv[2] ?? 'coverage/lcov.info';
+const lcovFile = ALLOWED_LCOV_PATHS.get(requestedLcovArg);
+if (!lcovFile) {
+  console.error('[check:coverage] Invalid LCOV file path; only coverage/lcov.info is supported.');
   process.exit(1);
 }
 
-const lcovFile = lcovPath;
 const threshold = Number(process.argv[3] ?? 80);
+if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) {
+  console.error('[check:coverage] Invalid coverage threshold.');
+  process.exit(1);
+}
 
 if (!fs.existsSync(lcovFile)) {
   console.error('[check:coverage] LCOV file not found');
