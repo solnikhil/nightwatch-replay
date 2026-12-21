@@ -614,6 +614,62 @@ describe('publishOrReconcileGitHubDraftPr', () => {
       expect(pushArg).not.toContain('--force');
     }
   });
+
+  test('reconcileOnly mode reconciles existing open draft PR with zero push, create, or edit calls', () => {
+    const existingPr = {
+      number: 1,
+      url: 'https://github.com/solnikhil/umami/pull/1',
+      isDraft: true,
+      headRefOid: 'remote999',
+      state: 'OPEN',
+      title: 'Existing draft PR',
+    };
+    const gitCalls: string[][] = [];
+    const ghCalls: string[][] = [];
+
+    const gitRunner = (args: string[], cwd: string): string => {
+      gitCalls.push(args);
+      if (args.includes('push')) throw new Error('git push must never run in reconcileOnly mode');
+      return cleanGitRunner(args, cwd);
+    };
+    const ghRunner = (args: string[], _cwd: string): string => {
+      ghCalls.push(args);
+      if (args.includes('list')) return JSON.stringify([existingPr]);
+      throw new Error(`unexpected mutating gh call in reconcileOnly mode: ${args.join(' ')}`);
+    };
+
+    const result = publishOrReconcileGitHubDraftPr({
+      ...baseParams,
+      reconcileOnly: true,
+      gitRunner,
+      ghRunner,
+    });
+
+    expect(result.prNumber).toBe(1);
+    expect(result.prUrl).toBe('https://github.com/solnikhil/umami/pull/1');
+    expect(result.isDraft).toBe(true);
+    expect(result.createdNew).toBe(false);
+    expect(result.reconciled).toBe(true);
+    expect(result.remoteHeadCommit).toBe('remote999');
+    expect(gitCalls.some((c) => c.includes('push'))).toBe(false);
+    expect(ghCalls).toHaveLength(1);
+    expect(ghCalls[0]).toContain('list');
+  });
+
+  test('reconcileOnly mode fails closed when no existing open PR matches branch', () => {
+    const ghRunner = (args: string[], _cwd: string): string => {
+      if (args.includes('list')) return '[]';
+      throw new Error('must never create PR in reconcileOnly mode');
+    };
+    expect(() =>
+      publishOrReconcileGitHubDraftPr({
+        ...baseParams,
+        reconcileOnly: true,
+        gitRunner: cleanGitRunner,
+        ghRunner,
+      }),
+    ).toThrow(/refused to create a new PR/);
+  });
 });
 
 describe('promoteGitHubDraftPrIfReady', () => {

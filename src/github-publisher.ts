@@ -28,6 +28,12 @@ export interface PublishDraftPrParams {
   readonly bodyMarkdown: string;
   /** Override allowed-repos set (default: ALLOWED_FORK_REPOS) */
   readonly allowedRepos?: ReadonlySet<string>;
+  /**
+   * Fail-closed read-only reconciliation mode: NEVER pushes, NEVER creates a PR,
+   * NEVER edits or promotes an existing PR. Only queries open PRs by head branch
+   * and returns the reconciled record if found (or throws if none exists).
+   */
+  readonly reconcileOnly?: boolean;
   /** Injectable for unit testing; default uses resolveExecutable('gh') */
   readonly ghRunner?: (args: string[], cwd: string) => string;
   /** Injectable for unit testing; default uses resolveExecutable('git') */
@@ -40,6 +46,7 @@ export interface PublishDraftPrResult {
   readonly repoFullName: string;
   readonly branchName: string;
   readonly headCommit: string;
+  readonly remoteHeadCommit?: string | null;
   readonly isDraft: boolean;
   readonly createdNew: boolean;
   readonly reconciled: boolean;
@@ -204,9 +211,13 @@ export function publishOrReconcileGitHubDraftPr(
   // Guard 2: audit committed diff before touching the network
   auditCommittedDiffBeforePush({ worktreeDir, baseCommit, headCommit, gitRunner });
 
-  // Push without force — standard push succeeds cleanly on fast-forward or same commit
-  const remoteUrl = `https://github.com/${repoFullName}.git`;
-  gitRunner(['push', remoteUrl, `${headCommit}:refs/heads/${branchName}`], worktreeDir);
+  const reconcileOnly = params.reconcileOnly === true;
+
+  // Push without force — skipped completely in fail-closed read-only reconcile mode
+  if (!reconcileOnly) {
+    const remoteUrl = `https://github.com/${repoFullName}.git`;
+    gitRunner(['push', remoteUrl, `${headCommit}:refs/heads/${branchName}`], worktreeDir);
+  }
 
   // Reconcile existing open PRs FIRST to prevent duplicates
   const prListRaw = ghRunner(
@@ -245,21 +256,23 @@ export function publishOrReconcileGitHubDraftPr(
     const sorted = [...existingPrs].sort((a, b) => b.number - a.number);
     const existing = sorted[0];
 
-    // Update title & body — never create a duplicate PR
-    ghRunner(
-      [
-        'pr',
-        'edit',
-        String(existing.number),
-        '--repo',
-        repoFullName,
-        '--title',
-        title,
-        '--body',
-        bodyMarkdown,
-      ],
-      worktreeDir,
-    );
+    // Update title & body ONLY when not in read-only reconcile mode — never create a duplicate PR
+    if (!reconcileOnly) {
+      ghRunner(
+        [
+          'pr',
+          'edit',
+          String(existing.number),
+          '--repo',
+          repoFullName,
+          '--title',
+          title,
+          '--body',
+          bodyMarkdown,
+        ],
+        worktreeDir,
+      );
+    }
 
     return {
       prNumber: existing.number,
@@ -267,10 +280,18 @@ export function publishOrReconcileGitHubDraftPr(
       repoFullName,
       branchName,
       headCommit,
+      remoteHeadCommit: existing.headRefOid ?? null,
       isDraft: existing.isDraft,
       createdNew: false,
       reconciled: true,
     };
+  }
+
+  if (reconcileOnly) {
+    throw new GitHubPublisherError(
+      'RECONCILE_ONLY_NO_EXISTING_PR',
+      `Read-only reconciliation found no existing open PR for ${repoFullName} head branch "${branchName}"; refused to create a new PR.`,
+    );
   }
 
   // Create new draft PR

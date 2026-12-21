@@ -396,6 +396,7 @@ export interface PipelineConfig {
   readonly sonarBranch?: string;
   readonly githubPublishRepo?: string;
   readonly githubBaseBranch?: string;
+  readonly githubReconcileOnly?: boolean;
   readonly sonarPollAttempts?: number;
   readonly sonarPollIntervalMs?: number;
   readonly allowPromoteReady?: boolean;

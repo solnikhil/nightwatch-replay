@@ -490,6 +490,9 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
   // Preserve unknown spend and count interrupted launches against the attempt limit.
   const previousLaunches = options.ledger.getSpendSummary(options.runId).attemptsUsed;
 
+  // Reset worktree to clean baseCommit BEFORE snapshotting protected tests so partial edits
+  // from a previously killed/interrupted attempt never corrupt the protected-test baseline.
+  resetWorktreeHard(options.worktreeDir, options.baseCommit);
   const protectedSnapshot = snapshotProtectedTests(options.worktreeDir);
   const attempts: RepairAttemptRecord[] = [...options.ledger.getRepairAttempts(options.runId)];
   let previousFeedback: string | null = null;

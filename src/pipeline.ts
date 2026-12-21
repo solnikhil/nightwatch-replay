@@ -491,6 +491,7 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
           headCommit: repair.headCommit!,
           title,
           bodyMarkdown: initialBody,
+          reconcileOnly: config.githubReconcileOnly === true,
         });
         prCandidate = ledger.stagePrCandidateIdempotent({
           idempotencyKey: prIdempotencyKey,
@@ -567,7 +568,10 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
         baseCommit: analysis.baseCommit,
         headCommit: repair.headCommit!,
       });
-      const finalPrState: 'draft' | 'ready' = readiness.ready && config.allowPromoteReady === true ? 'ready' : 'draft';
+      const finalPrState: 'draft' | 'ready' =
+        readiness.ready && config.allowPromoteReady === true && config.githubReconcileOnly !== true
+          ? 'ready'
+          : 'draft';
       if (finalPrState === 'ready' && prCandidate.publishMode === 'github_draft_pr' && prCandidate.prNumber && prCandidate.repoFullName) {
         promoteGitHubDraftPrIfReady({ repoFullName: prCandidate.repoFullName, prNumber: prCandidate.prNumber, readiness });
       }

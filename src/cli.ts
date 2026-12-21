@@ -48,11 +48,11 @@ Commands:
            [--max-budget-usd 1.0] [--max-attempts 2] [--max-model-requests 12] [--timeout-sec 120]
            [--tirion-model claude-haiku-4-5-20251001] [--stop-after <stage>]
            [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
-           [--github-repo <owner/repo>] [--github-base <branch>] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
+           [--github-repo <owner/repo>] [--github-base <branch>] [--github-reconcile-only] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
            [--preferred-rule <ruleId>] [--preferred-file <path>] [--allow-promote-ready]
   resume   --repo <path> --state-dir <path> --run-id <id> [--driver tirion|deterministic_test_patch]
            [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
-           [--github-repo <owner/repo>] [--github-base <branch>] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
+           [--github-repo <owner/repo>] [--github-base <branch>] [--github-reconcile-only] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
            [--preferred-rule <ruleId>] [--preferred-file <path>] [--allow-promote-ready]
   replay   --state-dir <path> --run-id <id>
   inspect  --state-dir <path> --run-id <id>
@@ -98,6 +98,7 @@ Commands:
       sonarBranch: strFlag(flags, 'sonar-branch'),
       githubPublishRepo: strFlag(flags, 'github-repo'),
       githubBaseBranch: strFlag(flags, 'github-base'),
+      githubReconcileOnly: Boolean(flags['github-reconcile-only']),
       sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
       sonarPollIntervalMs: numFlag(flags, 'sonar-poll-interval-ms'),
       preferredSonarRule: strFlag(flags, 'preferred-rule'),
