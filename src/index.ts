@@ -19,3 +19,6 @@ export * from './pipeline.js';
 export * from './sonar-scout.js';
 export * from './github-publisher.js';
 export * from './input-minimizer.js';
+export * from './spend-pacing.js';
+export * from './rate-limit.js';
+export * from './shift-runner.js';

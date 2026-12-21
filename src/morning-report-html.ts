@@ -120,6 +120,58 @@ function formatShiftSourcesLine(stateSources: readonly string[]): string {
   return '';
 }
 
+function renderSchedulerTelemetryHtml(summary: ShiftSummary): string {
+  const sched = summary.scheduler;
+  if (!sched?.available) return '';
+
+  const quarantineItems =
+    sched.quarantine.items.length > 0
+      ? sched.quarantine.items
+          .map(
+            (q) =>
+              `<li><span class="pill badge-fail">Quarantined</span> <code>${safeText(q.findingId)}</code> (${safeText(q.ruleId)} · <code>${safeText(q.file)}#${safeText(q.symbol)}</code>) · ${q.failureCount} failure(s) · ${safeText(q.reason ?? 'Repeated failures')}</li>`,
+          )
+          .join('')
+      : '<li class="muted">No poison tasks quarantined.</li>';
+
+  const reusedItems =
+    sched.reusedExistingPrs.items.length > 0
+      ? sched.reusedExistingPrs.items
+          .map(
+            (r) =>
+              `<li><span class="pill badge-neutral">Reused PR</span> <code>${safeText(r.findingId)}</code> · ${r.prUrl ? renderExternalLink(r.prUrl, `#${r.prNumber ?? 'PR'}`) : `<code>${safeText(r.branchName ?? 'existing')}</code>`} (<code>${safeText(r.branchName ?? 'unknown')}</code>)</li>`,
+          )
+          .join('')
+      : '';
+
+  const perSessionLabel =
+    sched.pacing.perSessionCapUsd === null
+      ? 'Missing'
+      : `$${sched.pacing.perSessionCapUsd.toFixed(2)}/session`;
+  const providerCapNote =
+    sched.pacing.providerCapCount > 0
+      ? ` · Provider cap events: <strong>${sched.pacing.providerCapCount}</strong> (${safeText(sched.pacing.lastProviderCapReason ?? 'recorded')})`
+      : '';
+
+  return `
+    <details class="disclosure" open>
+      <summary>Overnight Scheduler &amp; Pacing (status: ${safeText(sched.status ?? 'unknown')} · ${sched.quarantine.count} quarantined · ${sched.pacing.pacingWaitsCount} pacing waits)</summary>
+      <div class="disclosure-body">
+        <div class="subline">
+          Shift ID: <code>${safeText(sched.shiftId ?? 'Missing')}</code> ·
+          Resumes: <strong>${sched.resumeCount}</strong> ·
+          Last Heartbeat: <strong>${safeText(formatIsoCompact(sched.heartbeat.lastHeartbeatAt))}</strong> (phase: <code>${safeText(sched.heartbeat.phase ?? 'unknown')}</code>)
+        </div>
+        <div class="subline">
+          Pacing: ${safeText(perSessionLabel)} ·
+          Pacing Waits: <strong>${sched.pacing.pacingWaitsCount}</strong> (${safeText(formatDuration(sched.pacing.totalPacingWaitMs))})${providerCapNote}
+        </div>
+        ${sched.stopReason ? `<div class="subline">Stop Reason: ${safeText(sched.stopReason)}</div>` : ''}
+        <ul class="event-list">${quarantineItems}${reusedItems}</ul>
+      </div>
+    </details>`;
+}
+
 function renderShiftSummarySection(summary: ShiftSummary): string {
   const { shiftWindow, scout, counts, spend, recoveries } = summary;
   const spendPct =
@@ -223,6 +275,8 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
     </details>`
         : ''
     }
+
+    ${renderSchedulerTelemetryHtml(summary)}
 
     <details class="disclosure">
       <summary>Omega Recovery Events (${recoveries.totalCount})</summary>

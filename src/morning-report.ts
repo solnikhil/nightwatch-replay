@@ -18,9 +18,12 @@ import type {
   HumanDecisionAuditRecord,
   PrCandidateRecord,
   RepairAttemptRecord,
+  ShiftHeartbeatRecord,
+  ShiftRunRecord,
   SonarFullRankingReport,
   SonarScoutReport,
   SpendReservation,
+  TaskStateRecord,
 } from './types.js';
 
 export interface MorningReportBuildOptions {
@@ -50,6 +53,57 @@ export interface ShiftScoutSummary {
   readonly replayableIssues: number | null;
   readonly skippedIssues: number | null;
   readonly skipReasonBreakdown: Readonly<Record<string, number>> | null;
+}
+
+export interface ShiftSchedulerSummary {
+  readonly available: boolean;
+  readonly shiftId: string | null;
+  readonly status: string | null;
+  readonly stopReason: string | null;
+  readonly startedAt: string | null;
+  readonly deadlineAt: string | null;
+  readonly endedAt: string | null;
+  readonly resumeCount: number;
+  readonly heartbeat: {
+    readonly lastHeartbeatAt: string | null;
+    readonly phase: string | null;
+    readonly pid: number | null;
+    readonly activeRunId: string | null;
+    readonly activeFindingId: string | null;
+    readonly detail: string | null;
+  };
+  readonly pacing: {
+    readonly budgetCapUsd: number | null;
+    readonly perSessionCapUsd: number | null;
+    readonly committedUsd: number | null;
+    readonly remainingUsd: number | null;
+    readonly pacedAllowanceUsd: number | null;
+    readonly pacingWaitsCount: number;
+    readonly totalPacingWaitMs: number;
+    readonly providerCapCount: number;
+    readonly lastProviderCapReason: string | null;
+  };
+  readonly quarantine: {
+    readonly count: number;
+    readonly items: readonly {
+      readonly findingId: string;
+      readonly ruleId: string;
+      readonly file: string;
+      readonly symbol: string;
+      readonly failureCount: number;
+      readonly reason: string | null;
+      readonly quarantinedAt: string | null;
+    }[];
+  };
+  readonly reusedExistingPrs: {
+    readonly count: number;
+    readonly items: readonly {
+      readonly findingId: string;
+      readonly prNumber: number | null;
+      readonly prUrl: string | null;
+      readonly branchName: string | null;
+    }[];
+  };
 }
 
 export interface ShiftSummary {
@@ -86,6 +140,7 @@ export interface ShiftSummary {
     readonly requeueCount: number;
     readonly events: readonly RecoveryEventSummary[];
   };
+  readonly scheduler?: ShiftSchedulerSummary;
   readonly stateSources: readonly string[];
 }
 
@@ -255,6 +310,9 @@ interface StateDirSnapshot {
   readonly omegaRuns: readonly DurableRunRecord[];
   readonly reportsByRunId: ReadonlyMap<string, NineAmReportData>;
   readonly tirionResultsByKey: ReadonlyMap<string, TirionRawResultMeta>;
+  readonly latestShiftRun: ShiftRunRecord | null;
+  readonly latestHeartbeat: ShiftHeartbeatRecord | null;
+  readonly taskStates: readonly TaskStateRecord[];
 }
 
 interface TirionRawResultMeta {
@@ -340,6 +398,9 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
   let evidenceBundles: FrozenEvidenceBundle[] = [];
   let replays: DifferentialReplayResult[] = [];
   let humanDecisions: HumanDecisionAuditRecord[] = [];
+  let latestShiftRun: ShiftRunRecord | null = null;
+  let latestHeartbeat: ShiftHeartbeatRecord | null = null;
+  let taskStates: TaskStateRecord[] = [];
 
   if (fs.existsSync(ledgerPath)) {
     const ledger = new NightwatchLedgerStore(ledgerPath);
@@ -351,6 +412,9 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
       evidenceBundles = ledger.listAllEvidenceBundles();
       replays = ledger.listAllReplays();
       humanDecisions = ledger.listHumanDecisions();
+      latestShiftRun = ledger.getLatestShiftRun() ?? null;
+      latestHeartbeat = ledger.getLatestShiftHeartbeat(latestShiftRun?.shiftId) ?? null;
+      taskStates = ledger.listTaskStates();
     } finally {
       ledger.close();
     }
@@ -379,6 +443,9 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
     omegaRuns,
     reportsByRunId: loadReportsByRunId(resolved),
     tirionResultsByKey: loadTirionResultMetas(resolved),
+    latestShiftRun,
+    latestHeartbeat,
+    taskStates,
   };
 }
 
@@ -474,6 +541,26 @@ function loadScoutSummary(
   }
 
   for (const snap of snapshots) {
+    const localScout = readJsonIfExists<SonarFullRankingReport>(
+      path.join(snap.stateDir, 'scout-ranking.json'),
+    );
+    if (localScout && typeof localScout.totalOpenIssues === 'number') {
+      return {
+        available: true,
+        sourceLabel: `${snap.stateLabel}/scout-ranking.json`,
+        projectKey: localScout.projectKey ?? null,
+        branch: localScout.branch ?? null,
+        analyzedBranchSha: localScout.analyzedBranchSha ?? null,
+        fetchedAt: localScout.fetchedAt ?? null,
+        totalOpenIssues: localScout.totalOpenIssues,
+        replayableIssues: localScout.replayableIssuesCount ?? null,
+        skippedIssues: localScout.skippedIssuesCount ?? null,
+        skipReasonBreakdown: localScout.skipReasonBreakdown ?? null,
+      };
+    }
+  }
+
+  for (const snap of snapshots) {
     for (const report of snap.reportsByRunId.values()) {
       const scout: SonarScoutReport | undefined = report.analysis?.sonarScout;
       if (scout) {
@@ -530,6 +617,13 @@ function collectShiftWindow(
   };
 
   for (const snap of snapshots) {
+    if (snap.latestShiftRun) {
+      pushIso(snap.latestShiftRun.startedAt);
+      pushIso(snap.latestShiftRun.endedAt);
+    }
+    if (snap.latestHeartbeat) {
+      pushIso(snap.latestHeartbeat.heartbeatAt);
+    }
     for (const run of snap.omegaRuns) {
       pushIso(run.createdAt);
       pushIso(run.startedAt);
@@ -648,8 +742,12 @@ function collectSpendSummary(
 
   let totalCapUsd: number | null = null;
   let capSource: 'override' | 'run_caps_sum' | 'missing' = 'missing';
+  const shiftRunWithCap = snapshots.find((s) => s.latestShiftRun !== null)?.latestShiftRun ?? null;
   if (typeof shiftBudgetCapUsd === 'number' && Number.isFinite(shiftBudgetCapUsd)) {
     totalCapUsd = Number(shiftBudgetCapUsd.toFixed(6));
+    capSource = 'override';
+  } else if (shiftRunWithCap && Number.isFinite(shiftRunWithCap.budgetCapUsd)) {
+    totalCapUsd = Number(shiftRunWithCap.budgetCapUsd.toFixed(6));
     capSource = 'override';
   } else if (hasAnyRunCap) {
     totalCapUsd = Number(runCapsSum.toFixed(6));
@@ -665,6 +763,74 @@ function collectSpendSummary(
     reservationCount,
     unsettledReservationCount,
     attemptCount,
+  };
+}
+
+function collectSchedulerSummary(
+  snapshots: readonly StateDirSnapshot[],
+): ShiftSchedulerSummary | undefined {
+  const shiftSnap = snapshots.find(
+    (s) => s.latestShiftRun !== null || s.latestHeartbeat !== null || s.taskStates.length > 0,
+  );
+  if (!shiftSnap) return undefined;
+
+  const shift = shiftSnap.latestShiftRun;
+  const hb = shiftSnap.latestHeartbeat;
+  const allTaskStates = snapshots.flatMap((s) => s.taskStates);
+  const quarantined = allTaskStates.filter((t) => t.status === 'quarantined');
+  const reused = allTaskStates.filter((t) => t.status === 'reused_existing_pr');
+
+  return {
+    available: true,
+    shiftId: shift?.shiftId ?? hb?.shiftId ?? null,
+    status: shift?.status ?? hb?.status ?? null,
+    stopReason: shift?.stopReason ? redactSecrets(shift.stopReason) : null,
+    startedAt: shift?.startedAt ?? null,
+    deadlineAt: shift?.deadlineAt ?? null,
+    endedAt: shift?.endedAt ?? null,
+    resumeCount: shift?.resumeCount ?? 0,
+    heartbeat: {
+      lastHeartbeatAt: hb?.heartbeatAt ?? null,
+      phase: hb?.phase ?? null,
+      pid: hb?.pid ?? null,
+      activeRunId: hb?.activeRunId ?? null,
+      activeFindingId: hb?.activeFindingId ?? null,
+      detail: hb?.detail ? redactSecrets(hb.detail) : null,
+    },
+    pacing: {
+      budgetCapUsd: shift?.budgetCapUsd ?? null,
+      perSessionCapUsd: shift?.perSessionCapUsd ?? null,
+      committedUsd: hb?.committedUsd ?? null,
+      remainingUsd: hb?.remainingUsd ?? null,
+      pacedAllowanceUsd: hb?.pacedAllowanceUsd ?? null,
+      pacingWaitsCount: shift?.pacingWaitsCount ?? 0,
+      totalPacingWaitMs: shift?.totalPacingWaitMs ?? 0,
+      providerCapCount: shift?.providerCapCount ?? 0,
+      lastProviderCapReason: shift?.lastProviderCapReason
+        ? redactSecrets(shift.lastProviderCapReason)
+        : null,
+    },
+    quarantine: {
+      count: quarantined.length,
+      items: quarantined.map((t) => ({
+        findingId: t.findingId,
+        ruleId: t.ruleId,
+        file: t.file,
+        symbol: t.symbol,
+        failureCount: t.failureCount,
+        reason: t.quarantineReason ? redactSecrets(t.quarantineReason) : null,
+        quarantinedAt: t.quarantinedAt,
+      })),
+    },
+    reusedExistingPrs: {
+      count: reused.length,
+      items: reused.map((t) => ({
+        findingId: t.findingId,
+        prNumber: t.prNumber,
+        prUrl: t.prUrl,
+        branchName: t.branchName,
+      })),
+    },
   };
 }
 
@@ -1274,6 +1440,7 @@ export async function buildMorningReport(
   const verifiedRuns = verifiedRunKeys.size;
   const failedOrIncompleteRuns = Math.max(0, distinctRuns.size - verifiedRuns);
 
+  const scheduler = collectSchedulerSummary(snapshots);
   const shiftSummary: ShiftSummary = {
     shiftWindow: collectShiftWindow(snapshots),
     scout: loadScoutSummary(snapshots, options.scoutRankingPath),
@@ -1291,6 +1458,7 @@ export async function buildMorningReport(
     },
     spend: collectSpendSummary(snapshots, options.shiftBudgetCapUsd),
     recoveries: collectRecoveries(snapshots),
+    ...(scheduler ? { scheduler } : {}),
     stateSources: snapshots.map((s) => s.stateLabel),
   };
 
