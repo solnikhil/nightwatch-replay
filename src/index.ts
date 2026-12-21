@@ -14,3 +14,6 @@ export * from './receipt.js';
 export * from './report-html.js';
 export * from './report-server.js';
 export * from './pipeline.js';
+export * from './sonar-scout.js';
+export * from './github-publisher.js';
+export * from './input-minimizer.js';

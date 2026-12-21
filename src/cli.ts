@@ -47,7 +47,13 @@ Commands:
   run      --repo <path> --state-dir <path> [--run-id <id>] [--driver tirion|deterministic_test_patch]
            [--max-budget-usd 1.0] [--max-attempts 2] [--max-model-requests 12] [--timeout-sec 120]
            [--tirion-model claude-haiku-4-5-20251001] [--stop-after <stage>]
+           [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
+           [--github-repo <owner/repo>] [--github-base <branch>] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
+           [--preferred-rule <ruleId>] [--preferred-file <path>] [--allow-promote-ready]
   resume   --repo <path> --state-dir <path> --run-id <id> [--driver tirion|deterministic_test_patch]
+           [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
+           [--github-repo <owner/repo>] [--github-base <branch>] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
+           [--preferred-rule <ruleId>] [--preferred-file <path>] [--allow-promote-ready]
   replay   --state-dir <path> --run-id <id>
   inspect  --state-dir <path> --run-id <id>
   serve    --state-dir <path> [--port 4319]
@@ -86,6 +92,17 @@ Commands:
       repairDriver,
       stopAfterStage: strFlag(flags, 'stop-after') as PipelineStage | undefined,
       stageDelayMs,
+      findingSource: strFlag(flags, 'source') as 'sonarcloud' | 'local_static' | undefined,
+      sonarHostUrl: strFlag(flags, 'sonar-host'),
+      sonarProjectKey: strFlag(flags, 'sonar-project'),
+      sonarBranch: strFlag(flags, 'sonar-branch'),
+      githubPublishRepo: strFlag(flags, 'github-repo'),
+      githubBaseBranch: strFlag(flags, 'github-base'),
+      sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
+      sonarPollIntervalMs: numFlag(flags, 'sonar-poll-interval-ms'),
+      preferredSonarRule: strFlag(flags, 'preferred-rule'),
+      preferredTargetFile: strFlag(flags, 'preferred-file'),
+      allowPromoteReady: Boolean(flags['allow-promote-ready']),
     });
 
     console.log(
@@ -106,6 +123,17 @@ Commands:
           receiptDigest: summary.receipt?.receiptDigest,
           omegaProofReceiptId: summary.receipt?.omegaProofReceiptId,
           reportHtmlPath: summary.reportHtmlPath,
+          findingSource: summary.analysis?.source,
+          findingId: summary.analysis?.selectedFinding.findingId,
+          ruleId: summary.analysis?.selectedFinding.ruleId,
+          sonarIssueKey: summary.analysis?.selectedFinding.sonarIssueKey,
+          minimizationMinimalInput: summary.evidence?.minimization?.minimalInput,
+          publishMode: summary.prCandidate?.publishMode,
+          prNumber: summary.prCandidate?.prNumber,
+          prUrl: summary.prCandidate?.prUrl,
+          prReconciled: summary.prCandidate?.reconciled,
+          sonarCommitBound: summary.sonar?.commitBound,
+          sonarAnalyzedCommitSha: summary.sonar?.analyzedCommitSha,
         },
         null,
         2,

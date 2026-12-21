@@ -16,6 +16,7 @@ import type {
   ProtectedTestAudit,
   RepairAttemptRecord,
   RepairOutcome,
+  StaticFinding,
   TirionUsageMetrics,
 } from './types.js';
 import {
@@ -81,7 +82,7 @@ interface ParsedTirionResultJson {
   };
 }
 
-function parseTirionUsage(parsed: ParsedTirionResultJson | null): TirionUsageMetrics | null {
+export function parseTirionUsage(parsed: ParsedTirionResultJson | null): TirionUsageMetrics | null {
   if (!parsed) return null;
   const bucket = parsed.usage?.session ?? parsed.usage?.turn;
   const micros = bucket?.estimated_usd_micros;
@@ -100,7 +101,7 @@ function parseTirionUsage(parsed: ParsedTirionResultJson | null): TirionUsageMet
   };
 }
 
-function buildRepairPrompt(
+export function buildRepairPrompt(
   analysis: AnalysisResult,
   attemptIndex: number,
   previousFeedback: string | null,
@@ -110,25 +111,69 @@ function buildRepairPrompt(
     ? `\n\nPREVIOUS ATTEMPT ${attemptIndex - 1} FAILED VERIFICATION:\n${previousFeedback.slice(0, 1200)}\nFix the remaining issue cleanly.`
     : '';
 
+  if (f.ruleId === 'typescript:S7767') {
+    const sonarKeys = [...(f.relatedSonarIssueKeys ?? []), ...(f.sonarIssueKey ? [f.sonarIssueKey] : [])].join(', ') || 'n/a';
+    const lines = (f.sonarLines ?? []).join(', ') || 'see file';
+    return [
+      `You are an isolated automated repair worker inside a clean local git worktree.`,
+      `Fix the following SonarCloud defect in ${f.file} (symbol: ${f.symbol}):`,
+      ``,
+      `FINDING ${f.findingId}: ${f.title}`,
+      `SONAR RULE: ${f.ruleId}  SONAR KEYS: ${sonarKeys}  LINES: ${lines}`,
+      `ROOT CAUSE: ${f.rootCause}`,
+      `EXPECTED CONTRACT: ${f.expectedContract}`,
+      ``,
+      `STRICT RULES (FAIL-CLOSED):`,
+      `1. Edit ONLY ${f.file}. Replace ALL occurrences of ~~ (double-bitwise-NOT truncation) in ${f.symbol} with Math.trunc(...), so durations >= 2^31 seconds do not suffer 32-bit signed integer overflow while preserving exact behavior for smaller values.`,
+      `2. DO NOT modify or delete ANY pre-existing test file. Pre-existing tests are protected and hashed.`,
+      `3. DO NOT add new tests. The controller already owns the reproducer (frozen fixture).`,
+      `4. Do NOT run git commit, git push, or any network command.`,
+      `5. Do NOT run tests, pnpm, git, shell commands, or any verification. A separate trusted controller runs tests AFTER your session. Use only file read and edit tools.`,
+      `6. Prefer <15 changed lines. After editing return a short summary of the edit.`,
+      retrySection,
+    ].join('\n');
+  }
+
+  if (f.findingId === 'UMAMI-DATE-001' || f.ruleId === 'ts-strict-null-arithmetic/optional-num-nan') {
+    return [
+      `You are an isolated automated repair worker inside a clean local git worktree.`,
+      `Fix the following verified static defect in ${f.file} (symbol: ${f.symbol}, line ${f.line}):`,
+      ``,
+      `FINDING ${f.findingId}: ${f.title}`,
+      `ROOT CAUSE: ${f.rootCause}`,
+      `EXPECTED CONTRACT: ${f.expectedContract}`,
+      ``,
+      `STRICT RULES (FAIL-CLOSED):`,
+      `1. Edit ONLY ${f.file} to fix the production bug cleanly and minimally.`,
+      `2. DO NOT modify or delete ANY pre-existing test file (such as src/lib/date.test.ts). Pre-existing tests are protected and hashed; any modification will reject the patch.`,
+      `3. For this focused repair edit date.ts only. Do not add tests. The controller already owns the reproducer. Prefer a minimal guard under 20 changed lines.`,
+      `4. Do NOT run git commit, git push, or any network command.`,
+      `5. Specifically in getOffsetDateRange(dateRange, offset) in src/lib/date.ts:`,
+      `   - Keep offset === 0 returning dateRange unchanged.`,
+      `   - Keep all existing preset branches (day, week, month, year) intact.`,
+      `   - When dateRange is an explicit range (originalUnit is undefined or num is undefined/not finite), shift startDate and endDate by the span duration (+endDate - +startDate) * offset (or if span is 0, at least 1 unit via DATE_FUNCTIONS[unit].add with num ?? 1), so both startDate and endDate are valid non-NaN Date instances that preserve span duration and move forward for offset > 0 and backward for offset < 0.`,
+      `   - Also ensure DATE_FUNCTIONS[unit] lookup cannot crash if unit is missing.`,
+      `6. Do NOT run tests, pnpm, git, shell commands, or any verification. A separate trusted controller runs tests AFTER your session. Use only file read and edit tools. After editing immediately return a short final response summarizing the edit and state tests deferred to controller.`,
+      retrySection,
+    ].join('\n');
+  }
+
+  // Generic safe Sonar rules (S8786, S2871, S7773, S6638, etc.)
   return [
     `You are an isolated automated repair worker inside a clean local git worktree.`,
-    `Fix the following verified static defect in ${f.file} (symbol: ${f.symbol}, line ${f.line}):`,
+    `Fix the following SonarCloud defect in ${f.file} (symbol: ${f.symbol}, line ${f.line}):`,
     ``,
     `FINDING ${f.findingId}: ${f.title}`,
+    `SONAR RULE: ${f.ruleId}`,
     `ROOT CAUSE: ${f.rootCause}`,
     `EXPECTED CONTRACT: ${f.expectedContract}`,
     ``,
     `STRICT RULES (FAIL-CLOSED):`,
-    `1. Edit ONLY ${f.file} to fix the production bug cleanly and minimally.`,
-    `2. DO NOT modify or delete ANY pre-existing test file (such as src/lib/date.test.ts). Pre-existing tests are protected and hashed; any modification will reject the patch.`,
-    `3. For this focused repair edit date.ts only. Do not add tests. The controller already owns the reproducer. Prefer a minimal guard under 20 changed lines.`,
+    `1. Edit ONLY ${f.file} around ${f.symbol} (line ${f.line}) to resolve ${f.ruleId} (${f.title}). Minimal edit <25 changed lines.`,
+    `2. DO NOT modify or delete ANY pre-existing test file. Pre-existing tests are protected and hashed.`,
+    `3. DO NOT add new tests.`,
     `4. Do NOT run git commit, git push, or any network command.`,
-    `5. Specifically in getOffsetDateRange(dateRange, offset) in src/lib/date.ts:`,
-    `   - Keep offset === 0 returning dateRange unchanged.`,
-    `   - Keep all existing preset branches (day, week, month, year) intact.`,
-    `   - When dateRange is an explicit range (originalUnit is undefined or num is undefined/not finite), shift startDate and endDate by the span duration (+endDate - +startDate) * offset (or if span is 0, at least 1 unit via DATE_FUNCTIONS[unit].add with num ?? 1), so both startDate and endDate are valid non-NaN Date instances that preserve span duration and move forward for offset > 0 and backward for offset < 0.`,
-    `   - Also ensure DATE_FUNCTIONS[unit] lookup cannot crash if unit is missing.`,
-    `6. Do NOT run tests, pnpm, git, shell commands, or any verification. A separate trusted controller runs tests AFTER your session. Use only file read and edit tools. After editing immediately return a short final response summarizing the edit and state tests deferred to controller.`,
+    `5. Do NOT run tests, pnpm, git, shell commands, or any verification. A separate trusted controller runs tests AFTER your session. Use only file read and edit tools.`,
     retrySection,
   ].join('\n');
 }
@@ -137,7 +182,49 @@ function buildRepairPrompt(
  * Deterministic local repair patcher used ONLY in automated offline/kill-resume unit tests
  * (never in the live Tirion slice, where repairDriver === 'tirion').
  */
-function applyDeterministicTestPatch(worktreeDir: string): void {
+function applyDeterministicTestPatch(worktreeDir: string, finding: StaticFinding): void {
+  if (finding.ruleId === 'typescript:S7767') {
+    const targetFile = path.join(worktreeDir, finding.file);
+    let source = fs.readFileSync(targetFile, 'utf8');
+    // Replace specific patterns first
+    source = source.replace(/~~\(val \/ 86400\)/g, 'Math.trunc(val / 86400)');
+    source = source.replace(/~~\(val \/ 3600\)/g, 'Math.trunc(val / 3600)');
+    source = source.replace(/~~\(val \/ 60\)/g, 'Math.trunc(val / 60)');
+    source = source.replace(/~~val\b/g, 'Math.trunc(val)');
+    // Generic patterns for any remaining ~~ usage
+    source = source.replace(/~~\(([^)]+)\)/g, 'Math.trunc($1)');
+    source = source.replace(/~~([A-Za-z_$][\w$]*)/g, 'Math.trunc($1)');
+    fs.writeFileSync(targetFile, source, 'utf8');
+    // Add additive test for large value overflow
+    const additivePath = path.join(worktreeDir, 'src', 'lib', 'format-parse-time.additive.test.ts');
+    const additiveContent = `import { describe, expect, test } from 'vitest';
+import { parseTime } from './format';
+
+describe('parseTime large value regression (additive)', () => {
+  test('parseTime(2147483648) does not overflow 32-bit int', () => {
+    expect(parseTime(2147483648)).toEqual({
+      days: 24855,
+      hours: 3,
+      minutes: 14,
+      seconds: 8,
+      ms: 0,
+    });
+  });
+  test('parseTime(2147483648.5) handles fractional large value', () => {
+    expect(parseTime(2147483648.5)).toEqual({
+      days: 24855,
+      hours: 3,
+      minutes: 14,
+      seconds: 8,
+      ms: 500,
+    });
+  });
+});
+`;
+    fs.writeFileSync(additivePath, additiveContent, 'utf8');
+    return;
+  }
+
   const targetFile = path.join(worktreeDir, 'src', 'lib', 'date.ts');
   const source = fs.readFileSync(targetFile, 'utf8');
   const needle = `  const { startDate, endDate, unit, num, value } = dateRange;
@@ -440,7 +527,7 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
 
     try {
       if (options.repairDriver === 'deterministic_test_patch') {
-        applyDeterministicTestPatch(options.worktreeDir);
+        applyDeterministicTestPatch(options.worktreeDir, options.analysis.selectedFinding);
         tirionSessionId = `deterministic_test_attempt_${attemptIndex}`;
         usage = {
           inputTokens: 0,
@@ -512,7 +599,7 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
         // 3. Optional quick verification before committing so bounded retry can self-correct
         let verified = true;
         if (options.quickVerify) {
-          validateRepairScope(options);
+          validateRepairScope({ worktreeDir: options.worktreeDir, baseCommit: options.baseCommit, targetFile: options.analysis.selectedFinding.file });
           const check = await options.quickVerify(options.worktreeDir);
           verified = check.passed;
           if (!verified) {
@@ -533,10 +620,17 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
           unlinkNodeModulesJunction(options.worktreeDir);
           let committed: ReturnType<typeof commitLocalRepair>;
           try {
+            const _f = options.analysis.selectedFinding;
+            const _commitMsg = _f.ruleId === 'typescript:S7767'
+              ? `fix(format): replace ~~ with Math.trunc in parseTime (${_f.ruleId})`
+              : (_f.findingId === 'UMAMI-DATE-001' || _f.ruleId === 'ts-strict-null-arithmetic/optional-num-nan')
+              ? `fix(date): resolve ${_f.findingId} (${_f.symbol} NaN on explicit range)`
+              : `fix(${path.posix.basename(_f.file, path.posix.extname(_f.file))}): resolve ${_f.ruleId} in ${_f.symbol}`;
             committed = commitLocalRepair({
               worktreeDir: options.worktreeDir,
               baseCommit: options.baseCommit,
-              message: `fix(date): resolve ${options.analysis.selectedFinding.findingId} (${options.analysis.selectedFinding.symbol} NaN on explicit range)`,
+              message: _commitMsg,
+              targetFile: _f.file,
             });
           } finally {
             linkNodeModulesReadOnly(options.analysis.repoRoot, options.worktreeDir);

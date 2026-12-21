@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { JsonObject } from '@future-agi/omega-core';
 import { freezeIndependentEvidence } from './evidence-freezer.js';
+import { publishOrReconcileGitHubDraftPr, promoteGitHubDraftPrIfReady } from './github-publisher.js';
+import { minimizeIndependentInput } from './input-minimizer.js';
+import { scoutSonarRepository } from './sonar-scout.js';
 import { sha256String } from './isolation.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
@@ -52,7 +55,7 @@ export function buildPrBodyMarkdown(params: {
   readonly prState: 'draft' | 'ready';
 }): string {
   const f = params.analysis.selectedFinding;
-  return [
+  const lines: string[] = [
     `## Nightwatch Replay Candidate (${params.prState.toUpperCase()})`,
     ``,
     `- **Run ID:** \`${params.runId}\``,
@@ -63,10 +66,39 @@ export function buildPrBodyMarkdown(params: {
     `- **Differential Replay Verdict:** \`${params.replay.differentialVerdict}\` (base reproduced defect: ${!params.replay.base.independentEvidencePassed}, head fixed: ${params.replay.head.independentEvidencePassed}, public protected tests passed: ${params.replay.head.publicTestsPassed})`,
     `- **Protected Tests Preserved:** ${params.replay.protectedTestsAudit.passed} (+${params.replay.protectedTestsAudit.additiveTestFiles.length} additive)`,
     `- **Sonar PR Candidate Gate:** \`${params.sonar.status}\` — ${params.sonar.reason}`,
-    ``,
-    `### Independent Timezone Audit Note`,
-    params.analysis.timezoneAudit.rationale,
-  ].join('\n');
+  ];
+  if (f.source === 'sonarcloud') {
+    lines.push('', '### SonarCloud Metadata');
+    lines.push(`- **Rule ID:** \`${f.ruleId}\``);
+    if (f.sonarIssueKey) lines.push(`- **SonarCloud Issue:** \`${f.sonarIssueKey}\``);
+    if (f.relatedSonarIssueKeys?.length) lines.push(`- **Related Issues:** ${f.relatedSonarIssueKeys.map((k) => `\`${k}\``).join(', ')}`);
+    if (f.sonarIssueUrl) lines.push(`- **SonarCloud URL:** ${f.sonarIssueUrl}`);
+    if (params.analysis.sonarScout) {
+      const scout = params.analysis.sonarScout;
+      lines.push(`- **Scout Triage:** ${scout.totalOpenIssues} total open issues, ${scout.rejected.securityOrHotspot} security/hotspot rejected, ${scout.rejected.sensitiveFile} sensitive file rejected`);
+    }
+  }
+  if (params.analysis.liveV8Coverage?.available) {
+    const cov = params.analysis.liveV8Coverage;
+    lines.push('', '### Live V8 Coverage');
+    lines.push(`- **Target File:** \`${cov.targetFile}\``);
+    lines.push(`- **Finding Line:** ${cov.findingLine} (line hits: ${cov.lineHits ?? 0})`);
+    lines.push(`- **Statements:** ${cov.coveredStatements}/${cov.totalStatements} covered`);
+    lines.push(`- **Detail:** ${cov.detail}`);
+  }
+  if (params.evidence.minimization) {
+    const m = params.evidence.minimization;
+    lines.push('', '### Automatic Input Minimization');
+    lines.push(`- **Strategy:** \`${m.strategy}\``);
+    lines.push(`- **Seed \u2192 Minimal:** \`${m.seedInput}\` \u2192 \`${m.minimalInput}\``);
+    if (m.minimalBoundaryNeighbor !== null) lines.push(`- **Boundary Neighbor:** \`${m.minimalBoundaryNeighbor}\``);
+    lines.push(`- **Evaluations:** ${m.evaluationsCount}`);
+    lines.push(`- **Path Lines Hit:** ${m.pathLinesHit.join(', ')}`);
+  }
+  if (params.analysis.timezoneAudit) {
+    lines.push('', '### Independent Timezone Audit Note', params.analysis.timezoneAudit.rationale);
+  }
+  return lines.join('\n');
 }
 
 /**
@@ -193,9 +225,24 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
       analysis = state.stagePayloads.analyzed as unknown as AnalysisResult;
     } else {
       await maybeDelay('analyzed');
-      const baseAnalysis = analyzeUmamiRepository(repoRoot);
+      const useSonarScout = config.findingSource === 'sonarcloud' || (config.findingSource === undefined && Boolean(config.sonarProjectKey));
+      let baseAnalysis: AnalysisResult;
+      if (useSonarScout) {
+        baseAnalysis = await scoutSonarRepository({
+          repoRoot,
+          hostUrl: config.sonarHostUrl,
+          projectKey: config.sonarProjectKey,
+          branch: config.sonarBranch,
+          token: config.sonarToken,
+          preferredRule: config.preferredSonarRule,
+          preferredFile: config.preferredTargetFile,
+          fetchImpl: config.fetchImpl,
+        });
+      } else {
+        baseAnalysis = analyzeUmamiRepository(repoRoot);
+      }
       const coverageDir = path.join(stateDir, 'v8-coverage', runId);
-      const primaryTest = baseAnalysis.publicTestCoverage[0]?.testFile ?? 'src/lib/date.test.ts';
+      const primaryTest = baseAnalysis.selectedFinding.targetTestFile ?? baseAnalysis.publicTestCoverage[0]?.testFile ?? 'src/lib/date.test.ts';
       const liveV8Coverage = await captureLiveV8Coverage({
         worktreeDir: repoRoot,
         reportsDirectory: coverageDir,
@@ -224,11 +271,13 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
     } else {
       await maybeDelay('evidence_frozen');
       const worktreeRootDir = path.resolve(stateDir, 'worktrees');
+      const minimization = await minimizeIndependentInput({ repoRoot, finding: analysis.selectedFinding, processRegistry });
       evidence = freezeIndependentEvidence({
         runId,
         stateDir,
         worktreeRootDir,
         analysis,
+        minimization,
       });
       ledger.saveEvidenceBundle(evidence);
       if (await checkpointAndCheckStop('evidence_frozen', asJson(evidence))) {
@@ -348,7 +397,10 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
     } else {
       await maybeDelay('verified');
       const mirrorDir = ensureLocalMirror(repoRoot, stateDir);
-      const publicTestFiles = analysis.publicTestCoverage.map((c) => c.testFile);
+      const publicTestFiles = Array.from(new Set([
+        ...(analysis.selectedFinding.targetTestFile ? [analysis.selectedFinding.targetTestFile] : []),
+        ...analysis.publicTestCoverage.map((c) => c.testFile),
+      ]));
       replay = await runDifferentialReplay({
         runId,
         mirrorDir,
@@ -394,19 +446,86 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
       }
     }
 
-    // STAGE 6: Sonar PR candidate analysis graph evaluation (controller-only credentials; unavailable stays draft)
-    let sonar: SonarGateResult;
-    if (state.stagePayloads.sonar_evaluated) {
-      sonar = state.stagePayloads.sonar_evaluated as unknown as SonarGateResult;
+    // STAGE 6: Idempotent PR candidate staging (runs BEFORE sonar_evaluated!)
+    let prCandidate: PrCandidateRecord;
+    if (state.stagePayloads.pr_staged) {
+      prCandidate = state.stagePayloads.pr_staged as unknown as PrCandidateRecord;
     } else {
-      await maybeDelay('sonar_evaluated');
-      sonar = await evaluateSonarPrCandidateGate({
-        hostUrl: config.sonarHostUrl,
-        projectKey: config.sonarProjectKey,
-        token: config.sonarToken,
-        expectedHeadCommit: repair.headCommit ?? undefined,
+      await maybeDelay('pr_staged');
+      const prIdempotencyKey = sha256String(
+        `${repoRoot}|${analysis.selectedFinding.fingerprint}|${analysis.baseCommit}`,
+      );
+      const f = analysis.selectedFinding;
+      let title: string;
+      if (f.ruleId === 'typescript:S7767') {
+        title = '[Nightwatch] fix(format): replace ~~ with Math.trunc in parseTime (typescript:S7767)';
+      } else if (f.findingId === 'UMAMI-DATE-001') {
+        title = '[Nightwatch] fix(date): UMAMI-DATE-001 — prevent NaN/Invalid Date in getOffsetDateRange';
+      } else {
+        title = `[Nightwatch] fix(${path.posix.basename(f.file, path.posix.extname(f.file))}): resolve ${f.ruleId} in ${f.symbol}`;
+      }
+      const placeholderSonar: SonarGateResult = {
+        status: 'unavailable',
+        graphAvailable: false,
+        commitBound: false,
+        expectedHeadCommit: repair.headCommit ?? null,
+        analyzedCommitSha: null,
+        hostUrl: config.sonarHostUrl ?? null,
+        projectKey: config.sonarProjectKey ?? null,
+        pullRequestKey: null,
+        qualityGateStatus: null,
+        reason: 'Awaiting candidate SHA-bound Sonar analysis.',
+        recommendedPrState: 'draft',
+        checkedAt: new Date().toISOString(),
+      };
+      const initialBody = buildPrBodyMarkdown({
+        runId, analysis, evidence, repair, replay, sonar: placeholderSonar, prState: 'draft',
       });
-      if (await checkpointAndCheckStop('sonar_evaluated', asJson(sonar))) {
+      if (config.githubPublishRepo) {
+        const ghRes = publishOrReconcileGitHubDraftPr({
+          repoFullName: config.githubPublishRepo,
+          baseBranch: config.githubBaseBranch ?? 'master',
+          branchName: repair.branchName,
+          worktreeDir: repair.worktreeDir,
+          baseCommit: analysis.baseCommit,
+          headCommit: repair.headCommit!,
+          title,
+          bodyMarkdown: initialBody,
+        });
+        prCandidate = ledger.stagePrCandidateIdempotent({
+          idempotencyKey: prIdempotencyKey,
+          runId,
+          findingId: f.findingId,
+          baseCommit: analysis.baseCommit,
+          headCommit: repair.headCommit!,
+          branchName: repair.branchName,
+          prState: ghRes.isDraft ? 'draft' : 'ready',
+          sonarStatus: 'unavailable',
+          title,
+          bodyMarkdown: initialBody,
+          publishMode: 'github_draft_pr',
+          prNumber: ghRes.prNumber,
+          prUrl: ghRes.prUrl,
+          repoFullName: ghRes.repoFullName,
+          reconciled: ghRes.reconciled,
+        });
+        prCandidate = { ...prCandidate, createdNew: ghRes.createdNew };
+      } else {
+        prCandidate = ledger.stagePrCandidateIdempotent({
+          idempotencyKey: prIdempotencyKey,
+          runId,
+          findingId: f.findingId,
+          baseCommit: analysis.baseCommit,
+          headCommit: repair.headCommit!,
+          branchName: repair.branchName,
+          prState: 'draft',
+          sonarStatus: 'unavailable',
+          title,
+          bodyMarkdown: initialBody,
+          publishMode: 'local_staged',
+        });
+      }
+      if (await checkpointAndCheckStop('pr_staged', asJson(prCandidate))) {
         return {
           runId,
           omegaRunId,
@@ -417,51 +536,45 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
           evidence,
           repair,
           replay,
-          sonar,
+          prCandidate,
         };
       }
     }
 
-    // STAGE 7: Idempotent PR candidate staging (SQLite WAL UNIQUE idempotency_key -> ZERO duplicate PRs!)
-    let prCandidate: PrCandidateRecord;
-    if (state.stagePayloads.pr_staged) {
-      prCandidate = state.stagePayloads.pr_staged as unknown as PrCandidateRecord;
+    // STAGE 7: Sonar gate evaluation (runs AFTER pr_staged)
+    let sonar: SonarGateResult;
+    if (state.stagePayloads.sonar_evaluated) {
+      sonar = state.stagePayloads.sonar_evaluated as unknown as SonarGateResult;
+      // Restore post-sonar prCandidate from ledger
+      const prIdempotencyKey = sha256String(`${repoRoot}|${analysis.selectedFinding.fingerprint}|${analysis.baseCommit}`);
+      const updated = ledger.listPrCandidates().find((c) => c.idempotencyKey === prIdempotencyKey);
+      if (updated) prCandidate = updated;
     } else {
-      await maybeDelay('pr_staged');
-      // Keyed by repo + findingFingerprint + baseCommit so kill/resume or re-run never creates duplicates
-      const prIdempotencyKey = sha256String(
-        `${repoRoot}|${analysis.selectedFinding.fingerprint}|${analysis.baseCommit}`,
-      );
+      await maybeDelay('sonar_evaluated');
+      sonar = await evaluateSonarPrCandidateGate({
+        hostUrl: config.sonarHostUrl ?? (analysis.source === 'sonarcloud' ? 'https://sonarcloud.io' : undefined),
+        projectKey: config.sonarProjectKey ?? analysis.selectedFinding.sonarProjectKey,
+        token: config.sonarToken,
+        pullRequestKey: prCandidate.prNumber ? String(prCandidate.prNumber) : undefined,
+        expectedHeadCommit: repair.headCommit ?? undefined,
+        pollAttempts: config.sonarPollAttempts,
+        pollIntervalMs: config.sonarPollIntervalMs,
+        fetchImpl: config.fetchImpl,
+      });
       const readiness = evaluateCandidateReadiness({
         replay,
         sonar,
         baseCommit: analysis.baseCommit,
         headCommit: repair.headCommit!,
       });
-      const prState: 'draft' | 'ready' = readiness.prState;
-
-      prCandidate = ledger.stagePrCandidateIdempotent({
-        idempotencyKey: prIdempotencyKey,
-        runId,
-        findingId: analysis.selectedFinding.findingId,
-        baseCommit: analysis.baseCommit,
-        headCommit: repair.headCommit!,
-        branchName: repair.branchName,
-        prState,
-        sonarStatus: sonar.status,
-        title: `[Nightwatch] fix(date): ${analysis.selectedFinding.findingId} — prevent NaN/Invalid Date in getOffsetDateRange`,
-        bodyMarkdown: buildPrBodyMarkdown({
-          runId,
-          analysis,
-          evidence,
-          repair,
-          replay,
-          sonar,
-          prState,
-        }),
-      });
-
-      if (await checkpointAndCheckStop('pr_staged', asJson(prCandidate))) {
+      const finalPrState: 'draft' | 'ready' = readiness.ready && config.allowPromoteReady === true ? 'ready' : 'draft';
+      if (finalPrState === 'ready' && prCandidate.publishMode === 'github_draft_pr' && prCandidate.prNumber && prCandidate.repoFullName) {
+        promoteGitHubDraftPrIfReady({ repoFullName: prCandidate.repoFullName, prNumber: prCandidate.prNumber, readiness });
+      }
+      const finalBody = buildPrBodyMarkdown({ runId, analysis, evidence, repair, replay, sonar, prState: finalPrState });
+      ledger.updatePrCandidateEvaluation(prCandidate.idempotencyKey, { prState: finalPrState, sonarStatus: sonar.status, bodyMarkdown: finalBody });
+      prCandidate = { ...prCandidate, prState: finalPrState, sonarStatus: sonar.status, bodyMarkdown: finalBody };
+      if (await checkpointAndCheckStop('sonar_evaluated', asJson(sonar))) {
         return {
           runId,
           omegaRunId,

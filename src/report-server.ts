@@ -52,7 +52,14 @@ export async function replayStoredRun(
     const receiptVerification = verifyCommitBoundReceipt(receipt, mirrorDir);
     if (!receiptVerification.valid) throw new Error('Receipt failed validation. Replay refused.');
 
-    const publicTestFiles = existingReport.analysis.publicTestCoverage.map((c) => c.testFile);
+    const publicTestFiles = Array.from(
+      new Set([
+        ...(existingReport.analysis.selectedFinding.targetTestFile
+          ? [existingReport.analysis.selectedFinding.targetTestFile]
+          : []),
+        ...existingReport.analysis.publicTestCoverage.map((c) => c.testFile),
+      ]),
+    );
 
     const replay = await runDifferentialReplay({
       runId,

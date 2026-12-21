@@ -47,6 +47,11 @@ export interface PrStageInput {
   readonly sonarStatus: SonarGateResult['status'];
   readonly title: string;
   readonly bodyMarkdown: string;
+  readonly publishMode?: 'local_staged' | 'github_draft_pr';
+  readonly prNumber?: number | null;
+  readonly prUrl?: string | null;
+  readonly repoFullName?: string | null;
+  readonly reconciled?: boolean;
 }
 
 /**
@@ -130,6 +135,10 @@ export class NightwatchLedgerStore {
         title TEXT NOT NULL,
         body_markdown TEXT NOT NULL,
         publish_mode TEXT NOT NULL DEFAULT 'local_staged',
+        pr_number INTEGER,
+        pr_url TEXT,
+        repo_full_name TEXT,
+        reconciled INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
       );
 
@@ -158,6 +167,20 @@ export class NightwatchLedgerStore {
 
       CREATE INDEX IF NOT EXISTS idx_replay_run ON replay_history(run_id, executed_at DESC);
     `);
+    // Migrate existing tables — safely add missing columns
+    const existingCols = (
+      this.db.prepare('PRAGMA table_info(pr_publications)').all() as { name: string }[]
+    ).map((c) => c.name);
+    for (const [col, def] of [
+      ['pr_number', 'pr_number INTEGER'],
+      ['pr_url', 'pr_url TEXT'],
+      ['repo_full_name', 'repo_full_name TEXT'],
+      ['reconciled', 'reconciled INTEGER NOT NULL DEFAULT 0'],
+    ] as const) {
+      if (!existingCols.includes(col)) {
+        this.db.exec(`ALTER TABLE pr_publications ADD COLUMN ${def}`);
+      }
+    }
   }
 
   getJournalMode(): string {
@@ -459,7 +482,11 @@ export class NightwatchLedgerStore {
             sonar_status: SonarGateResult['status'];
             title: string;
             body_markdown: string;
-            publish_mode: 'local_staged';
+            publish_mode: 'local_staged' | 'github_draft_pr';
+            pr_number: number | null;
+            pr_url: string | null;
+            repo_full_name: string | null;
+            reconciled: number;
             created_at: string;
           }
         | undefined;
@@ -471,35 +498,65 @@ export class NightwatchLedgerStore {
           if (existing.head_commit !== input.headCommit || existing.run_id !== input.runId ||
               existing.pr_state !== input.prState || existing.sonar_status !== input.sonarStatus) {
             // The queue holds one current draft per finding and base. Receipts retain history.
+            const newPrNumber = input.prNumber ?? existing.pr_number ?? null;
+            const newPrUrl = input.prUrl ?? existing.pr_url ?? null;
+            const newRepoFullName = input.repoFullName ?? existing.repo_full_name ?? null;
+            const newReconciled = input.reconciled !== undefined ? (input.reconciled ? 1 : 0) : existing.reconciled;
+            const updatedPublishMode = input.publishMode ?? existing.publish_mode;
             this.db.prepare(`UPDATE pr_publications SET run_id=?,head_commit=?,branch_name=?,
-              pr_state=?,sonar_status=?,title=?,body_markdown=? WHERE idempotency_key=?`).run(
-              input.runId,input.headCommit,input.branchName,input.prState,input.sonarStatus,
-              input.title,input.bodyMarkdown,input.idempotencyKey);
-            return {...input,createdNew:false,publishMode:'local_staged',createdAt:existing.created_at};
+              pr_state=?,sonar_status=?,title=?,body_markdown=?,publish_mode=?,
+              pr_number=?,pr_url=?,repo_full_name=?,reconciled=? WHERE idempotency_key=?`).run(
+              input.runId, input.headCommit, input.branchName, input.prState, input.sonarStatus,
+              input.title, input.bodyMarkdown, updatedPublishMode,
+              newPrNumber, newPrUrl, newRepoFullName, newReconciled, input.idempotencyKey);
+            return {
+              idempotencyKey: input.idempotencyKey,
+              runId: input.runId,
+              findingId: input.findingId,
+              baseCommit: input.baseCommit,
+              headCommit: input.headCommit,
+              branchName: input.branchName,
+              prState: input.prState,
+              sonarStatus: input.sonarStatus,
+              title: input.title,
+              bodyMarkdown: input.bodyMarkdown,
+              createdNew: false,
+              publishMode: updatedPublishMode,
+              prNumber: newPrNumber,
+              prUrl: newPrUrl,
+              repoFullName: newRepoFullName,
+              reconciled: newReconciled === 1,
+              createdAt: existing.created_at,
+            };
           }
           return {
             idempotencyKey: existing.idempotency_key,
-          runId: existing.run_id,
-          findingId: existing.finding_id,
-          baseCommit: existing.base_commit,
-          headCommit: existing.head_commit,
-          branchName: existing.branch_name,
-          prState: existing.pr_state,
-          sonarStatus: existing.sonar_status,
-          title: existing.title,
-          bodyMarkdown: existing.body_markdown,
-          createdNew: false,
-          publishMode: existing.publish_mode,
-          createdAt: existing.created_at,
-        };
-      }
+            runId: existing.run_id,
+            findingId: existing.finding_id,
+            baseCommit: existing.base_commit,
+            headCommit: existing.head_commit,
+            branchName: existing.branch_name,
+            prState: existing.pr_state,
+            sonarStatus: existing.sonar_status,
+            title: existing.title,
+            bodyMarkdown: existing.body_markdown,
+            createdNew: false,
+            publishMode: existing.publish_mode,
+            prNumber: existing.pr_number,
+            prUrl: existing.pr_url,
+            repoFullName: existing.repo_full_name,
+            reconciled: existing.reconciled === 1,
+            createdAt: existing.created_at,
+          };
+        }
 
       const now = new Date().toISOString();
+      const publishMode = input.publishMode ?? 'local_staged';
       this.db
         .prepare(
           `INSERT INTO pr_publications
-           (idempotency_key, run_id, finding_id, base_commit, head_commit, branch_name, pr_state, sonar_status, title, body_markdown, publish_mode, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local_staged', ?)`,
+           (idempotency_key, run_id, finding_id, base_commit, head_commit, branch_name, pr_state, sonar_status, title, body_markdown, publish_mode, pr_number, pr_url, repo_full_name, reconciled, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           input.idempotencyKey,
@@ -512,6 +569,11 @@ export class NightwatchLedgerStore {
           input.sonarStatus,
           input.title,
           input.bodyMarkdown,
+          publishMode,
+          input.prNumber ?? null,
+          input.prUrl ?? null,
+          input.repoFullName ?? null,
+          input.reconciled ? 1 : 0,
           now,
         );
 
@@ -527,7 +589,11 @@ export class NightwatchLedgerStore {
         title: input.title,
         bodyMarkdown: input.bodyMarkdown,
         createdNew: true,
-        publishMode: 'local_staged',
+        publishMode,
+        prNumber: input.prNumber ?? null,
+        prUrl: input.prUrl ?? null,
+        repoFullName: input.repoFullName ?? null,
+        reconciled: input.reconciled ?? false,
         createdAt: now,
       };
     });
@@ -547,7 +613,11 @@ export class NightwatchLedgerStore {
       sonar_status: SonarGateResult['status'];
       title: string;
       body_markdown: string;
-      publish_mode: 'local_staged';
+      publish_mode: 'local_staged' | 'github_draft_pr';
+      pr_number: number | null;
+      pr_url: string | null;
+      repo_full_name: string | null;
+      reconciled: number;
       created_at: string;
     }[];
 
@@ -564,8 +634,71 @@ export class NightwatchLedgerStore {
       bodyMarkdown: r.body_markdown,
       createdNew: false,
       publishMode: r.publish_mode,
+      prNumber: r.pr_number,
+      prUrl: r.pr_url,
+      repoFullName: r.repo_full_name,
+      reconciled: r.reconciled === 1,
       createdAt: r.created_at,
     }));
+  }
+
+  updatePrCandidateEvaluation(
+    idempotencyKey: string,
+    updates: { prState: 'draft' | 'ready'; sonarStatus: SonarGateResult['status']; bodyMarkdown?: string },
+  ): PrCandidateRecord | undefined {
+    return this.withImmediateTx(() => {
+      if (updates.bodyMarkdown !== undefined) {
+        this.db
+          .prepare(
+            `UPDATE pr_publications SET pr_state = ?, sonar_status = ?, body_markdown = ? WHERE idempotency_key = ?`,
+          )
+          .run(updates.prState, updates.sonarStatus, updates.bodyMarkdown, idempotencyKey);
+      } else {
+        this.db
+          .prepare(`UPDATE pr_publications SET pr_state = ?, sonar_status = ? WHERE idempotency_key = ?`)
+          .run(updates.prState, updates.sonarStatus, idempotencyKey);
+      }
+      const row = this.db
+        .prepare('SELECT * FROM pr_publications WHERE idempotency_key = ?')
+        .get(idempotencyKey) as {
+        idempotency_key: string;
+        run_id: string;
+        finding_id: string;
+        base_commit: string;
+        head_commit: string;
+        branch_name: string;
+        pr_state: 'draft' | 'ready';
+        sonar_status: SonarGateResult['status'];
+        title: string;
+        body_markdown: string;
+        publish_mode: 'local_staged' | 'github_draft_pr';
+        pr_number: number | null;
+        pr_url: string | null;
+        repo_full_name: string | null;
+        reconciled: number;
+        created_at: string;
+      } | undefined;
+      if (!row) return undefined;
+      return {
+        idempotencyKey: row.idempotency_key,
+        runId: row.run_id,
+        findingId: row.finding_id,
+        baseCommit: row.base_commit,
+        headCommit: row.head_commit,
+        branchName: row.branch_name,
+        prState: row.pr_state,
+        sonarStatus: row.sonar_status,
+        title: row.title,
+        bodyMarkdown: row.body_markdown,
+        createdNew: false,
+        publishMode: row.publish_mode,
+        prNumber: row.pr_number,
+        prUrl: row.pr_url,
+        repoFullName: row.repo_full_name,
+        reconciled: row.reconciled === 1,
+        createdAt: row.created_at,
+      };
+    });
   }
 
   // --- Commit-Bound Receipts ---

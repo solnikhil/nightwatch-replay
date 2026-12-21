@@ -1,13 +1,15 @@
 export const VERIFIER_VERSION = 'nightwatch-replay/0.1.0' as const;
 
+export type FindingSource = 'sonarcloud' | 'local_static';
+
 export type PipelineStage =
   | 'analyzed'
   | 'evidence_frozen'
   | 'worktree_prepared'
   | 'repaired'
   | 'verified'
-  | 'sonar_evaluated'
   | 'pr_staged'
+  | 'sonar_evaluated'
   | 'receipt_bound'
   | 'report_rendered';
 
@@ -17,8 +19,8 @@ export const PIPELINE_STAGE_ORDER: readonly PipelineStage[] = [
   'worktree_prepared',
   'repaired',
   'verified',
-  'sonar_evaluated',
   'pr_staged',
+  'sonar_evaluated',
   'receipt_bound',
   'report_rendered',
 ] as const;
@@ -65,6 +67,89 @@ export interface StaticFinding {
   readonly rootCause: string;
   readonly expectedContract: string;
   readonly fingerprint: string;
+  // Extended Milestone 2 fields
+  readonly source?: FindingSource;
+  readonly sonarIssueKey?: string;
+  readonly relatedSonarIssueKeys?: readonly string[];
+  readonly sonarLines?: readonly number[];
+  readonly sonarProjectKey?: string;
+  readonly sonarIssueUrl?: string;
+  readonly sonarType?: string;
+  readonly sonarSeverity?: string;
+  readonly targetTestFile?: string;
+}
+
+export interface SonarRawIssue {
+  readonly key: string;
+  readonly rule: string;
+  readonly severity: string;
+  readonly component: string;
+  readonly project: string;
+  readonly line?: number;
+  readonly textRange?: { startLine: number; endLine: number; startOffset: number; endOffset: number };
+  readonly message: string;
+  readonly type: string;
+  readonly status: string;
+}
+
+export interface SonarScoutRejectionCounts {
+  securityOrHotspot: number;
+  sensitiveFile: number;
+  nonSourceOrScript: number;
+  unsupportedRule: number;
+  missingPublicTest: number;
+}
+
+export interface SonarScoutCandidate {
+  readonly finding: StaticFinding;
+  readonly issueCount: number;
+  readonly score: number;
+  readonly scoreBreakdown: string;
+  readonly publicTestFile: string;
+}
+
+export interface SonarScoutReport {
+  readonly hostUrl: string;
+  readonly projectKey: string;
+  readonly branch: string;
+  readonly analyzedBranchSha: string | null;
+  readonly fetchedAt: string;
+  readonly totalOpenIssues: number;
+  readonly rejected: SonarScoutRejectionCounts;
+  readonly eligibleCandidates: readonly SonarScoutCandidate[];
+  readonly selectedCandidate: SonarScoutCandidate;
+}
+
+export interface MinimizationStep {
+  readonly step: number;
+  readonly candidateInput: string;
+  readonly failedOracle: boolean;
+  readonly pathHit: boolean;
+  readonly summary: string;
+}
+
+export interface MinimizationProvenance {
+  readonly strategy:
+    | 'binary_search_numeric_boundary'
+    | 'binary_search_string_length'
+    | 'ddmin_array'
+    | 'binary_search_span_ms';
+  readonly findingId: string;
+  readonly ruleId: string;
+  readonly targetFile: string;
+  readonly symbol: string;
+  readonly seedInput: string;
+  readonly minimalInput: string;
+  readonly minimalBoundaryNeighbor: string | null;
+  readonly evaluationsCount: number;
+  readonly steps: readonly MinimizationStep[];
+  readonly pathConfirmed: boolean;
+  readonly pathLinesHit: readonly number[];
+  readonly oracleDescription: string;
+  readonly baseObservedFailure: string;
+  readonly expectedOracleContract: string;
+  readonly durationMs: number;
+  readonly minimizedAt: string;
 }
 
 export interface LiveV8CoverageEvidence {
@@ -83,11 +168,13 @@ export interface AnalysisResult {
   readonly repoRoot: string;
   readonly baseCommit: string;
   readonly analyzedAt: string;
-  readonly timezoneAudit: TimezoneFixtureAudit;
+  readonly timezoneAudit?: TimezoneFixtureAudit;
   readonly findings: readonly StaticFinding[];
   readonly selectedFinding: StaticFinding;
   readonly publicTestCoverage: readonly PublicTestCoverageEntry[];
   readonly liveV8Coverage?: LiveV8CoverageEvidence;
+  readonly source?: FindingSource;
+  readonly sonarScout?: SonarScoutReport;
 }
 
 export interface FrozenEvidenceBundle {
@@ -107,6 +194,8 @@ export interface FrozenEvidenceBundle {
     readonly bytes: number;
   }[];
   readonly frozenAt: string;
+  readonly minimizationJsonPath?: string;
+  readonly minimization?: MinimizationProvenance;
 }
 
 export interface ProtectedTestSnapshot {
@@ -221,6 +310,9 @@ export interface SonarGateResult {
   readonly reason: string;
   readonly recommendedPrState: 'ready' | 'draft';
   readonly checkedAt: string;
+  readonly newIssuesCount?: number | null;
+  readonly targetIssueResolved?: boolean | null;
+  readonly analysisDate?: string | null;
 }
 
 export interface PrCandidateRecord {
@@ -235,7 +327,11 @@ export interface PrCandidateRecord {
   readonly title: string;
   readonly bodyMarkdown: string;
   readonly createdNew: boolean;
-  readonly publishMode: 'local_staged';
+  readonly publishMode: 'local_staged' | 'github_draft_pr';
+  readonly prNumber?: number | null;
+  readonly prUrl?: string | null;
+  readonly repoFullName?: string | null;
+  readonly reconciled?: boolean;
   readonly createdAt: string;
 }
 
@@ -295,6 +391,17 @@ export interface PipelineConfig {
   readonly stageDelayMs?: Partial<Record<PipelineStage, number>>;
   /** Optional custom repair driver for deterministic unit tests; default uses real headless Tirion. */
   readonly repairDriver?: 'tirion' | 'deterministic_test_patch';
+  // Milestone 2 extended fields
+  readonly findingSource?: FindingSource;
+  readonly sonarBranch?: string;
+  readonly githubPublishRepo?: string;
+  readonly githubBaseBranch?: string;
+  readonly sonarPollAttempts?: number;
+  readonly sonarPollIntervalMs?: number;
+  readonly allowPromoteReady?: boolean;
+  readonly preferredSonarRule?: string;
+  readonly preferredTargetFile?: string;
+  readonly fetchImpl?: typeof fetch;
 }
 
 export interface PipelineRunSummary {

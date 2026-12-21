@@ -226,12 +226,18 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
       <div class="card">
         <div class="metric-label">PR Candidate State</div>
         <div class="metric-val"><span class="pill ${prBadgeClass}">${esc(data.prCandidate.prState)}</span></div>
-        <div class="subtitle">Local staged · Key <code>${esc(data.prCandidate.idempotencyKey.slice(0, 12))}</code></div>
+        <div class="subtitle">
+          ${
+            data.prCandidate.publishMode === 'github_draft_pr' && data.prCandidate.prUrl
+              ? `<a href="${esc(data.prCandidate.prUrl)}" target="_blank" rel="noopener noreferrer">#${data.prCandidate.prNumber} (${esc(data.prCandidate.repoFullName || '')})</a> · ${esc(data.prCandidate.reconciled ? 'reconciled' : 'created')} · Key <code>${esc(data.prCandidate.idempotencyKey.slice(0, 12))}</code>`
+              : `Local staged · Key <code>${esc(data.prCandidate.idempotencyKey.slice(0, 12))}</code>`
+          }
+        </div>
       </div>
       <div class="card">
         <div class="metric-label">Sonar Analysis Graph</div>
         <div class="metric-val"><span class="pill ${sonarBadgeClass}">${esc(data.sonar.status)}</span></div>
-        <div class="subtitle">${esc(data.sonar.graphAvailable ? 'Graph available' : 'Unavailable -> stays draft')}</div>
+        <div class="subtitle">${esc(data.sonar.commitBound ? 'SHA-bound' : 'Unbound/unavailable -> stays draft')} · <code>${esc(shortSha(data.sonar.analyzedCommitSha))}</code></div>
       </div>
       <div class="card">
         <div class="metric-label">Protected Tests</div>
@@ -262,10 +268,14 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
 
     <div class="card section">
       <h2>Independent Timezone Audit &amp; Selected Static Finding</h2>
-      <div class="callout">
+      ${
+        data.analysis.timezoneAudit
+          ? `<div class="callout">
         <strong>Independent TZ Verification (${esc(data.analysis.timezoneAudit.file)}:${data.analysis.timezoneAudit.line}):</strong>
         ${esc(data.analysis.timezoneAudit.rationale)}
-      </div>
+      </div>`
+          : ''
+      }
       <div class="kv-grid">
         <div class="kv-key">Finding ID</div><div><strong>${esc(data.analysis.selectedFinding.findingId)}</strong> (<code>${esc(data.analysis.selectedFinding.ruleId)}</code>)</div>
         <div class="kv-key">Location</div><div><code>${esc(data.analysis.selectedFinding.file)}:${data.analysis.selectedFinding.line}:${data.analysis.selectedFinding.column}</code> · symbol <code>${esc(data.analysis.selectedFinding.symbol)}</code></div>
@@ -292,6 +302,31 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
         <tbody>${coverageRows}</tbody>
       </table>
     </div>
+
+    ${
+      data.analysis.sonarScout
+        ? `<div class="card section">
+      <h2>Live SonarCloud Scout Triage</h2>
+      <div class="kv-grid">
+        <div class="kv-key">Host URL</div><div>${esc(data.analysis.sonarScout.hostUrl)}</div>
+        <div class="kv-key">Project Key</div><div><code>${esc(data.analysis.sonarScout.projectKey)}</code></div>
+        <div class="kv-key">Branch</div><div>${esc(data.analysis.sonarScout.branch)}</div>
+        <div class="kv-key">Analyzed Branch SHA</div><div><code>${esc(shortSha(data.analysis.sonarScout.analyzedBranchSha))}</code></div>
+        <div class="kv-key">Total Open Issues</div><div>${data.analysis.sonarScout.totalOpenIssues}</div>
+        <div class="kv-key">Rejected (Security/Hotspot)</div><div>${data.analysis.sonarScout.rejected.securityOrHotspot}</div>
+        <div class="kv-key">Rejected (Sensitive File)</div><div>${data.analysis.sonarScout.rejected.sensitiveFile}</div>
+        <div class="kv-key">Rejected (Non-Source/Script)</div><div>${data.analysis.sonarScout.rejected.nonSourceOrScript}</div>
+        <div class="kv-key">Rejected (Unsupported Rule)</div><div>${data.analysis.sonarScout.rejected.unsupportedRule}</div>
+        <div class="kv-key">Rejected (Missing Public Test)</div><div>${data.analysis.sonarScout.rejected.missingPublicTest}</div>
+        <div class="kv-key">Eligible Candidates</div><div>${data.analysis.sonarScout.eligibleCandidates.length}</div>
+        <div class="kv-key">Selected Issue Key</div><div><code>${esc(data.analysis.sonarScout.selectedCandidate.finding.sonarIssueKey || '')}</code></div>
+        <div class="kv-key">Related Issue Keys</div><div><code>${esc((data.analysis.sonarScout.selectedCandidate.finding.relatedSonarIssueKeys || []).join(', '))}</code></div>
+        <div class="kv-key">SonarCloud Link</div><div><a href="${esc(data.analysis.sonarScout.selectedCandidate.finding.sonarIssueUrl || '')}" target="_blank" rel="noopener noreferrer">Open Issue</a></div>
+        <div class="kv-key">Score Breakdown</div><div>${esc(data.analysis.sonarScout.selectedCandidate.scoreBreakdown)}</div>
+      </div>
+    </div>`
+        : ''
+    }
 
     <div class="card section">
       <h2>Differential Replay Matrix</h2>
@@ -335,6 +370,27 @@ ${esc(data.replay.head.independentEvidenceOutput)}</pre>
       </table>
       <pre>${esc(data.repair.diffStat || '(no diff stat)')}</pre>
     </div>
+
+    ${
+      data.evidence.minimization
+        ? `<div class="card section">
+      <h2>Automatic Input Minimization Provenance</h2>
+      <div class="kv-grid">
+        <div class="kv-key">Strategy</div><div>${esc(data.evidence.minimization.strategy)}</div>
+        <div class="kv-key">Seed Input</div><div><code>${esc(data.evidence.minimization.seedInput)}</code></div>
+        <div class="kv-key">Minimal Input</div><div><code>${esc(data.evidence.minimization.minimalInput)}</code></div>
+        <div class="kv-key">Minimal Boundary Neighbor</div><div><code>${esc(data.evidence.minimization.minimalBoundaryNeighbor || 'n/a')}</code></div>
+        <div class="kv-key">Evaluations Count</div><div>${data.evidence.minimization.evaluationsCount}</div>
+        <div class="kv-key">Path Confirmed</div><div>${data.evidence.minimization.pathConfirmed ? 'Yes' : 'No'}</div>
+        <div class="kv-key">Path Lines Hit</div><div><code>${esc(data.evidence.minimization.pathLinesHit.join(', '))}</code></div>
+        <div class="kv-key">Oracle Description</div><div>${esc(data.evidence.minimization.oracleDescription)}</div>
+        <div class="kv-key">Base Observed Failure</div><div>${esc(data.evidence.minimization.baseObservedFailure)}</div>
+        <div class="kv-key">Expected Oracle Contract</div><div>${esc(data.evidence.minimization.expectedOracleContract)}</div>
+        <div class="kv-key">Duration (ms)</div><div>${data.evidence.minimization.durationMs}</div>
+      </div>
+    </div>`
+        : ''
+    }
 
     <div class="card section">
       <h2>Omega Authoritative Checkpoints (SqliteDurableRunStore)</h2>

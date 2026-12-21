@@ -461,13 +461,34 @@ export async function runDifferentialReplay(params: {
 
   let differentialVerdict: DifferentialReplayResult['differentialVerdict'];
   // A worker crash, import error or timeout is never evidence of a reproduced defect.
-  const matchesEvidence = (raw: string, baseline: boolean) => {
+  const expectedFindingId = params.evidence.findingId;
+  const matchesEvidence = (raw: string, baseline: boolean): boolean => {
     try {
-      const data = JSON.parse(raw);
-      return data.findingId === 'UMAMI-DATE-001' && data.total === 4 &&
-        Array.isArray(data.results) && data.results.length === 4 &&
-        data.results.every((r: {passed:boolean; error?:string}, i:number) =>
-          baseline && i < 3 ? r.passed === false && /Invalid Date|NaN|short range startDate must be valid/.test(r.error ?? '') : r.passed === true);
+      const data = JSON.parse(raw) as {
+        findingId?: string;
+        total?: number;
+        passed?: number;
+        failed?: number;
+        results?: Array<{ name: string; kind?: 'defect' | 'regression'; passed: boolean; error?: string }>;
+      };
+      if (data.findingId !== expectedFindingId) return false;
+      if (typeof data.total !== 'number' || data.total < 1) return false;
+      if (!Array.isArray(data.results) || data.results.length !== data.total) return false;
+      const results = data.results;
+      const defectCases = results.filter((r, i) =>
+        r.kind !== undefined ? r.kind === 'defect' : i < results.length - 1
+      );
+      const regressionCases = results.filter((r, i) =>
+        r.kind !== undefined ? r.kind === 'regression' : i === results.length - 1
+      );
+      if (baseline) {
+        return defectCases.length >= 1 &&
+          defectCases.every((r) => r.passed === false && typeof r.error === 'string' && r.error.length > 0) &&
+          regressionCases.every((r) => r.passed === true);
+      } else {
+        return data.failed === 0 && data.passed === data.total &&
+          results.every((r) => r.passed === true);
+      }
     } catch { return false; }
   };
   if (!base.publicTestsPassed || base.independentEvidenceExitCode !== 1 ||

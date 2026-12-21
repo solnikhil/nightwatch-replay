@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import { resolveExecutable } from './executable-resolver.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -161,7 +162,7 @@ export function checkoutDetachedReplayWorktree(params: {
   fs.mkdirSync(replayRoot, { recursive: true });
   const targetDir = path.join(
     replayRoot,
-    `${params.tag}-${params.commit.slice(0, 10)}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+    `${params.tag}-${params.commit.slice(0, 10)}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
   );
 
   runGit(['--git-dir', params.mirrorDir, 'worktree', 'prune']);
@@ -196,9 +197,11 @@ export function resetWorktreeHard(worktreeDir: string, commit: string): void {
 /**
  * Commits local repair changes inside the isolated worktree ONLY (never pushes, never touches upstream).
  */
-export function validateRepairScope(params: { worktreeDir: string; baseCommit: string }): void {
+export function validateRepairScope(params: { worktreeDir: string; baseCommit: string; targetFile?: string }): void {
   assertOwnedCheckout(path.resolve(params.worktreeDir,'../../mirror.git'), params.worktreeDir);
   if (runGit(['-C',params.worktreeDir,'rev-parse','HEAD']) !== params.baseCommit) throw Error('Worker moved HEAD');
+  const allowedTarget = (params.targetFile ?? 'src/lib/date.ts').replace(/\\/g, '/');
+  const allowedDir = path.posix.dirname(allowedTarget);
   // Stage tracked & untracked source/test changes, explicitly excluding node_modules
   runGit(['-C', params.worktreeDir, 'check-ignore', '-q', '--', 'node_modules']);
   runGit(['-C', params.worktreeDir, 'add', '--all', '--', '.']);
@@ -211,29 +214,35 @@ export function validateRepairScope(params: { worktreeDir: string; baseCommit: s
   let changed = 0;
   for (const row of stats) {
     const [added, deleted, file] = row.split('\t');
+    if (!file) continue;
     changed += Number(added) + Number(deleted);
-    if (!file || !fs.lstatSync(path.join(params.worktreeDir,file)).isFile()) throw Error('Expected regular file');
-    if (file === 'src/lib/date.ts') continue;
-    if (!/^src\/lib\/[\w.-]+\.test\.ts$/.test(file) ||
-        runGit(['-C',params.worktreeDir,'ls-tree',params.baseCommit,'--',file])) {
-      throw Error('Protected or out-of-scope path: '+file);
+    const normFile = file.replace(/\\/g, '/');
+    const lstat = fs.lstatSync(path.join(params.worktreeDir, file));
+    if (lstat.isSymbolicLink() || !lstat.isFile()) throw Error('Expected regular non-symlink file');
+    if (normFile === allowedTarget) continue;
+    // Allow additive test files (new, not in base tree) directly inside allowedDir
+    const isInAllowedDir = normFile.startsWith(allowedDir + '/') && !normFile.slice(allowedDir.length + 1).includes('/');
+    if (isInAllowedDir && /\.(test|spec)\.(ts|tsx)$/.test(normFile) &&
+        !runGit(['-C',params.worktreeDir,'ls-tree',params.baseCommit,'--',file])) {
+      continue;
     }
+    throw Error('Protected or out-of-scope path: '+file);
   }
   if (!Number.isFinite(changed) || changed > 150 || stats.length > 4) throw Error('Repair exceeds diff policy');
-
 }
 
 export function commitLocalRepair(params: {
   readonly worktreeDir: string;
   readonly baseCommit: string;
   readonly message: string;
+  readonly targetFile?: string;
 }): {
   readonly headCommit: string;
   readonly patchSha256: string;
   readonly diffStat: string;
   readonly changedFiles: string[];
 } {
-  validateRepairScope(params);
+  validateRepairScope({ worktreeDir: params.worktreeDir, baseCommit: params.baseCommit, targetFile: params.targetFile });
   runGit(['-C', params.worktreeDir, 'commit', '-m', params.message]);
 
   const headCommit = runGit(['-C', params.worktreeDir, 'rev-parse', 'HEAD']);
