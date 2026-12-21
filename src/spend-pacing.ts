@@ -4,6 +4,44 @@ function roundUsd(value: number): number {
   return Number(value.toFixed(6));
 }
 
+const DURATION_UNIT_MS: Readonly<Record<string, number>> = {
+  ms: 1,
+  s: 1_000,
+  sec: 1_000,
+  secs: 1_000,
+  m: 60_000,
+  min: 60_000,
+  mins: 60_000,
+  h: 3_600_000,
+  hr: 3_600_000,
+  hrs: 3_600_000,
+};
+
+function isDigitChar(ch: string): boolean {
+  return ch >= '0' && ch <= '9';
+}
+
+function isLetterChar(ch: string): boolean {
+  return ch >= 'a' && ch <= 'z';
+}
+
+function parsePlainNumberMs(trimmed: string, spec: string): number | null {
+  let dotSeen = false;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === '.' && !dotSeen) {
+      dotSeen = true;
+      continue;
+    }
+    if (!isDigitChar(ch)) return null;
+  }
+  const ms = Number(trimmed);
+  if (!Number.isFinite(ms) || ms <= 0) {
+    throw new Error(`Invalid numeric duration: ${spec}`);
+  }
+  return Math.round(ms);
+}
+
 /**
  * Parses a human-readable duration string (e.g. "1h", "30m", "1h30m", "45s", "500ms")
  * or a positive numeric millisecond value into milliseconds.
@@ -21,46 +59,42 @@ export function parseDurationMs(spec: string | number): number {
     throw new Error('Duration string must not be empty.');
   }
 
-  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
-    const ms = Number(trimmed);
-    if (!Number.isFinite(ms) || ms <= 0) {
-      throw new Error(`Invalid numeric duration: ${spec}`);
-    }
-    return Math.round(ms);
+  const plainMs = parsePlainNumberMs(trimmed, spec);
+  if (plainMs !== null) {
+    return plainMs;
   }
-
-  const unitMultipliers: Readonly<Record<string, number>> = {
-    ms: 1,
-    s: 1_000,
-    sec: 1_000,
-    secs: 1_000,
-    m: 60_000,
-    min: 60_000,
-    mins: 60_000,
-    h: 3_600_000,
-    hr: 3_600_000,
-    hrs: 3_600_000,
-  };
 
   let totalMs = 0;
   let cursor = 0;
-  const tokenRe = /(\d+(?:\.\d+)?)(ms|secs|sec|s|mins|min|m|hrs|hr|h)/g;
-
-  for (const match of trimmed.matchAll(tokenRe)) {
-    if (match.index !== cursor) {
+  while (cursor < trimmed.length) {
+    const numStart = cursor;
+    let dotSeen = false;
+    while (cursor < trimmed.length) {
+      const ch = trimmed[cursor];
+      if (isDigitChar(ch)) {
+        cursor += 1;
+      } else if (ch === '.' && !dotSeen) {
+        dotSeen = true;
+        cursor += 1;
+      } else {
+        break;
+      }
+    }
+    const numStr = trimmed.slice(numStart, cursor);
+    const unitStart = cursor;
+    while (cursor < trimmed.length && isLetterChar(trimmed[cursor])) {
+      cursor += 1;
+    }
+    const unit = trimmed.slice(unitStart, cursor);
+    const amount = Number(numStr);
+    const mult = DURATION_UNIT_MS[unit];
+    if (!numStr || !Number.isFinite(amount) || mult === undefined) {
       throw new Error(`Invalid duration format: "${spec}"`);
     }
-    const amount = Number(match[1]);
-    const unit = match[2];
-    const mult = unitMultipliers[unit];
-    if (!Number.isFinite(amount) || mult === undefined) {
-      throw new Error(`Invalid duration token in "${spec}"`);
-    }
     totalMs += amount * mult;
-    cursor += match[0].length;
   }
 
-  if (cursor !== trimmed.length || !Number.isFinite(totalMs) || totalMs <= 0) {
+  if (!Number.isFinite(totalMs) || totalMs <= 0) {
     throw new Error(`Invalid duration format: "${spec}"`);
   }
 

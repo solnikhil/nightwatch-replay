@@ -126,11 +126,12 @@ const DEFAULT_ATTEMPT_TIMEOUT_SEC = 120;
 const DEFAULT_MAX_PROVIDER_CAP_RETRIES = 2;
 
 function slugifySegment(raw: string, maxLen: number): string {
-  const cleaned = raw
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, '-')
-    .replace(/^-+/, '')
-    .replace(/-+$/, '');
+  const dashed = raw.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-');
+  let start = 0;
+  let end = dashed.length;
+  while (start < end && dashed[start] === '-') start += 1;
+  while (end > start && dashed[end - 1] === '-') end -= 1;
+  const cleaned = dashed.slice(start, end);
   return (cleaned || 'item').slice(0, maxLen);
 }
 
