@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 describe('Real OS kill / Omega SqliteDurableRunStore resume / one local PR candidate', () => {
-  test('kills a live Nightwatch controller mid-flight, recovers via Omega checkpoints, resumes cleanly, and produces one local PR candidate', async () => {
+  test.skipIf(!fs.existsSync(UMAMI_REF))('kills a live Nightwatch controller mid-flight, recovers via Omega checkpoints, resumes cleanly, and produces one local PR candidate', async () => {
     const stateDir = makeTempDir('nw-kill-resume-');
     const runId = 'real-kill-resume-run';
 
@@ -72,9 +72,9 @@ describe('Real OS kill / Omega SqliteDurableRunStore resume / one local PR candi
       stderrLog += chunk.toString('utf8');
     });
 
-    // 2. Poll Omega SqliteDurableRunStore until `sonar_evaluated` checkpoint is committed on disk
+    // 2. Poll Omega SqliteDurableRunStore until `verified` checkpoint is committed on disk (right before `pr_staged`)
     const waitDeadline = Date.now() + 240_000;
-    let reachedSonarCheckpoint = false;
+    let reachedVerifiedCheckpoint = false;
     while (Date.now() < waitDeadline) {
       if (fs.existsSync(path.join(stateDir, 'omega-durable-runs.sqlite'))) {
         const omega = await OmegaCheckpointEngine.open(stateDir);
@@ -82,8 +82,8 @@ describe('Real OS kill / Omega SqliteDurableRunStore resume / one local PR candi
           const rec = await omega.findByNightwatchRunId(runId);
           if (rec) {
             const st = omega.extractState(rec);
-            if (st.completedStages.includes('sonar_evaluated')) {
-              reachedSonarCheckpoint = true;
+            if (st.completedStages.includes('verified')) {
+              reachedVerifiedCheckpoint = true;
               break;
             }
           }
@@ -97,7 +97,7 @@ describe('Real OS kill / Omega SqliteDurableRunStore resume / one local PR candi
       await new Promise((r) => setTimeout(r, 300));
     }
 
-    expect(reachedSonarCheckpoint, `Child exited early; stderr: ${stderrLog}`).toBe(true);
+    expect(reachedVerifiedCheckpoint, `Child exited early; stderr: ${stderrLog}`).toBe(true);
     expect(isProcessAlive(childPid)).toBe(true);
 
     // 3. REAL OS KILL of the live controller process tree mid-flight!
@@ -119,7 +119,7 @@ describe('Real OS kill / Omega SqliteDurableRunStore resume / one local PR candi
       expect(rec).toBeDefined();
       expect(rec!.status).toBe('running');
       const st = omegaAfterKill.extractState(rec!);
-      expect(st.lastCompletedStage).toBe('sonar_evaluated');
+      expect(st.lastCompletedStage).toBe('verified');
       headCommitBeforeKill = (st.stagePayloads.repaired as { headCommit?: string })?.headCommit ?? null;
       expect(headCommitBeforeKill).toBeTruthy();
       expect(ledgerAfterKill.listPrCandidates()).toHaveLength(0);
@@ -137,7 +137,7 @@ describe('Real OS kill / Omega SqliteDurableRunStore resume / one local PR candi
     });
 
     expect(resumed.status).toBe('succeeded');
-    expect(resumed.resumedFromStage).toBe('sonar_evaluated');
+    expect(resumed.resumedFromStage).toBe('verified');
     // Must reuse the exact headCommit produced before the kill (did NOT re-run repair!)
     expect(resumed.repair?.headCommit).toBe(headCommitBeforeKill);
     expect(resumed.prCandidate?.createdNew).toBe(true);

@@ -14,14 +14,17 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "check:coverage": "node tools/check-lcov-threshold.mjs coverage/lcov.info 80"
   },
   "dependencies": {
     "@future-agi/omega-core": "^1.9.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^3.2.7",
     "tsx": "^4.20.0",
     "typescript": "^5.8.3",
     "vitest": "^3.2.4"

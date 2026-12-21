@@ -375,7 +375,7 @@ describe('Windows process-tree cleanup', () => {
 });
 
 describe('Real Umami read-only analysis, differential replay, receipt & 9AM report live Replay action', () => {
-  test('independently verifies date.test.ts TZ bug, finds UMAMI-DATE-001, runs end-to-end pipeline and live HTTP Replay', async () => {
+  test.skipIf(!fs.existsSync(UMAMI_REF))('independently verifies date.test.ts TZ bug, finds UMAMI-DATE-001, runs end-to-end pipeline and live HTTP Replay', async () => {
     expect(fs.existsSync(UMAMI_REF)).toBe(true);
 
     const analysis = analyzeUmamiRepository(UMAMI_REF);
