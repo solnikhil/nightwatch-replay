@@ -110,7 +110,7 @@ const failed = results.filter((r) => !r.passed);
 console.log(JSON.stringify({
   findingId: ${JSON.stringify(analysis.selectedFinding.findingId)},
   ruleId: ${JSON.stringify(analysis.selectedFinding.ruleId)},
-  source: ${JSON.stringify(minimization?.findingId ? analysis.source ?? 'local_static' : analysis.source ?? 'local_static')},
+  source: ${JSON.stringify(analysis.source ?? 'local_static')},
   total: results.length,
   passed: results.length - failed.length,
   failed: failed.length,

@@ -52,7 +52,7 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
       - name: Verify SonarCloud CI analysis & metrics
-        run: node tools/verify-sonar-ci.mjs .scannerwork/report-task.txt sonar-ci-report.json
+        run: node tools/verify-sonar-ci.mjs
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 

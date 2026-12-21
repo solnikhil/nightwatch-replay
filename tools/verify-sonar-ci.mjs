@@ -10,9 +10,10 @@
  */
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
-const REPORT_TASK_PATH = process.argv[2] ?? '.scannerwork/report-task.txt';
-const OUTPUT_JSON_PATH = process.argv[3] ?? 'sonar-ci-report.json';
+const REPORT_TASK_PATH = path.resolve(process.cwd(), '.scannerwork', 'report-task.txt');
+const OUTPUT_JSON_PATH = path.resolve(process.cwd(), 'sonar-ci-report.json');
 const MAX_WAIT_MS = 120_000;
 const POLL_INTERVAL_MS = 3_000;
 
@@ -252,6 +253,7 @@ async function main() {
 try {
   await main();
 } catch (err) {
-  console.error(err instanceof Error ? err.message : String(err));
+  const errorMsg = String(err instanceof Error ? err.message : err).replace(/[\r\n\t]+/g, ' ');
+  console.error(errorMsg);
   process.exit(1);
 }
