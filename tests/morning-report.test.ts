@@ -320,10 +320,16 @@ describe('Morning Report builder, priority ordering, and real/missing data handl
     expect(report.shiftSummary.spend.totalCapUsd).toBeNull();
     expect(report.shiftSummary.spend.capSource).toBe('missing');
     expect(report.shiftSummary.counts.attemptedRuns).toBe(0);
+    expect(report.shiftSummary.counts.verifiedRuns).toBe(0);
+    expect(report.shiftSummary.counts.failedOrIncompleteRuns).toBe(0);
+    expect(report.shiftSummary.counts.failureEventsCount).toBe(0);
+    expect(report.shiftSummary.spend.unsettledReservationCount).toBe(0);
     expect(report.decisionQueue).toHaveLength(0);
     expect(report.rejectedAttempts).toHaveLength(0);
 
     const html = renderMorningReportHtml(report, { mode: 'static' });
+    expect(html).toContain('<h2>Shift Summary</h2>');
+    expect(html).not.toContain('Overnight Shift Summary');
     expect(html).toContain('Missing (no runs recorded)');
     expect(html).toContain('No verified repair candidates in the decision queue yet.');
   });
@@ -640,8 +646,37 @@ describe('Morning Report builder, priority ordering, and real/missing data handl
     expect(report.shiftSummary.scout.replayableIssues).toBe(34);
     expect(report.shiftSummary.scout.skippedIssues).toBe(119);
     expect(report.shiftSummary.recoveries.crashRecoveryCount).toBe(1);
+    expect(report.shiftSummary.recoveries.crashRecoveryCount + report.shiftSummary.recoveries.requeueCount).toBe(
+      report.shiftSummary.recoveries.totalCount,
+    );
     expect(report.shiftSummary.spend.totalSettledUsd).toBeCloseTo(0.3, 4);
     expect(report.shiftSummary.spend.activeUnsettledUsd).toBeCloseTo(0.35, 4);
+    expect(report.shiftSummary.spend.unsettledReservationCount).toBe(1);
+
+    // Internal consistency of run-level and queue-level counts (no mixed units)
+    const { counts } = report.shiftSummary;
+    expect(counts.attemptedRuns).toBe(7);
+    expect(counts.verifiedRuns).toBe(3);
+    expect(counts.failedOrIncompleteRuns).toBe(4);
+    expect(counts.verifiedRuns + counts.failedOrIncompleteRuns).toBe(counts.attemptedRuns);
+    expect(counts.verifiedCandidates).toBe(counts.verifiedRuns);
+    expect(
+      counts.readyForApproval +
+        counts.needsReviewOrBlocked +
+        counts.humanApproved +
+        counts.humanRejected,
+    ).toBe(report.decisionQueue.length);
+    expect(counts.failureEventsCount).toBe(report.rejectedAttempts.length);
+    expect(counts.failureEventsCount).toBe(5);
+
+    const renderedHtml = renderMorningReportHtml(report, { mode: 'static' });
+    expect(renderedHtml).toContain('<h2>Shift Summary</h2>');
+    expect(renderedHtml).not.toContain('Overnight Shift Summary');
+    expect(renderedHtml).toContain('Aggregated from 2 state dirs');
+    expect(renderedHtml).toContain('7 runs');
+    expect(renderedHtml).toContain('3 verified · 4 failed/incomplete');
+    expect(renderedHtml).toContain('1 ready of 3');
+    expect(renderedHtml).not.toContain('overflow-x: hidden');
 
     // Decision queue ordering: ready candidate MUST be rank #1
     expect(report.decisionQueue).toHaveLength(3);
@@ -670,6 +705,110 @@ describe('Morning Report builder, priority ordering, and real/missing data handl
     expect(categories.has('step_limit')).toBe(true);
     expect(categories.has('interrupted_crash')).toBe(true);
     expect(categories.has('replay_failed')).toBe(true);
+  });
+
+  it('keeps run counts internally consistent when verified runs also have recovered/intermediate failure events', async () => {
+    const stateA = makeTempDir('nw-consist-a-');
+    const stateB = makeTempDir('nw-consist-b-');
+
+    const ledgerA = new NightwatchLedgerStore(path.join(stateA, 'nightwatch-ledger.sqlite'));
+    const verifiedReceipt = makeSignedReceipt({
+      runId: 'run-verified-after-retry',
+      receiptId: 'rcpt_retry_ok_1',
+    });
+    ledgerA.saveReceipt(verifiedReceipt);
+    // Two failed replays before final fixed replay on the SAME run
+    ledgerA.recordReplay(
+      makeReplay({
+        runId: verifiedReceipt.runId,
+        replayId: 'rpl_fail_1',
+        baseCommit: verifiedReceipt.baseCommit,
+        headCommit: verifiedReceipt.headCommit,
+        verdict: 'unfixed',
+        executedAt: '2026-12-21T17:00:00.000Z',
+      }),
+    );
+    ledgerA.recordReplay(
+      makeReplay({
+        runId: verifiedReceipt.runId,
+        replayId: 'rpl_fail_2',
+        baseCommit: verifiedReceipt.baseCommit,
+        headCommit: verifiedReceipt.headCommit,
+        verdict: 'unfixed',
+        executedAt: '2026-12-21T17:01:00.000Z',
+      }),
+    );
+    ledgerA.recordReplay(
+      makeReplay({
+        runId: verifiedReceipt.runId,
+        replayId: 'rpl_pass_3',
+        baseCommit: verifiedReceipt.baseCommit,
+        headCommit: verifiedReceipt.headCommit,
+        verdict: 'fixed',
+        executedAt: '2026-12-21T17:02:00.000Z',
+      }),
+    );
+    // Plus a crashed reservation on attempt 1 before attempt 2 succeeded
+    ledgerA.reservePrelaunchSpend({
+      runId: verifiedReceipt.runId,
+      attemptIndex: 1,
+      reserveUsd: 0.5,
+      maxBudgetUsd: 1.0,
+      maxAttempts: 2,
+    });
+    ledgerA.close();
+
+    const ledgerB = new NightwatchLedgerStore(path.join(stateB, 'nightwatch-ledger.sqlite'));
+    // One truly failed run with no receipt
+    const resFail = ledgerB.reservePrelaunchSpend({
+      runId: 'run-terminal-fail',
+      attemptIndex: 1,
+      reserveUsd: 0.4,
+      maxBudgetUsd: 1.0,
+      maxAttempts: 2,
+    });
+    ledgerB.settleSpendReservation(resFail.reservationId, 0.12, 'failed');
+    ledgerB.recordRepairAttempt('run-terminal-fail', {
+      attemptIndex: 1,
+      reservationId: resFail.reservationId,
+      tirionSessionId: 'sess_term_1',
+      status: 'failed',
+      exitCode: 1,
+      durationMs: 2500,
+      usage: null,
+      worktreeHead: null,
+      changedFiles: [],
+      errorSummary: 'Repair failed cleanly',
+      resultJsonPath: null,
+      startedAt: '2026-12-21T17:05:00.000Z',
+      endedAt: '2026-12-21T17:05:02.000Z',
+    });
+    ledgerB.close();
+
+    const report = await buildMorningReport({
+      stateDir: stateA,
+      extraStateDirs: [stateB],
+    });
+
+    // 2 distinct runs total: 1 verified + 1 failed/incomplete = 2 (even though there are 4 failure events!)
+    const { counts } = report.shiftSummary;
+    expect(counts.attemptedRuns).toBe(2);
+    expect(counts.verifiedRuns).toBe(1);
+    expect(counts.failedOrIncompleteRuns).toBe(1);
+    expect(counts.verifiedRuns + counts.failedOrIncompleteRuns).toBe(counts.attemptedRuns);
+    expect(counts.failureEventsCount).toBe(4);
+    expect(counts.failureEventsCount).toBe(report.rejectedAttempts.length);
+    expect(
+      counts.readyForApproval +
+        counts.needsReviewOrBlocked +
+        counts.humanApproved +
+        counts.humanRejected,
+    ).toBe(report.decisionQueue.length);
+
+    const html = renderMorningReportHtml(report, { mode: 'static' });
+    expect(html).toContain('2 runs');
+    expect(html).toContain('1 verified · 1 failed/incomplete');
+    expect(html).toContain('Failure &amp; Rejection Events (4)');
   });
 
   it('parses diffStat summaries cleanly', () => {

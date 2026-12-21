@@ -95,13 +95,44 @@ function sonarBadgeClass(status: string | null, commitBound: boolean | null): st
   return 'badge-fail';
 }
 
+function pluralize(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+function formatSpendSubline(spend: ShiftSummary['spend']): string {
+  const capLabel = spend.totalCapUsd === null ? 'Cap missing' : `$${spend.totalCapUsd.toFixed(2)} cap`;
+  const parts = [capLabel, `${pluralize(spend.attemptCount, 'Tirion attempt', 'Tirion attempts')}`];
+  if (spend.unsettledReservationCount > 0) {
+    parts.push(
+      `${spend.unsettledReservationCount} unsettled ($${spend.activeUnsettledUsd.toFixed(2)})`,
+    );
+  }
+  return parts.join(' · ');
+}
+
+function formatShiftSourcesLine(stateSources: readonly string[]): string {
+  if (stateSources.length > 1) {
+    return `Aggregated from ${stateSources.length} state dirs (${stateSources.join(', ')})`;
+  }
+  if (stateSources.length === 1) {
+    return `State dir: ${stateSources[0]}`;
+  }
+  return '';
+}
+
 function renderShiftSummarySection(summary: ShiftSummary): string {
   const { shiftWindow, scout, counts, spend, recoveries } = summary;
   const spendPct =
     spend.totalCapUsd && spend.totalCapUsd > 0
       ? Math.min(100, (spend.totalSettledUsd / spend.totalCapUsd) * 100)
       : 0;
-  const capLabel = spend.totalCapUsd === null ? 'Cap missing' : `$${spend.totalCapUsd.toFixed(2)} cap`;
+  const spendSub = formatSpendSubline(spend);
+  const sourcesNote = formatShiftSourcesLine(summary.stateSources);
+  const queueTotal =
+    counts.readyForApproval +
+    counts.needsReviewOrBlocked +
+    counts.humanApproved +
+    counts.humanRejected;
 
   const scoutSkipPills =
     scout.available && scout.skipReasonBreakdown
@@ -124,12 +155,14 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
             </li>`,
           )
           .join('')
-      : '<li class="muted">No crash or requeue recoveries recorded in this shift.</li>';
+      : '<li class="muted">No crash or requeue recoveries recorded.</li>';
 
   const shiftWindowText =
     shiftWindow.startedAt && shiftWindow.endedAt
       ? `${formatIsoCompact(shiftWindow.startedAt)} → ${formatIsoCompact(shiftWindow.endedAt)}`
       : 'Missing (no runs recorded)';
+
+  const spanLabel = summary.stateSources.length > 1 ? 'Span' : 'Duration';
 
   const scoutMain = scout.available
     ? `${scout.totalOpenIssues ?? 'Missing'} open`
@@ -142,8 +175,8 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
   <section class="panel summary-section" aria-label="Shift Summary">
     <div class="section-head">
       <div>
-        <h2>Overnight Shift Summary</h2>
-        <div class="subline">Window: ${safeText(shiftWindowText)} · Duration: <strong>${safeText(formatDuration(shiftWindow.durationMs))}</strong></div>
+        <h2>Shift Summary</h2>
+        <div class="subline">Window: ${safeText(shiftWindowText)} · ${spanLabel}: <strong>${safeText(formatDuration(shiftWindow.durationMs))}</strong>${sourcesNote ? ` · ${safeText(sourcesNote)}` : ''}</div>
       </div>
       <div class="source-chips">
         ${summary.stateSources.map((s) => `<span class="mini-pill">state: ${safeText(s)}</span>`).join('')}
@@ -158,18 +191,18 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Runs Attempted</div>
-        <div class="kpi-val">${counts.attemptedRuns}</div>
-        <div class="kpi-sub">${counts.verifiedCandidates} verified · ${counts.rejectedOrFailedAttempts} failed/rejected</div>
+        <div class="kpi-val">${safeText(pluralize(counts.attemptedRuns, 'run', 'runs'))}</div>
+        <div class="kpi-sub">${counts.verifiedRuns} verified · ${counts.failedOrIncompleteRuns} failed/incomplete</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">9 AM Decision Queue</div>
-        <div class="kpi-val">${counts.readyForApproval} ready</div>
+        <div class="kpi-val">${counts.readyForApproval} ready of ${queueTotal}</div>
         <div class="kpi-sub">${counts.needsReviewOrBlocked} blocked/local · ${counts.humanApproved} approved · ${counts.humanRejected} rejected</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Tirion Spend vs Cap</div>
         <div class="kpi-val">${safeText(formatUsd(spend.totalSettledUsd))}</div>
-        <div class="kpi-sub">${safeText(capLabel)} · ${spend.attemptCount} attempts${spend.activeUnsettledUsd > 0 ? ` · $${spend.activeUnsettledUsd.toFixed(2)} unsettled` : ''}</div>
+        <div class="kpi-sub">${safeText(spendSub)}</div>
         <div class="meter" aria-hidden="true"><span style="width:${spendPct.toFixed(1)}%"></span></div>
       </div>
       <div class="kpi-card">
@@ -513,9 +546,9 @@ function renderRejectedMetaLine(entry: RejectedAttemptEntry): string {
 function renderRejectedSection(entries: readonly RejectedAttemptEntry[]): string {
   if (entries.length === 0) {
     return `
-    <section class="panel" aria-label="Rejected and Failed Attempts">
-      <h2>Rejected &amp; Failed Attempts</h2>
-      <div class="muted">No failed, aborted, interrupted, or rejected attempts recorded in this shift.</div>
+    <section class="panel" aria-label="Failure and Rejection Events">
+      <h2>Failure &amp; Rejection Events</h2>
+      <div class="muted">No failed, aborted, interrupted, or rejected events recorded.</div>
     </section>`;
   }
 
@@ -544,11 +577,11 @@ function renderRejectedSection(entries: readonly RejectedAttemptEntry[]): string
     .join('');
 
   return `
-  <section class="panel" aria-label="Rejected and Failed Attempts">
+  <section class="panel" aria-label="Failure and Rejection Events">
     <div class="section-head">
       <div>
-        <h2>Rejected &amp; Failed Attempts (${entries.length})</h2>
-        <div class="subline">Genuine root causes observed from Tirion sessions, diff/permission guards, Omega checkpoints, and human rejections.</div>
+        <h2>Failure &amp; Rejection Events (${entries.length})</h2>
+        <div class="subline">Per-event failures and rejections across runs (includes intermediate or recovered failures on runs that later verified, terminal run failures, and human rejections).</div>
       </div>
     </div>
     <div class="rejected-list">${cards}</div>
@@ -746,25 +779,27 @@ const MORNING_REPORT_CSS = `
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; max-width: 100%; }
   body {
     margin: 0;
+    max-width: 100%;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.5;
     font-size: 14px;
-    overflow-x: hidden;
   }
   .wrap { width: 100%; max-width: 1220px; margin: 0 auto; padding: 16px 12px 48px; overflow-wrap: anywhere; }
   .topbar {
     display: flex; flex-direction: column; gap: 12px;
     border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px;
+    min-width: 0; max-width: 100%;
   }
-  h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.02em; line-height: 1.25; }
-  h2 { margin: 0 0 8px; font-size: 16px; color: #dbeafe; }
+  .topbar > div, .section-head > div, .card-title-wrap { min-width: 0; max-width: 100%; }
+  h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.02em; line-height: 1.25; overflow-wrap: anywhere; }
+  h2 { margin: 0 0 8px; font-size: 16px; color: #dbeafe; overflow-wrap: anywhere; }
   h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .subline { color: var(--muted); font-size: 13px; }
+  .subline { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   .muted { color: var(--muted); }
   .small { font-size: 12px; }
   .missing { color: #cbd5e1; font-style: italic; opacity: 0.85; }
@@ -773,31 +808,34 @@ const MORNING_REPORT_CSS = `
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
     padding: 14px; margin-bottom: 16px; min-width: 0; max-width: 100%;
   }
-  .section-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; min-width: 0; }
-  .kpi-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
+  .section-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; min-width: 0; max-width: 100%; }
+  .kpi-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; min-width: 0; }
   .kpi-card {
-    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px; min-width: 0;
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    min-width: 0; max-width: 100%; overflow-wrap: anywhere;
   }
   .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
-  .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; }
-  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
   .meter { height: 5px; background: #0a1224; border-radius: 999px; overflow: hidden; margin-top: 8px; }
   .meter > span { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); }
-  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
   .filter-btn {
     background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
     border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600;
-    cursor: pointer; min-height: 40px;
+    cursor: pointer; min-height: 40px; max-width: 100%; white-space: normal; text-align: center;
   }
   .filter-btn.is-active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
-  .pill-row, .source-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .pill-row, .source-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
   .pill {
     display: inline-block; padding: 3px 9px; border-radius: 999px;
     font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    max-width: 100%; overflow-wrap: anywhere;
   }
   .mini-pill {
     display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px;
     background: rgba(148, 163, 184, 0.12); border: 1px solid var(--border); color: var(--muted);
+    max-width: 100%; overflow-wrap: anywhere;
   }
   .rank-chip {
     display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700;
@@ -809,87 +847,96 @@ const MORNING_REPORT_CSS = `
   .badge-fail { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.42); }
   .badge-draft { background: rgba(167, 139, 250, 0.18); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.42); }
   .badge-neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
-  .card-head { margin-bottom: 12px; }
-  .card-title { margin: 8px 0 4px; font-size: 17px; color: #f8fafc; word-break: break-word; }
-  .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 10px; }
+  .card-head { margin-bottom: 12px; min-width: 0; }
+  .card-title { margin: 8px 0 4px; font-size: 17px; color: #f8fafc; overflow-wrap: anywhere; }
+  .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 10px; min-width: 0; }
   .detail-box {
     background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
-    overflow-wrap: anywhere; min-width: 0;
+    overflow-wrap: anywhere; min-width: 0; max-width: 100%;
   }
-  .kv-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; margin-top: 6px; }
-  .kv-list > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
-  .kv-k { color: var(--muted); min-width: 112px; font-size: 12px; }
-  .replay-compare { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0 8px; }
-  .replay-col { background: #0c1324; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; }
-  .replay-role { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
-  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; word-break: break-word; }
+  .kv-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; margin-top: 6px; min-width: 0; }
+  .kv-list > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; min-width: 0; max-width: 100%; }
+  .kv-list > div > * { min-width: 0; max-width: 100%; }
+  .kv-k { color: var(--muted); min-width: 0; flex: 0 0 auto; font-size: 12px; }
+  .replay-compare { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0 8px; min-width: 0; }
+  .replay-col { background: #0c1324; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; max-width: 100%; }
+  .replay-role { font-size: 12px; font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
+  pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; max-width: 100%; overflow-x: auto; }
   .code-fail { color: #fca5a5; background: rgba(239, 68, 68, 0.12); padding: 1px 5px; border-radius: 4px; }
   .code-pass { color: #86efac; background: rgba(34, 197, 94, 0.12); padding: 1px 5px; border-radius: 4px; }
   .code-pre {
     background: #080d1a; border: 1px solid var(--border); border-radius: 8px;
-    padding: 10px; overflow-x: auto; white-space: pre-wrap; margin: 8px 0 0; color: #cfe2ff;
+    padding: 10px; max-width: 100%; overflow-x: auto; white-space: pre; word-break: normal;
+    margin: 8px 0 0; color: #cfe2ff;
   }
   .mono-excerpt {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     margin-top: 8px; padding: 6px 8px; background: #0c1324; border-radius: 6px;
-    border: 1px solid var(--border); overflow-x: auto;
+    border: 1px solid var(--border); max-width: 100%; overflow-x: auto; overflow-wrap: anywhere;
   }
-  a.ext-link { color: #93c5fd; text-decoration: none; font-weight: 600; }
+  a.ext-link { color: #93c5fd; text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
   a.ext-link:hover { text-decoration: underline; }
   .disclosure {
     margin-top: 8px; border: 1px solid var(--border); border-radius: 8px;
-    background: rgba(10, 15, 29, 0.5); padding: 8px 10px;
+    background: rgba(10, 15, 29, 0.5); padding: 8px 10px; min-width: 0; max-width: 100%;
   }
   .disclosure.compact { margin-top: 8px; padding: 6px 8px; }
-  .disclosure summary { cursor: pointer; font-weight: 600; font-size: 13px; color: #cbd5e1; }
-  .disclosure-body { margin-top: 8px; }
-  .event-list { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .disclosure summary { cursor: pointer; font-weight: 600; font-size: 13px; color: #cbd5e1; overflow-wrap: anywhere; }
+  .disclosure-body { margin-top: 8px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .event-list { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 0; }
+  .event-list li { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .audit-box {
     background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.3);
-    border-radius: 8px; padding: 10px 12px; margin-bottom: 10px;
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; min-width: 0; max-width: 100%;
   }
   .audit-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #7dd3fc; margin-bottom: 4px; }
-  .card-actions { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
-  .action-buttons { display: flex; flex-direction: column; gap: 8px; }
+  .card-actions { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%; }
+  .action-buttons { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; }
   .btn {
     display: inline-flex; align-items: center; justify-content: center;
     min-height: 44px; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 14px;
     cursor: pointer; border: 1px solid transparent; text-decoration: none;
+    max-width: 100%; white-space: normal; text-align: center;
   }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .btn-primary { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; }
   .btn-approve { background: #15803d; color: #fff; border-color: #22c55e; }
   .btn-reject { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: rgba(239, 68, 68, 0.45); }
   .btn-ghost { background: var(--panel-alt); color: var(--text); border-color: var(--border); }
-  .blockers-note { font-size: 12px; color: #fcd34d; }
+  .blockers-note { font-size: 12px; color: #fcd34d; overflow-wrap: anywhere; }
   .confirm-drawer {
     background: #0c1324; border: 1px solid #3b82f6; border-radius: 10px; padding: 12px;
-    display: flex; flex-direction: column; gap: 10px;
+    display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%;
   }
-  .drawer-title { font-weight: 700; font-size: 14px; color: #dbeafe; }
-  .warning-line { font-size: 12px; color: #fcd34d; background: rgba(245, 158, 11, 0.12); padding: 6px 8px; border-radius: 6px; }
-  .field-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .drawer-title { font-weight: 700; font-size: 14px; color: #dbeafe; overflow-wrap: anywhere; }
+  .warning-line { font-size: 12px; color: #fcd34d; background: rgba(245, 158, 11, 0.12); padding: 6px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+  .field-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; max-width: 100%; }
   .text-input {
-    width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    width: 100%; max-width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--border);
     border-radius: 6px; padding: 8px 10px; font-size: 14px; font-family: inherit;
   }
-  .check-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; }
-  .drawer-btns { display: flex; flex-wrap: wrap; gap: 8px; }
-  .action-status { padding: 10px 12px; border-radius: 8px; font-size: 13px; word-break: break-word; }
+  .check-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; min-width: 0; max-width: 100%; }
+  .check-row > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .drawer-btns { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .action-status { padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; max-width: 100%; }
   .status-ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
   .status-err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; }
-  .rejected-list { display: flex; flex-direction: column; gap: 10px; }
+  .rejected-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .rejected-item {
     background: var(--panel-alt); border: 1px solid var(--border); border-left: 3px solid var(--fail);
     border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    min-width: 0; max-width: 100%;
   }
-  .rejected-head { display: flex; flex-direction: column; gap: 6px; }
-  .rejected-cause { font-size: 13px; color: #f1f5f9; word-break: break-word; }
+  .rejected-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+  .rejected-head > * { min-width: 0; max-width: 100%; }
+  .rejected-cause { font-size: 13px; color: #f1f5f9; overflow-wrap: anywhere; }
   .empty-queue { text-align: center; padding: 28px 14px; color: var(--muted); }
 
   @media (min-width: 640px) {
     .wrap { padding: 20px 18px 56px; }
     h1 { font-size: 26px; }
+    .kv-k { min-width: 112px; }
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .replay-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .action-buttons { flex-direction: row; flex-wrap: wrap; }
@@ -948,7 +995,7 @@ export function renderMorningReportHtml(
           <span class="mini-pill">Generated ${safeText(formatIsoCompact(data.generatedAt))}</span>
         </div>
         <h1>Nightwatch Replay — 9 AM Morning Report</h1>
-        <div class="subline">Autonomous overnight repair decision queue · commit-bound Replay Receipts · human-in-the-loop approval (never merges)</div>
+        <div class="subline">Autonomous repair decision queue · commit-bound Replay Receipts · human-in-the-loop approval (never merges)</div>
       </div>
       <nav class="filter-bar" aria-label="Filter decision queue">
         <button type="button" class="filter-btn is-active js-filter-btn" data-filter="all">All (${totalCount})</button>

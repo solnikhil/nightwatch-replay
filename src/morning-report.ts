@@ -61,10 +61,12 @@ export interface ShiftSummary {
   readonly scout: ShiftScoutSummary;
   readonly counts: {
     readonly attemptedRuns: number;
+    readonly verifiedRuns: number;
+    readonly failedOrIncompleteRuns: number;
     readonly verifiedCandidates: number;
     readonly readyForApproval: number;
     readonly needsReviewOrBlocked: number;
-    readonly rejectedOrFailedAttempts: number;
+    readonly failureEventsCount: number;
     readonly humanApproved: number;
     readonly humanRejected: number;
   };
@@ -75,6 +77,7 @@ export interface ShiftSummary {
     readonly totalCapUsd: number | null;
     readonly capSource: 'override' | 'run_caps_sum' | 'missing';
     readonly reservationCount: number;
+    readonly unsettledReservationCount: number;
     readonly attemptCount: number;
   };
   readonly recoveries: {
@@ -606,6 +609,7 @@ function collectSpendSummary(
   let totalReservedUsd = 0;
   let activeUnsettledUsd = 0;
   let reservationCount = 0;
+  let unsettledReservationCount = 0;
   let attemptCount = 0;
   let runCapsSum = 0;
   let hasAnyRunCap = false;
@@ -636,6 +640,7 @@ function collectSpendSummary(
       totalSettledUsd += res.settledUsd ?? 0;
       if (res.status === 'reserved') {
         activeUnsettledUsd += res.reservedUsd;
+        unsettledReservationCount += 1;
       }
     }
     attemptCount += snap.repairAttempts.length;
@@ -658,6 +663,7 @@ function collectSpendSummary(
     totalCapUsd,
     capSource,
     reservationCount,
+    unsettledReservationCount,
     attemptCount,
   };
 }
@@ -1260,19 +1266,26 @@ export async function buildMorningReport(
     for (const ev of snap.evidenceBundles) distinctRuns.add(`${snap.stateLabel}:${ev.runId}`);
     for (const rcpt of snap.receipts) distinctRuns.add(`${snap.stateLabel}:${rcpt.runId}`);
     for (const att of snap.repairAttempts) distinctRuns.add(`${snap.stateLabel}:${att.runId}`);
+    for (const res of snap.spendReservations) distinctRuns.add(`${snap.stateLabel}:${res.runId}`);
   }
+
+  const verifiedCards = decisionQueue.filter((c) => c.replay.verdict === 'fixed' && c.receipt.valid);
+  const verifiedRunKeys = new Set(verifiedCards.map((c) => `${c.stateLabel}:${c.runId}`));
+  const verifiedRuns = verifiedRunKeys.size;
+  const failedOrIncompleteRuns = Math.max(0, distinctRuns.size - verifiedRuns);
 
   const shiftSummary: ShiftSummary = {
     shiftWindow: collectShiftWindow(snapshots),
     scout: loadScoutSummary(snapshots, options.scoutRankingPath),
     counts: {
       attemptedRuns: distinctRuns.size,
-      verifiedCandidates: decisionQueue.filter((c) => c.replay.verdict === 'fixed' && c.receipt.valid)
-        .length,
+      verifiedRuns,
+      failedOrIncompleteRuns,
+      verifiedCandidates: verifiedCards.length,
       readyForApproval: decisionQueue.filter((c) => c.priorityBucket === 'action_needed').length,
       needsReviewOrBlocked: decisionQueue.filter((c) => c.priorityBucket === 'review_or_blocked')
         .length,
-      rejectedOrFailedAttempts: rejectedAttempts.length,
+      failureEventsCount: rejectedAttempts.length,
       humanApproved: decisionQueue.filter((c) => c.latestDecision?.action === 'approved').length,
       humanRejected: decisionQueue.filter((c) => c.latestDecision?.action === 'rejected').length,
     },
