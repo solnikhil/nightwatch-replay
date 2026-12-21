@@ -1,0 +1,315 @@
+export const VERIFIER_VERSION = 'nightwatch-replay/0.1.0' as const;
+
+export type PipelineStage =
+  | 'analyzed'
+  | 'evidence_frozen'
+  | 'worktree_prepared'
+  | 'repaired'
+  | 'verified'
+  | 'sonar_evaluated'
+  | 'pr_staged'
+  | 'receipt_bound'
+  | 'report_rendered';
+
+export const PIPELINE_STAGE_ORDER: readonly PipelineStage[] = [
+  'analyzed',
+  'evidence_frozen',
+  'worktree_prepared',
+  'repaired',
+  'verified',
+  'sonar_evaluated',
+  'pr_staged',
+  'receipt_bound',
+  'report_rendered',
+] as const;
+
+export interface TimezoneFixtureAudit {
+  readonly file: string;
+  readonly line: number;
+  readonly fixtureExpression: string;
+  readonly targetFunction: string;
+  readonly hostTimezoneChecked: string;
+  readonly kolkataInstantIso: string;
+  readonly kolkataLosAngelesLocalDate: string;
+  readonly utcInstantIso: string;
+  readonly utcLosAngelesLocalDate: string;
+  readonly productionCodeCorrect: boolean;
+  readonly classification: 'test_fixture_tz_bug';
+  readonly recommendedProtectedTestTz: 'UTC';
+  readonly rationale: string;
+}
+
+export interface PublicTestCoverageEntry {
+  readonly testFile: string;
+  readonly importsTarget: boolean;
+  readonly matchedSymbols: readonly string[];
+  readonly describeBlocks: readonly string[];
+  readonly testCases: readonly {
+    readonly name: string;
+    readonly line: number;
+    readonly mentionsTargetSymbol: boolean;
+  }[];
+}
+
+export interface StaticFinding {
+  readonly findingId: string;
+  readonly ruleId: string;
+  readonly severity: 'high' | 'medium' | 'low';
+  readonly file: string;
+  readonly symbol: string;
+  readonly line: number;
+  readonly column: number;
+  readonly title: string;
+  readonly summary: string;
+  readonly evidenceSnippet: string;
+  readonly rootCause: string;
+  readonly expectedContract: string;
+  readonly fingerprint: string;
+}
+
+export interface LiveV8CoverageEvidence {
+  readonly available: boolean;
+  readonly targetFile: string;
+  readonly findingLine: number;
+  readonly lineHits: number | null;
+  readonly statementHitsAtLine: number | null;
+  readonly coveredStatements: number;
+  readonly totalStatements: number;
+  readonly reportsDirectory: string;
+  readonly detail: string;
+}
+
+export interface AnalysisResult {
+  readonly repoRoot: string;
+  readonly baseCommit: string;
+  readonly analyzedAt: string;
+  readonly timezoneAudit: TimezoneFixtureAudit;
+  readonly findings: readonly StaticFinding[];
+  readonly selectedFinding: StaticFinding;
+  readonly publicTestCoverage: readonly PublicTestCoverageEntry[];
+  readonly liveV8Coverage?: LiveV8CoverageEvidence;
+}
+
+export interface FrozenEvidenceBundle {
+  readonly bundleId: string;
+  readonly runId: string;
+  readonly findingId: string;
+  readonly repoRoot: string;
+  readonly baseCommit: string;
+  readonly evidenceDir: string;
+  readonly reproTestPath: string;
+  readonly findingJsonPath: string;
+  readonly manifestPath: string;
+  readonly evidenceSha256: string;
+  readonly files: readonly {
+    readonly relativePath: string;
+    readonly sha256: string;
+    readonly bytes: number;
+  }[];
+  readonly frozenAt: string;
+}
+
+export interface ProtectedTestSnapshot {
+  readonly worktreeDir: string;
+  readonly capturedAt: string;
+  readonly files: Readonly<Record<string, string>>; // relative posix path -> sha256
+  readonly digest: string;
+}
+
+export interface ProtectedTestAudit {
+  readonly passed: boolean;
+  readonly preExistingCount: number;
+  readonly modifiedFiles: readonly string[];
+  readonly deletedFiles: readonly string[];
+  readonly additiveTestFiles: readonly string[];
+  readonly snapshotDigest: string;
+}
+
+export interface SpendReservation {
+  readonly reservationId: string;
+  readonly runId: string;
+  readonly attemptIndex: number;
+  readonly reservedUsd: number;
+  readonly settledUsd: number | null;
+  readonly status: 'reserved' | 'settled' | 'released' | 'failed';
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface TirionUsageMetrics {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly estimatedUsd: number;
+  readonly estimatedUsdMicros: number;
+  readonly modelSteps: number;
+  readonly toolCalls: number;
+  readonly provider: string;
+  readonly model: string;
+  readonly sandboxDegraded: boolean;
+  readonly approvalBypass: boolean;
+}
+
+export interface RepairAttemptRecord {
+  readonly attemptIndex: number;
+  readonly reservationId: string;
+  readonly tirionSessionId: string | null;
+  readonly status: 'succeeded' | 'failed' | 'timeout' | 'aborted' | 'policy_blocked';
+  readonly exitCode: number | null;
+  readonly durationMs: number;
+  readonly usage: TirionUsageMetrics | null;
+  readonly worktreeHead: string | null;
+  readonly changedFiles: readonly string[];
+  readonly errorSummary: string | null;
+  readonly resultJsonPath: string | null;
+  readonly startedAt: string;
+  readonly endedAt: string;
+}
+
+export interface RepairOutcome {
+  readonly succeeded: boolean;
+  readonly baseCommit: string;
+  readonly headCommit: string | null;
+  readonly branchName: string;
+  readonly worktreeDir: string;
+  readonly patchSha256: string | null;
+  readonly diffStat: string;
+  readonly attempts: readonly RepairAttemptRecord[];
+  readonly totalCostUsd: number;
+  readonly protectedTestsAudit: ProtectedTestAudit;
+}
+
+export interface ReplayCheckResult {
+  readonly commit: string;
+  readonly role: 'base' | 'head';
+  readonly independentEvidencePassed: boolean;
+  readonly independentEvidenceExitCode: number;
+  readonly independentEvidenceOutput: string;
+  readonly publicTestsPassed: boolean;
+  readonly publicTestsExitCode: number;
+  readonly publicTestsSummary: string;
+  readonly additiveTestsRun: readonly string[];
+  readonly additiveTestsPassed: boolean;
+  readonly additiveTestsOutput: string;
+  readonly durationMs: number;
+  readonly executedAt: string;
+}
+
+export interface DifferentialReplayResult {
+  readonly replayId: string;
+  readonly runId: string;
+  readonly verifierVersion: string;
+  readonly baseCommit: string;
+  readonly headCommit: string;
+  readonly evidenceSha256: string;
+  readonly base: ReplayCheckResult;
+  readonly head: ReplayCheckResult;
+  readonly differentialVerdict: 'fixed' | 'unfixed' | 'not_reproduced_on_base' | 'regressed' | 'integrity_failed';
+  readonly protectedTestsAudit: ProtectedTestAudit;
+  readonly executedAt: string;
+}
+
+export interface SonarGateResult {
+  readonly status: 'passed' | 'failed' | 'unavailable';
+  readonly graphAvailable: boolean;
+  readonly commitBound: boolean;
+  readonly expectedHeadCommit: string | null;
+  readonly analyzedCommitSha: string | null;
+  readonly hostUrl: string | null;
+  readonly projectKey: string | null;
+  readonly pullRequestKey: string | null;
+  readonly qualityGateStatus: string | null;
+  readonly reason: string;
+  readonly recommendedPrState: 'ready' | 'draft';
+  readonly checkedAt: string;
+}
+
+export interface PrCandidateRecord {
+  readonly idempotencyKey: string;
+  readonly runId: string;
+  readonly findingId: string;
+  readonly baseCommit: string;
+  readonly headCommit: string;
+  readonly branchName: string;
+  readonly prState: 'draft' | 'ready';
+  readonly sonarStatus: SonarGateResult['status'];
+  readonly title: string;
+  readonly bodyMarkdown: string;
+  readonly createdNew: boolean;
+  readonly publishMode: 'local_staged';
+  readonly createdAt: string;
+}
+
+export interface CommitBoundReceipt {
+  readonly receiptId: string;
+  readonly schemaVersion: 1;
+  readonly verifierVersion: string;
+  readonly runId: string;
+  readonly omegaRunId: string;
+  readonly omegaProofReceiptId: string;
+  readonly findingId: string;
+  readonly findingFingerprint: string;
+  readonly repoRoot: string;
+  readonly baseCommit: string;
+  readonly headCommit: string;
+  readonly evidenceBundleId: string;
+  readonly evidenceSha256: string;
+  readonly patchSha256: string;
+  readonly protectedTestsDigest: string;
+  readonly protectedTestsPreserved: boolean;
+  readonly additiveTestFiles: readonly string[];
+  readonly differentialVerdict: DifferentialReplayResult['differentialVerdict'];
+  readonly baseReproducedDefect: boolean;
+  readonly headFixedDefect: boolean;
+  readonly headPublicTestsPassed: boolean;
+  readonly sonarGate: SonarGateResult;
+  readonly prState: 'draft' | 'ready';
+  readonly prIdempotencyKey: string;
+  readonly spendSummary: {
+    readonly maxBudgetUsd: number;
+    readonly totalReservedUsd: number;
+    readonly totalSettledUsd: number;
+    readonly attemptsUsed: number;
+    readonly maxAttempts: number;
+  };
+  readonly issuedAt: string;
+  readonly receiptDigest: string;
+}
+
+export interface PipelineConfig {
+  readonly repoRoot: string;
+  readonly stateDir: string;
+  readonly runId?: string;
+  readonly maxBudgetUsd?: number;
+  readonly perAttemptReserveUsd?: number;
+  readonly maxAttempts?: number;
+  readonly maxModelRequests?: number;
+  readonly attemptTimeoutSec?: number;
+  readonly tirionModel?: string;
+  readonly tirionProviderProfile?: string;
+  readonly sonarHostUrl?: string;
+  readonly sonarProjectKey?: string;
+  readonly sonarToken?: string;
+  /** Optional test hook: pause/crash right after a specific stage completes (used in kill/resume tests). */
+  readonly stopAfterStage?: PipelineStage;
+  /** Optional test hook: delay ms inside a stage (for real external SIGKILL tests). */
+  readonly stageDelayMs?: Partial<Record<PipelineStage, number>>;
+  /** Optional custom repair driver for deterministic unit tests; default uses real headless Tirion. */
+  readonly repairDriver?: 'tirion' | 'deterministic_test_patch';
+}
+
+export interface PipelineRunSummary {
+  readonly runId: string;
+  readonly omegaRunId: string;
+  readonly status: 'succeeded' | 'failed' | 'interrupted';
+  readonly resumedFromStage: PipelineStage | null;
+  readonly completedStages: readonly PipelineStage[];
+  readonly analysis?: AnalysisResult;
+  readonly evidence?: FrozenEvidenceBundle;
+  readonly repair?: RepairOutcome;
+  readonly replay?: DifferentialReplayResult;
+  readonly sonar?: SonarGateResult;
+  readonly prCandidate?: PrCandidateRecord;
+  readonly receipt?: CommitBoundReceipt;
+  readonly reportHtmlPath?: string;
+  readonly reportJsonPath?: string;
+}

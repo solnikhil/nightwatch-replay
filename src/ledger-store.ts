@@ -1,0 +1,628 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type {
+  CommitBoundReceipt,
+  DifferentialReplayResult,
+  FrozenEvidenceBundle,
+  PrCandidateRecord,
+  RepairAttemptRecord,
+  SonarGateResult,
+  SpendReservation,
+} from './types.js';
+
+export class BudgetExceededError extends Error {
+  readonly runId: string;
+  readonly requestedUsd: number;
+  readonly availableUsd: number;
+  constructor(runId: string, requestedUsd: number, availableUsd: number, reason?: string) {
+    super(
+      reason ??
+        `Prelaunch spend reservation refused for run ${runId}: requested $${requestedUsd.toFixed(4)} exceeds available $${availableUsd.toFixed(4)}.`,
+    );
+    this.name = 'BudgetExceededError';
+    this.runId = runId;
+    this.requestedUsd = requestedUsd;
+    this.availableUsd = availableUsd;
+  }
+}
+
+export interface ReserveAttemptInput {
+  readonly runId: string;
+  readonly attemptIndex: number;
+  readonly reserveUsd: number;
+  readonly maxBudgetUsd: number;
+  readonly maxAttempts: number;
+}
+
+export interface PrStageInput {
+  readonly idempotencyKey: string;
+  readonly runId: string;
+  readonly findingId: string;
+  readonly baseCommit: string;
+  readonly headCommit: string;
+  readonly branchName: string;
+  readonly prState: 'draft' | 'ready';
+  readonly sonarStatus: SonarGateResult['status'];
+  readonly title: string;
+  readonly bodyMarkdown: string;
+}
+
+/**
+ * SQLite WAL evidence, spend reservation, repair attempt, PR idempotency, and replay store.
+ * Uses Node 24's built-in `node:sqlite` (`DatabaseSync`) in WAL mode with `BEGIN IMMEDIATE`
+ * transactions for cross-process safety on Windows.
+ */
+export class NightwatchLedgerStore {
+  private readonly db: DatabaseSync;
+  readonly dbPath: string;
+
+  constructor(dbPath: string) {
+    this.dbPath = path.resolve(dbPath);
+    fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
+    this.db = new DatabaseSync(this.dbPath);
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA busy_timeout = 5000;
+      PRAGMA foreign_keys = ON;
+    `);
+    this.initSchema();
+  }
+
+  private initSchema(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS evidence_bundles (
+        bundle_id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        finding_id TEXT NOT NULL,
+        repo_root TEXT NOT NULL,
+        base_commit TEXT NOT NULL,
+        evidence_dir TEXT NOT NULL,
+        evidence_sha256 TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        frozen_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_evidence_run ON evidence_bundles(run_id);
+
+      CREATE TABLE IF NOT EXISTS spend_reservations (
+        reservation_id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        attempt_index INTEGER NOT NULL,
+        reserved_usd REAL NOT NULL,
+        settled_usd REAL,
+        status TEXT NOT NULL CHECK(status IN ('reserved', 'settled', 'released', 'failed')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(run_id, attempt_index)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_spend_run ON spend_reservations(run_id);
+
+      CREATE TABLE IF NOT EXISTS repair_attempts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT NOT NULL,
+        attempt_index INTEGER NOT NULL,
+        reservation_id TEXT NOT NULL,
+        tirion_session_id TEXT,
+        status TEXT NOT NULL,
+        exit_code INTEGER,
+        duration_ms INTEGER NOT NULL,
+        cost_usd REAL NOT NULL DEFAULT 0,
+        worktree_head TEXT,
+        payload_json TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        ended_at TEXT NOT NULL,
+        UNIQUE(run_id, attempt_index)
+      );
+
+      CREATE TABLE IF NOT EXISTS pr_publications (
+        idempotency_key TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        finding_id TEXT NOT NULL,
+        base_commit TEXT NOT NULL,
+        head_commit TEXT NOT NULL,
+        branch_name TEXT NOT NULL,
+        pr_state TEXT NOT NULL CHECK(pr_state IN ('draft', 'ready')),
+        sonar_status TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body_markdown TEXT NOT NULL,
+        publish_mode TEXT NOT NULL DEFAULT 'local_staged',
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_pr_run ON pr_publications(run_id);
+
+      CREATE TABLE IF NOT EXISTS commit_receipts (
+        receipt_id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL UNIQUE,
+        base_commit TEXT NOT NULL,
+        head_commit TEXT NOT NULL,
+        verifier_version TEXT NOT NULL,
+        receipt_digest TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        issued_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS replay_history (
+        replay_id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        base_commit TEXT NOT NULL,
+        head_commit TEXT NOT NULL,
+        verdict TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        executed_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_replay_run ON replay_history(run_id, executed_at DESC);
+    `);
+  }
+
+  getJournalMode(): string {
+    const row = this.db.prepare('PRAGMA journal_mode').get() as { journal_mode: string };
+    return row.journal_mode;
+  }
+
+  private withImmediateTx<T>(fn: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const res = fn();
+      this.db.exec('COMMIT');
+      return res;
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {
+        // ignore rollback failure
+      }
+      throw err;
+    }
+  }
+
+  // --- Evidence Bundles ---
+
+  saveEvidenceBundle(bundle: FrozenEvidenceBundle): void {
+    this.withImmediateTx(() => {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO evidence_bundles
+           (bundle_id, run_id, finding_id, repo_root, base_commit, evidence_dir, evidence_sha256, payload_json, frozen_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          bundle.bundleId,
+          bundle.runId,
+          bundle.findingId,
+          bundle.repoRoot,
+          bundle.baseCommit,
+          bundle.evidenceDir,
+          bundle.evidenceSha256,
+          JSON.stringify(bundle),
+          bundle.frozenAt,
+        );
+    });
+  }
+
+  getEvidenceBundleByRun(runId: string): FrozenEvidenceBundle | undefined {
+    const row = this.db
+      .prepare('SELECT payload_json FROM evidence_bundles WHERE run_id = ? ORDER BY frozen_at DESC LIMIT 1')
+      .get(runId) as { payload_json: string } | undefined;
+    return row ? (JSON.parse(row.payload_json) as FrozenEvidenceBundle) : undefined;
+  }
+
+  // --- Prelaunch Spend Reservations (SQLite WAL atomic) ---
+
+  reservePrelaunchSpend(input: ReserveAttemptInput): SpendReservation {
+    if (input.attemptIndex < 1 || input.attemptIndex > input.maxAttempts) {
+      throw new BudgetExceededError(
+        input.runId,
+        input.reserveUsd,
+        0,
+        `Attempt ${input.attemptIndex} exceeds bounded retry limit maxAttempts=${input.maxAttempts}.`,
+      );
+    }
+
+    return this.withImmediateTx(() => {
+      // Check if already reserved for this attempt (idempotent retry after crash)
+      const existing = this.db
+        .prepare('SELECT * FROM spend_reservations WHERE run_id = ? AND attempt_index = ?')
+        .get(input.runId, input.attemptIndex) as
+        | {
+            reservation_id: string;
+            run_id: string;
+            attempt_index: number;
+            reserved_usd: number;
+            settled_usd: number | null;
+            status: SpendReservation['status'];
+            created_at: string;
+            updated_at: string;
+          }
+        | undefined;
+
+      if (existing && existing.status === 'reserved') {
+        return {
+          reservationId: existing.reservation_id,
+          runId: existing.run_id,
+          attemptIndex: existing.attempt_index,
+          reservedUsd: existing.reserved_usd,
+          settledUsd: existing.settled_usd,
+          status: existing.status,
+          createdAt: existing.created_at,
+          updatedAt: existing.updated_at,
+        };
+      }
+
+      const totals = this.db
+        .prepare(
+          `SELECT
+             COALESCE(SUM(CASE WHEN status = 'reserved' THEN reserved_usd ELSE 0 END), 0) AS active_reserved,
+             COALESCE(SUM(CASE WHEN status IN ('settled', 'failed') THEN COALESCE(settled_usd, 0) ELSE 0 END), 0) AS total_settled,
+             COUNT(*) AS attempt_count
+           FROM spend_reservations
+           WHERE run_id = ?`,
+        )
+        .get(input.runId) as {
+        active_reserved: number;
+        total_settled: number;
+        attempt_count: number;
+      };
+
+      if (totals.attempt_count >= input.maxAttempts) {
+        throw new BudgetExceededError(
+          input.runId,
+          input.reserveUsd,
+          Math.max(0, input.maxBudgetUsd - (totals.active_reserved + totals.total_settled)),
+          `Bounded retry limit reached (${totals.attempt_count}/${input.maxAttempts}) for run ${input.runId}.`,
+        );
+      }
+
+      const committed = totals.active_reserved + totals.total_settled;
+      const available = input.maxBudgetUsd - committed;
+      if (input.reserveUsd > available + 1e-9) {
+        throw new BudgetExceededError(input.runId, input.reserveUsd, Math.max(0, available));
+      }
+
+      const now = new Date().toISOString();
+      const reservationId = `res_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+
+      this.db
+        .prepare(
+          `INSERT INTO spend_reservations
+           (reservation_id, run_id, attempt_index, reserved_usd, settled_usd, status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, NULL, 'reserved', ?, ?)`,
+        )
+        .run(reservationId, input.runId, input.attemptIndex, input.reserveUsd, now, now);
+
+      return {
+        reservationId,
+        runId: input.runId,
+        attemptIndex: input.attemptIndex,
+        reservedUsd: input.reserveUsd,
+        settledUsd: null,
+        status: 'reserved',
+        createdAt: now,
+        updatedAt: now,
+      };
+    });
+  }
+
+  settleSpendReservation(
+    reservationId: string,
+    settledUsd: number,
+    status: 'settled' | 'released' | 'failed' = 'settled',
+  ): SpendReservation {
+    return this.withImmediateTx(() => {
+      const now = new Date().toISOString();
+      this.db
+        .prepare(
+          `UPDATE spend_reservations
+           SET settled_usd = ?, status = ?, updated_at = ?
+           WHERE reservation_id = ?`,
+        )
+        .run(settledUsd, status, now, reservationId);
+
+      const row = this.db
+        .prepare('SELECT * FROM spend_reservations WHERE reservation_id = ?')
+        .get(reservationId) as {
+        reservation_id: string;
+        run_id: string;
+        attempt_index: number;
+        reserved_usd: number;
+        settled_usd: number | null;
+        status: SpendReservation['status'];
+        created_at: string;
+        updated_at: string;
+      };
+
+      return {
+        reservationId: row.reservation_id,
+        runId: row.run_id,
+        attemptIndex: row.attempt_index,
+        reservedUsd: row.reserved_usd,
+        settledUsd: row.settled_usd,
+        status: row.status,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    });
+  }
+
+  releaseStaleReservations(runId: string): number {
+    return this.withImmediateTx(() => {
+      const now = new Date().toISOString();
+      const info = this.db
+        .prepare(
+          `UPDATE spend_reservations
+           SET settled_usd = 0, status = 'released', updated_at = ?
+           WHERE run_id = ? AND status = 'reserved'`,
+        )
+        .run(now, runId);
+      return Number(info.changes);
+    });
+  }
+
+  getSpendSummary(runId: string): {
+    totalReservedUsd: number;
+    totalSettledUsd: number;
+    attemptsUsed: number;
+    reservations: SpendReservation[];
+  } {
+    const rows = this.db
+      .prepare('SELECT * FROM spend_reservations WHERE run_id = ? ORDER BY attempt_index ASC')
+      .all(runId) as {
+      reservation_id: string;
+      run_id: string;
+      attempt_index: number;
+      reserved_usd: number;
+      settled_usd: number | null;
+      status: SpendReservation['status'];
+      created_at: string;
+      updated_at: string;
+    }[];
+
+    let totalReservedUsd = 0;
+    let totalSettledUsd = 0;
+    const reservations: SpendReservation[] = rows.map((r) => {
+      totalReservedUsd += r.reserved_usd;
+      totalSettledUsd += r.settled_usd ?? 0;
+      return {
+        reservationId: r.reservation_id,
+        runId: r.run_id,
+        attemptIndex: r.attempt_index,
+        reservedUsd: r.reserved_usd,
+        settledUsd: r.settled_usd,
+        status: r.status,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      };
+    });
+
+    return {
+      totalReservedUsd: Number(totalReservedUsd.toFixed(6)),
+      totalSettledUsd: Number(totalSettledUsd.toFixed(6)),
+      attemptsUsed: rows.length,
+      reservations,
+    };
+  }
+
+  // --- Repair Attempts ---
+
+  recordRepairAttempt(runId: string, attempt: RepairAttemptRecord): void {
+    this.withImmediateTx(() => {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO repair_attempts
+           (run_id, attempt_index, reservation_id, tirion_session_id, status, exit_code, duration_ms, cost_usd, worktree_head, payload_json, started_at, ended_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          runId,
+          attempt.attemptIndex,
+          attempt.reservationId,
+          attempt.tirionSessionId,
+          attempt.status,
+          attempt.exitCode,
+          attempt.durationMs,
+          attempt.usage?.estimatedUsd ?? 0,
+          attempt.worktreeHead,
+          JSON.stringify(attempt),
+          attempt.startedAt,
+          attempt.endedAt,
+        );
+    });
+  }
+
+  getRepairAttempts(runId: string): RepairAttemptRecord[] {
+    const rows = this.db
+      .prepare('SELECT payload_json FROM repair_attempts WHERE run_id = ? ORDER BY attempt_index ASC')
+      .all(runId) as { payload_json: string }[];
+    return rows.map((r) => JSON.parse(r.payload_json) as RepairAttemptRecord);
+  }
+
+  // --- Idempotent PR Candidate Ledger (NO DUPLICATE PRs) ---
+
+  stagePrCandidateIdempotent(input: PrStageInput): PrCandidateRecord {
+    return this.withImmediateTx(() => {
+      const existing = this.db
+        .prepare('SELECT * FROM pr_publications WHERE idempotency_key = ?')
+        .get(input.idempotencyKey) as
+        | {
+            idempotency_key: string;
+            run_id: string;
+            finding_id: string;
+            base_commit: string;
+            head_commit: string;
+            branch_name: string;
+            pr_state: 'draft' | 'ready';
+            sonar_status: SonarGateResult['status'];
+            title: string;
+            body_markdown: string;
+            publish_mode: 'local_staged';
+            created_at: string;
+          }
+        | undefined;
+
+      if (existing) {
+        return {
+          idempotencyKey: existing.idempotency_key,
+          runId: existing.run_id,
+          findingId: existing.finding_id,
+          baseCommit: existing.base_commit,
+          headCommit: existing.head_commit,
+          branchName: existing.branch_name,
+          prState: existing.pr_state,
+          sonarStatus: existing.sonar_status,
+          title: existing.title,
+          bodyMarkdown: existing.body_markdown,
+          createdNew: false,
+          publishMode: existing.publish_mode,
+          createdAt: existing.created_at,
+        };
+      }
+
+      const now = new Date().toISOString();
+      this.db
+        .prepare(
+          `INSERT INTO pr_publications
+           (idempotency_key, run_id, finding_id, base_commit, head_commit, branch_name, pr_state, sonar_status, title, body_markdown, publish_mode, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local_staged', ?)`,
+        )
+        .run(
+          input.idempotencyKey,
+          input.runId,
+          input.findingId,
+          input.baseCommit,
+          input.headCommit,
+          input.branchName,
+          input.prState,
+          input.sonarStatus,
+          input.title,
+          input.bodyMarkdown,
+          now,
+        );
+
+      return {
+        idempotencyKey: input.idempotencyKey,
+        runId: input.runId,
+        findingId: input.findingId,
+        baseCommit: input.baseCommit,
+        headCommit: input.headCommit,
+        branchName: input.branchName,
+        prState: input.prState,
+        sonarStatus: input.sonarStatus,
+        title: input.title,
+        bodyMarkdown: input.bodyMarkdown,
+        createdNew: true,
+        publishMode: 'local_staged',
+        createdAt: now,
+      };
+    });
+  }
+
+  listPrCandidates(): PrCandidateRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM pr_publications ORDER BY created_at DESC')
+      .all() as {
+      idempotency_key: string;
+      run_id: string;
+      finding_id: string;
+      base_commit: string;
+      head_commit: string;
+      branch_name: string;
+      pr_state: 'draft' | 'ready';
+      sonar_status: SonarGateResult['status'];
+      title: string;
+      body_markdown: string;
+      publish_mode: 'local_staged';
+      created_at: string;
+    }[];
+
+    return rows.map((r) => ({
+      idempotencyKey: r.idempotency_key,
+      runId: r.run_id,
+      findingId: r.finding_id,
+      baseCommit: r.base_commit,
+      headCommit: r.head_commit,
+      branchName: r.branch_name,
+      prState: r.pr_state,
+      sonarStatus: r.sonar_status,
+      title: r.title,
+      bodyMarkdown: r.body_markdown,
+      createdNew: false,
+      publishMode: r.publish_mode,
+      createdAt: r.created_at,
+    }));
+  }
+
+  // --- Commit-Bound Receipts ---
+
+  saveReceipt(receipt: CommitBoundReceipt): void {
+    this.withImmediateTx(() => {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO commit_receipts
+           (receipt_id, run_id, base_commit, head_commit, verifier_version, receipt_digest, payload_json, issued_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          receipt.receiptId,
+          receipt.runId,
+          receipt.baseCommit,
+          receipt.headCommit,
+          receipt.verifierVersion,
+          receipt.receiptDigest,
+          JSON.stringify(receipt),
+          receipt.issuedAt,
+        );
+    });
+  }
+
+  getReceiptByRun(runId: string): CommitBoundReceipt | undefined {
+    const row = this.db
+      .prepare('SELECT payload_json FROM commit_receipts WHERE run_id = ?')
+      .get(runId) as { payload_json: string } | undefined;
+    return row ? (JSON.parse(row.payload_json) as CommitBoundReceipt) : undefined;
+  }
+
+  listReceipts(): CommitBoundReceipt[] {
+    const rows = this.db
+      .prepare('SELECT payload_json FROM commit_receipts ORDER BY issued_at DESC')
+      .all() as { payload_json: string }[];
+    return rows.map((r) => JSON.parse(r.payload_json) as CommitBoundReceipt);
+  }
+
+  // --- Replay History ---
+
+  recordReplay(replay: DifferentialReplayResult): void {
+    this.withImmediateTx(() => {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO replay_history
+           (replay_id, run_id, base_commit, head_commit, verdict, payload_json, executed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          replay.replayId,
+          replay.runId,
+          replay.baseCommit,
+          replay.headCommit,
+          replay.differentialVerdict,
+          JSON.stringify(replay),
+          replay.executedAt,
+        );
+    });
+  }
+
+  listReplays(runId: string): DifferentialReplayResult[] {
+    const rows = this.db
+      .prepare('SELECT payload_json FROM replay_history WHERE run_id = ? ORDER BY executed_at DESC')
+      .all(runId) as { payload_json: string }[];
+    return rows.map((r) => JSON.parse(r.payload_json) as DifferentialReplayResult);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}

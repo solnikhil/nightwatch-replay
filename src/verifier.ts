@@ -1,0 +1,497 @@
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { verifyFrozenEvidenceIntegrity } from './evidence-freezer.js';
+import {
+  assertEvidenceOutsideWorktree,
+  buildIsolatedWorkerEnv,
+  redactSecrets,
+} from './isolation.js';
+import {
+  VERIFIER_VERSION,
+  type DifferentialReplayResult,
+  type FrozenEvidenceBundle,
+  type LiveV8CoverageEvidence,
+  type ProtectedTestAudit,
+  type ReplayCheckResult,
+} from './types.js';
+import { ProcessTreeRegistry, terminateProcessTree } from './win-process-tree.js';
+import {
+  checkoutDetachedReplayWorktree,
+  removeWorktree,
+} from './worktree-manager.js';
+
+const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function resolveTsxCliPath(): string {
+  const local = path.join(PACKAGE_ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+  if (fs.existsSync(local)) return local;
+  throw new Error(`Unable to locate tsx CLI at ${local}`);
+}
+
+function resolveVitestCliPath(worktreeDir: string): string | null {
+  const worktreeVitest = path.join(worktreeDir, 'node_modules', 'vitest', 'vitest.mjs');
+  if (fs.existsSync(worktreeVitest)) return worktreeVitest;
+  const localVitest = path.join(PACKAGE_ROOT, 'node_modules', 'vitest', 'vitest.mjs');
+  if (fs.existsSync(localVitest)) return localVitest;
+  return null;
+}
+
+interface SubprocessRunResult {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly durationMs: number;
+}
+
+async function runTrackedNodeCommand(params: {
+  readonly args: string[];
+  readonly cwd: string;
+  readonly env: Record<string, string>;
+  readonly timeoutMs: number;
+  readonly processRegistry: ProcessTreeRegistry;
+}): Promise<SubprocessRunResult> {
+  const start = Date.now();
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, params.args, {
+      cwd: params.cwd,
+      env: params.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+
+    params.processRegistry.register(child);
+
+    let stdout = '';
+    let stderr = '';
+    let done = false;
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8');
+    });
+    child.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8');
+    });
+
+    const timer = setTimeout(async () => {
+      stderr += `\n[nightwatch] command timed out after ${params.timeoutMs}ms`;
+      if (child.pid !== undefined) {
+        await terminateProcessTree(child.pid, { reason: 'verifier-command-timeout' });
+      }
+    }, params.timeoutMs);
+
+    const finish = (code: number | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (child.pid !== undefined) {
+        params.processRegistry.unregister(child.pid);
+      }
+      resolve({
+        exitCode: code ?? -1,
+        stdout: redactSecrets(stdout),
+        stderr: redactSecrets(stderr),
+        durationMs: Date.now() - start,
+      });
+    };
+
+    child.on('error', (err) => {
+      stderr += `\nspawn error: ${err.message}`;
+      finish(-1);
+    });
+    child.on('close', (code) => {
+      finish(code);
+    });
+  });
+}
+
+/**
+ * Runs the frozen independent evidence script (located OUTSIDE the worktree) against a
+ * specific worktree checkout using `tsx` and UTC timezone.
+ */
+export async function runIndependentEvidenceCheck(params: {
+  readonly worktreeDir: string;
+  readonly evidence: FrozenEvidenceBundle;
+  readonly processRegistry: ProcessTreeRegistry;
+  readonly timeoutMs?: number;
+}): Promise<{ passed: boolean; exitCode: number; output: string; durationMs: number }> {
+  assertEvidenceOutsideWorktree(params.evidence.evidenceDir, params.worktreeDir);
+  const integrity = verifyFrozenEvidenceIntegrity(params.evidence);
+  if (!integrity.valid) {
+    return {
+      passed: false,
+      exitCode: 99,
+      output: `Frozen evidence integrity check failed: ${integrity.reason}`,
+      durationMs: 0,
+    };
+  }
+
+  const tsxCli = resolveTsxCliPath();
+  const tsconfigPath = path.join(params.worktreeDir, 'tsconfig.json');
+  const args = fs.existsSync(tsconfigPath)
+    ? [tsxCli, '--tsconfig', tsconfigPath, params.evidence.reproTestPath]
+    : [tsxCli, params.evidence.reproTestPath];
+
+  const baseEnv = buildIsolatedWorkerEnv(process.env, { TZ: 'UTC' });
+  const env: Record<string, string> = {
+    ...baseEnv,
+    NIGHTWATCH_TARGET_WORKTREE: path.resolve(params.worktreeDir),
+  };
+
+  const res = await runTrackedNodeCommand({
+    args,
+    cwd: params.worktreeDir,
+    env,
+    timeoutMs: params.timeoutMs ?? 60_000,
+    processRegistry: params.processRegistry,
+  });
+
+  const combined = [res.stdout.trim(), res.stderr.trim()].filter(Boolean).join('\n');
+  return {
+    passed: res.exitCode === 0,
+    exitCode: res.exitCode,
+    output: combined.slice(-4000),
+    durationMs: res.durationMs,
+  };
+}
+
+/**
+ * Runs Umami's public protected test file(s) under `TZ=UTC` (per independent timezone audit).
+ */
+export async function runVitestFiles(params: {
+  readonly worktreeDir: string;
+  readonly testFiles: readonly string[];
+  readonly processRegistry: ProcessTreeRegistry;
+  readonly timeoutMs?: number;
+}): Promise<{ passed: boolean; exitCode: number; output: string; durationMs: number }> {
+  if (params.testFiles.length === 0) {
+    return { passed: true, exitCode: 0, output: 'No test files specified.', durationMs: 0 };
+  }
+
+  const existing = params.testFiles.filter((rel) =>
+    fs.existsSync(path.join(params.worktreeDir, rel)),
+  );
+  if (existing.length === 0) {
+    return { passed: true, exitCode: 0, output: 'No matching test files present at commit.', durationMs: 0 };
+  }
+
+  const vitestCli = resolveVitestCliPath(params.worktreeDir);
+  if (!vitestCli) {
+    return {
+      passed: false,
+      exitCode: 127,
+      output: 'Vitest CLI not available in worktree or harness.',
+      durationMs: 0,
+    };
+  }
+
+  const env = buildIsolatedWorkerEnv(process.env, { TZ: 'UTC', NODE_ENV: 'test' });
+  const res = await runTrackedNodeCommand({
+    args: [vitestCli, 'run', ...existing, '--no-color'],
+    cwd: params.worktreeDir,
+    env,
+    timeoutMs: params.timeoutMs ?? 90_000,
+    processRegistry: params.processRegistry,
+  });
+
+  const combined = [res.stdout.trim(), res.stderr.trim()].filter(Boolean).join('\n');
+  return {
+    passed: res.exitCode === 0,
+    exitCode: res.exitCode,
+    output: combined.slice(-4000),
+    durationMs: res.durationMs,
+  };
+}
+
+/**
+ * Captures live V8 line/statement coverage for a target file by running public tests
+ * with Vitest V8 coverage directed into a fresh external directory outside the repo.
+ */
+export async function captureLiveV8Coverage(params: {
+  readonly worktreeDir: string;
+  readonly reportsDirectory: string;
+  readonly testFile: string;
+  readonly targetFile: string;
+  readonly findingLine: number;
+  readonly processRegistry: ProcessTreeRegistry;
+}): Promise<LiveV8CoverageEvidence> {
+  const reportsDirectory = path.resolve(params.reportsDirectory);
+  fs.mkdirSync(reportsDirectory, { recursive: true });
+
+  const vitestCli = resolveVitestCliPath(params.worktreeDir);
+  if (!vitestCli) {
+    return {
+      available: false,
+      targetFile: params.targetFile,
+      findingLine: params.findingLine,
+      lineHits: null,
+      statementHitsAtLine: null,
+      coveredStatements: 0,
+      totalStatements: 0,
+      reportsDirectory,
+      detail: 'Vitest CLI unavailable for live V8 coverage.',
+    };
+  }
+
+  const env = buildIsolatedWorkerEnv(process.env, { TZ: 'UTC', NODE_ENV: 'test' });
+  const res = await runTrackedNodeCommand({
+    args: [
+      vitestCli,
+      'run',
+      params.testFile,
+      '--coverage',
+      `--coverage.include=${params.targetFile}`,
+      '--coverage.reporter=json',
+      `--coverage.reportsDirectory=${reportsDirectory}`,
+      '--no-color',
+    ],
+    cwd: params.worktreeDir,
+    env,
+    timeoutMs: 90_000,
+    processRegistry: params.processRegistry,
+  });
+
+  const covJsonPath = path.join(reportsDirectory, 'coverage-final.json');
+  if (res.exitCode !== 0 || !fs.existsSync(covJsonPath)) {
+    return {
+      available: false,
+      targetFile: params.targetFile,
+      findingLine: params.findingLine,
+      lineHits: null,
+      statementHitsAtLine: null,
+      coveredStatements: 0,
+      totalStatements: 0,
+      reportsDirectory,
+      detail: `V8 coverage unavailable (exit=${res.exitCode}): ${(res.stderr || res.stdout).slice(-300)}`,
+    };
+  }
+
+  const raw = JSON.parse(fs.readFileSync(covJsonPath, 'utf8')) as Record<
+    string,
+    {
+      statementMap: Record<string, { start: { line: number }; end: { line: number } }>;
+      s: Record<string, number>;
+    }
+  >;
+
+  const normTarget = params.targetFile.replace(/\\/g, '/');
+  const entry = Object.entries(raw).find(([fileKey]) =>
+    fileKey.replace(/\\/g, '/').endsWith(normTarget),
+  )?.[1];
+
+  if (!entry) {
+    return {
+      available: false,
+      targetFile: params.targetFile,
+      findingLine: params.findingLine,
+      lineHits: null,
+      statementHitsAtLine: null,
+      coveredStatements: 0,
+      totalStatements: 0,
+      reportsDirectory,
+      detail: `Coverage JSON generated but did not contain ${normTarget}.`,
+    };
+  }
+
+  const statementIds = Object.keys(entry.statementMap);
+  const coveredStatements = statementIds.filter((id) => (entry.s[id] ?? 0) > 0).length;
+  const matchingIds = statementIds.filter((id) => {
+    const loc = entry.statementMap[id];
+    return loc.start.line <= params.findingLine && loc.end.line >= params.findingLine;
+  });
+
+  const hits = matchingIds.map((id) => entry.s[id] ?? 0);
+  const statementHitsAtLine = hits.length > 0 ? Math.max(...hits) : 0;
+
+  return {
+    available: true,
+    targetFile: params.targetFile,
+    findingLine: params.findingLine,
+    lineHits: statementHitsAtLine,
+    statementHitsAtLine,
+    coveredStatements,
+    totalStatements: statementIds.length,
+    reportsDirectory,
+    detail: `Live V8 coverage confirmed ${params.testFile} executes ${params.targetFile}:${params.findingLine} ${statementHitsAtLine} time(s) (${coveredStatements}/${statementIds.length} statements covered).`,
+  };
+}
+
+async function verifySingleCommit(params: {
+  readonly commit: string;
+  readonly role: 'base' | 'head';
+  readonly mirrorDir: string;
+  readonly repoRoot: string;
+  readonly stateDir: string;
+  readonly evidence: FrozenEvidenceBundle;
+  readonly publicTestFiles: readonly string[];
+  readonly additiveTestFiles: readonly string[];
+  readonly processRegistry: ProcessTreeRegistry;
+}): Promise<ReplayCheckResult> {
+  const startMs = Date.now();
+  const checkoutDir = checkoutDetachedReplayWorktree({
+    mirrorDir: params.mirrorDir,
+    repoRoot: params.repoRoot,
+    stateDir: params.stateDir,
+    commit: params.commit,
+    tag: `replay-${params.role}`,
+  });
+
+  try {
+    const evCheck = await runIndependentEvidenceCheck({
+      worktreeDir: checkoutDir,
+      evidence: params.evidence,
+      processRegistry: params.processRegistry,
+    });
+
+    const pubCheck = await runVitestFiles({
+      worktreeDir: checkoutDir,
+      testFiles: params.publicTestFiles,
+      processRegistry: params.processRegistry,
+    });
+
+    const additiveToRun = params.role === 'head' ? params.additiveTestFiles : [];
+    const addCheck =
+      additiveToRun.length > 0
+        ? await runVitestFiles({
+            worktreeDir: checkoutDir,
+            testFiles: additiveToRun,
+            processRegistry: params.processRegistry,
+          })
+        : { passed: true, exitCode: 0, output: 'None', durationMs: 0 };
+
+    return {
+      commit: params.commit,
+      role: params.role,
+      independentEvidencePassed: evCheck.passed,
+      independentEvidenceExitCode: evCheck.exitCode,
+      independentEvidenceOutput: evCheck.output,
+      publicTestsPassed: pubCheck.passed,
+      publicTestsExitCode: pubCheck.exitCode,
+      publicTestsSummary: pubCheck.output,
+      additiveTestsRun: additiveToRun,
+      additiveTestsPassed: addCheck.passed,
+      additiveTestsOutput: addCheck.output,
+      durationMs: Date.now() - startMs,
+      executedAt: new Date().toISOString(),
+    };
+  } finally {
+    removeWorktree(params.mirrorDir, checkoutDir);
+  }
+}
+
+/**
+ * Executes a full differential replay against clean detached checkouts of `baseCommit` and
+ * `headCommit` using the frozen independent evidence outside the editable worktree.
+ */
+export async function runDifferentialReplay(params: {
+  readonly runId: string;
+  readonly mirrorDir: string;
+  readonly repoRoot: string;
+  readonly stateDir: string;
+  readonly baseCommit: string;
+  readonly headCommit: string;
+  readonly evidence: FrozenEvidenceBundle;
+  readonly protectedTestsAudit: ProtectedTestAudit;
+  readonly publicTestFiles: readonly string[];
+  readonly processRegistry: ProcessTreeRegistry;
+}): Promise<DifferentialReplayResult> {
+  const replayId = `rpl_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
+  const integrity = verifyFrozenEvidenceIntegrity(params.evidence);
+
+  if (!integrity.valid || !params.protectedTestsAudit.passed) {
+    const now = new Date().toISOString();
+    const emptyCheck = (commit: string, role: 'base' | 'head'): ReplayCheckResult => ({
+      commit,
+      role,
+      independentEvidencePassed: false,
+      independentEvidenceExitCode: 99,
+      independentEvidenceOutput: integrity.valid
+        ? 'Protected test integrity check failed.'
+        : `Evidence integrity failed: ${integrity.reason}`,
+      publicTestsPassed: false,
+      publicTestsExitCode: 99,
+      publicTestsSummary: 'Aborted due to fail-closed integrity check.',
+      additiveTestsRun: [],
+      additiveTestsPassed: false,
+      additiveTestsOutput: '',
+      durationMs: 0,
+      executedAt: now,
+    });
+
+    return {
+      replayId,
+      runId: params.runId,
+      verifierVersion: VERIFIER_VERSION,
+      baseCommit: params.baseCommit,
+      headCommit: params.headCommit,
+      evidenceSha256: params.evidence.evidenceSha256,
+      base: emptyCheck(params.baseCommit, 'base'),
+      head: emptyCheck(params.headCommit, 'head'),
+      differentialVerdict: 'integrity_failed',
+      protectedTestsAudit: params.protectedTestsAudit,
+      executedAt: now,
+    };
+  }
+
+  const base = await verifySingleCommit({
+    commit: params.baseCommit,
+    role: 'base',
+    mirrorDir: params.mirrorDir,
+    repoRoot: params.repoRoot,
+    stateDir: params.stateDir,
+    evidence: params.evidence,
+    publicTestFiles: params.publicTestFiles,
+    additiveTestFiles: [],
+    processRegistry: params.processRegistry,
+  });
+
+  const head = await verifySingleCommit({
+    commit: params.headCommit,
+    role: 'head',
+    mirrorDir: params.mirrorDir,
+    repoRoot: params.repoRoot,
+    stateDir: params.stateDir,
+    evidence: params.evidence,
+    publicTestFiles: params.publicTestFiles,
+    additiveTestFiles: params.protectedTestsAudit.additiveTestFiles,
+    processRegistry: params.processRegistry,
+  });
+
+  let differentialVerdict: DifferentialReplayResult['differentialVerdict'];
+  // A worker crash, import error or timeout is never evidence of a reproduced defect.
+  const matchesEvidence = (raw: string, baseline: boolean) => {
+    try {
+      const data = JSON.parse(raw);
+      return data.findingId === 'UMAMI-DATE-001' && data.total === 4 &&
+        Array.isArray(data.results) && data.results.length === 4 &&
+        data.results.every((r: {passed:boolean; error?:string}, i:number) =>
+          baseline && i < 3 ? r.passed === false && /Invalid Date|NaN|short range startDate must be valid/.test(r.error ?? '') : r.passed === true);
+    } catch { return false; }
+  };
+  if (!base.publicTestsPassed || base.independentEvidenceExitCode !== 1 ||
+      !matchesEvidence(base.independentEvidenceOutput, true)) {
+    differentialVerdict = 'not_reproduced_on_base';
+  } else if (!head.independentEvidencePassed || !matchesEvidence(head.independentEvidenceOutput, false)) {
+    differentialVerdict = 'unfixed';
+  } else if (!head.publicTestsPassed || !head.additiveTestsPassed) {
+    differentialVerdict = 'regressed';
+  } else {
+    differentialVerdict = 'fixed';
+  }
+
+  return {
+    replayId,
+    runId: params.runId,
+    verifierVersion: VERIFIER_VERSION,
+    baseCommit: params.baseCommit,
+    headCommit: params.headCommit,
+    evidenceSha256: params.evidence.evidenceSha256,
+    base,
+    head,
+    differentialVerdict,
+    protectedTestsAudit: params.protectedTestsAudit,
+    executedAt: new Date().toISOString(),
+  };
+}

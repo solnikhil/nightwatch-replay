@@ -19,3 +19,6 @@ coverage/
 artifacts/
 runs/
 .tirion/
+.nightwatch-*/
+*.sqlite-journal
+.agents/

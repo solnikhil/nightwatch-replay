@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+import path from 'node:path';
+import { NightwatchLedgerStore } from './ledger-store.js';
+import { OmegaCheckpointEngine } from './omega-checkpoints.js';
+import { runNightwatchPipeline } from './pipeline.js';
+import { replayStoredRun, startReportServer } from './report-server.js';
+import type { PipelineStage } from './types.js';
+
+function parseArgs(argv: string[]): { command: string; flags: Record<string, string | boolean> } {
+  const [command = 'help', ...rest] = argv;
+  const flags: Record<string, string | boolean> = {};
+  for (let i = 0; i < rest.length; i++) {
+    const token = rest[i];
+    if (token.startsWith('--')) {
+      const key = token.slice(2);
+      const next = rest[i + 1];
+      if (next && !next.startsWith('--')) {
+        flags[key] = next;
+        i++;
+      } else {
+        flags[key] = true;
+      }
+    }
+  }
+  return { command, flags };
+}
+
+function strFlag(flags: Record<string, string | boolean>, name: string): string | undefined {
+  const val = flags[name];
+  return typeof val === 'string' ? val : undefined;
+}
+
+function numFlag(flags: Record<string, string | boolean>, name: string): number | undefined {
+  const val = strFlag(flags, name);
+  if (val === undefined) return undefined;
+  const parsed = Number(val);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+async function main(): Promise<void> {
+  const { command, flags } = parseArgs(process.argv.slice(2));
+
+  if (command === 'help' || command === '--help' || command === '-h') {
+    console.log(`Nightwatch Replay CLI
+
+Commands:
+  run      --repo <path> --state-dir <path> [--run-id <id>] [--driver tirion|deterministic_test_patch]
+           [--max-budget-usd 1.0] [--max-attempts 2] [--max-model-requests 12] [--timeout-sec 120]
+           [--tirion-model claude-haiku-4-5-20251001] [--stop-after <stage>]
+  resume   --repo <path> --state-dir <path> --run-id <id> [--driver tirion|deterministic_test_patch]
+  replay   --state-dir <path> --run-id <id>
+  inspect  --state-dir <path> --run-id <id>
+  serve    --state-dir <path> [--port 4319]
+`);
+    return;
+  }
+
+  if (command === 'run' || command === 'resume') {
+    const repoRoot = strFlag(flags, 'repo') ?? path.resolve(process.cwd(), '..', 'umami-reference');
+    const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch');
+    const runId = strFlag(flags, 'run-id');
+    if (command === 'resume' && !runId) {
+      throw new Error('resume requires --run-id <id>');
+    }
+
+    const driverRaw = strFlag(flags, 'driver');
+    const repairDriver =
+      driverRaw === 'deterministic_test_patch' ? 'deterministic_test_patch' : 'tirion';
+
+    const delayStage = strFlag(flags, 'delay-stage') as PipelineStage | undefined;
+    const delayMs = numFlag(flags, 'delay-ms');
+    const stageDelayMs =
+      delayStage && delayMs ? { [delayStage]: delayMs } : undefined;
+
+    const summary = await runNightwatchPipeline({
+      repoRoot,
+      stateDir,
+      runId,
+      maxBudgetUsd: numFlag(flags, 'max-budget-usd'),
+      perAttemptReserveUsd: numFlag(flags, 'reserve-usd'),
+      maxAttempts: numFlag(flags, 'max-attempts'),
+      maxModelRequests: numFlag(flags, 'max-model-requests'),
+      attemptTimeoutSec: numFlag(flags, 'timeout-sec'),
+      tirionModel: strFlag(flags, 'tirion-model'),
+      tirionProviderProfile: strFlag(flags, 'tirion-provider-profile'),
+      repairDriver,
+      stopAfterStage: strFlag(flags, 'stop-after') as PipelineStage | undefined,
+      stageDelayMs,
+    });
+
+    console.log(
+      JSON.stringify(
+        {
+          runId: summary.runId,
+          omegaRunId: summary.omegaRunId,
+          status: summary.status,
+          resumedFromStage: summary.resumedFromStage,
+          completedStages: summary.completedStages,
+          baseCommit: summary.analysis?.baseCommit,
+          headCommit: summary.repair?.headCommit,
+          differentialVerdict: summary.replay?.differentialVerdict,
+          sonarStatus: summary.sonar?.status,
+          prState: summary.prCandidate?.prState,
+          prCreatedNew: summary.prCandidate?.createdNew,
+          receiptId: summary.receipt?.receiptId,
+          receiptDigest: summary.receipt?.receiptDigest,
+          omegaProofReceiptId: summary.receipt?.omegaProofReceiptId,
+          reportHtmlPath: summary.reportHtmlPath,
+        },
+        null,
+        2,
+      ),
+    );
+    if (summary.status === 'failed') {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (command === 'replay') {
+    const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch');
+    const runId = strFlag(flags, 'run-id');
+    if (!runId) {
+      throw new Error('replay requires --run-id <id>');
+    }
+    const result = await replayStoredRun(stateDir, runId);
+    console.log(JSON.stringify(result, null, 2));
+    if (result.replay.differentialVerdict !== 'fixed' || !result.receiptVerification.valid) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (command === 'inspect') {
+    const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch');
+    const runId = strFlag(flags, 'run-id');
+    const ledger = new NightwatchLedgerStore(path.join(stateDir, 'nightwatch-ledger.sqlite'));
+    const omega = await OmegaCheckpointEngine.open(stateDir);
+    try {
+      if (!runId) {
+        const receipts = ledger.listReceipts();
+        const prs = ledger.listPrCandidates();
+        const omegaRuns = await omega.listRuns();
+        console.log(
+          JSON.stringify(
+            {
+              journalMode: ledger.getJournalMode(),
+              receiptsCount: receipts.length,
+              prCandidatesCount: prs.length,
+              omegaRunsCount: omegaRuns.length,
+              receipts: receipts.map((r) => ({
+                runId: r.runId,
+                receiptId: r.receiptId,
+                baseCommit: r.baseCommit,
+                headCommit: r.headCommit,
+                verdict: r.differentialVerdict,
+                prState: r.prState,
+              })),
+            },
+            null,
+            2,
+          ),
+        );
+      } else {
+        const omegaRec = await omega.findByNightwatchRunId(runId);
+        const receipt = ledger.getReceiptByRun(runId);
+        const spend = ledger.getSpendSummary(runId);
+        const replays = ledger.listReplays(runId);
+        console.log(
+          JSON.stringify(
+            {
+              runId,
+              journalMode: ledger.getJournalMode(),
+              omegaStatus: omegaRec?.status,
+              omegaCheckpoints: omegaRec?.checkpoints.map((c) => c.reason) ?? [],
+              spend,
+              receipt,
+              replaysCount: replays.length,
+            },
+            null,
+            2,
+          ),
+        );
+      }
+    } finally {
+      ledger.close();
+      omega.close();
+    }
+    return;
+  }
+
+  if (command === 'serve') {
+    const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch');
+    const port = numFlag(flags, 'port') ?? 4319;
+    const handle = await startReportServer({ stateDir, port });
+    console.log(`Nightwatch Replay 9AM report server listening at ${handle.baseUrl}`);
+    process.on('SIGINT', async () => {
+      await handle.close();
+      process.exit(0);
+    });
+    process.on('SIGTERM', async () => {
+      await handle.close();
+      process.exit(0);
+    });
+    return;
+  }
+
+  throw new Error(`Unknown command: ${command}`);
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});
