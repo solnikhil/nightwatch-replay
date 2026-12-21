@@ -464,9 +464,21 @@ export class NightwatchLedgerStore {
           }
         | undefined;
 
-      if (existing) {
-        return {
-          idempotencyKey: existing.idempotency_key,
+        if (existing) {
+          if (existing.finding_id !== input.findingId || existing.base_commit !== input.baseCommit) {
+            throw Error('Candidate identity conflict');
+          }
+          if (existing.head_commit !== input.headCommit || existing.run_id !== input.runId ||
+              existing.pr_state !== input.prState || existing.sonar_status !== input.sonarStatus) {
+            // The queue holds one current draft per finding and base. Receipts retain history.
+            this.db.prepare(`UPDATE pr_publications SET run_id=?,head_commit=?,branch_name=?,
+              pr_state=?,sonar_status=?,title=?,body_markdown=? WHERE idempotency_key=?`).run(
+              input.runId,input.headCommit,input.branchName,input.prState,input.sonarStatus,
+              input.title,input.bodyMarkdown,input.idempotencyKey);
+            return {...input,createdNew:false,publishMode:'local_staged',createdAt:existing.created_at};
+          }
+          return {
+            idempotencyKey: existing.idempotency_key,
           runId: existing.run_id,
           findingId: existing.finding_id,
           baseCommit: existing.base_commit,

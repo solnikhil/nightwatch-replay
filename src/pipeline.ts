@@ -42,7 +42,7 @@ function asJson<T>(value: T): JsonObject {
   return JSON.parse(JSON.stringify(value)) as JsonObject;
 }
 
-function buildPrBodyMarkdown(params: {
+export function buildPrBodyMarkdown(params: {
   readonly runId: string;
   readonly analysis: AnalysisResult;
   readonly evidence: FrozenEvidenceBundle;

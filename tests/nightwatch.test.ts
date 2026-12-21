@@ -199,6 +199,9 @@ describe('SQLite WAL ledger, prelaunch reservations, and idempotent PR staging',
         bodyMarkdown: 'body',
       });
       expect(pr2.createdNew).toBe(false);
+      const revised = ledger.stagePrCandidateIdempotent({...pr2,headCommit:'cccc',runId:'next'});
+      expect(revised.createdNew).toBe(false);
+      expect(ledger.listPrCandidates()[0].headCommit).toBe('cccc');
       expect(ledger.listPrCandidates()).toHaveLength(1);
     } finally {
       ledger.close();
