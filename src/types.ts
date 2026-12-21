@@ -453,10 +453,136 @@ export interface PipelineConfig {
   readonly githubReconcileOnly?: boolean;
   readonly sonarPollAttempts?: number;
   readonly sonarPollIntervalMs?: number;
+  readonly sonarInitialDelayMs?: number;
   readonly allowPromoteReady?: boolean;
   readonly preferredSonarRule?: string;
   readonly preferredTargetFile?: string;
   readonly fetchImpl?: typeof fetch;
+  // Overnight scheduler extensions (optional, backwards-compatible)
+  readonly shiftBudgetCapUsd?: number;
+  readonly preselectedAnalysis?: AnalysisResult;
+  readonly abortSignal?: AbortSignal;
+  readonly manageProcessSignals?: boolean;
+  readonly existingControllerLock?: ControllerLockHandle;
+  readonly onProcessRegistered?: (pid: number) => void;
+  readonly onProcessUnregistered?: (pid: number) => void;
+}
+
+export interface ControllerLockHandle {
+  readonly stateDir: string;
+  readonly lockPath: string;
+  close(): void;
+}
+
+export type ShiftStatus =
+  | 'running'
+  | 'completed'
+  | 'stopped_by_user'
+  | 'stopped_budget_exhausted'
+  | 'stopped_provider_cap'
+  | 'stopped_queue_exhausted'
+  | 'interrupted'
+  | 'failed';
+
+export type ShiftPhase =
+  | 'starting'
+  | 'recovering'
+  | 'scouting'
+  | 'running_task'
+  | 'pacing_wait'
+  | 'rate_limit_wait'
+  | 'backoff_wait'
+  | 'reporting'
+  | 'completed'
+  | 'stopped';
+
+export interface ShiftRunRecord {
+  readonly shiftId: string;
+  readonly repoRoot: string;
+  readonly stateDir: string;
+  readonly status: ShiftStatus;
+  readonly stopReason: string | null;
+  readonly startedAt: string;
+  readonly deadlineAt: string;
+  readonly endedAt: string | null;
+  readonly durationMs: number;
+  readonly budgetCapUsd: number;
+  readonly perSessionCapUsd: number;
+  readonly pacingWaitsCount: number;
+  readonly totalPacingWaitMs: number;
+  readonly providerCapCount: number;
+  readonly lastProviderCapReason: string | null;
+  readonly lastProviderCapAt: string | null;
+  readonly tasksAttempted: number;
+  readonly tasksVerified: number;
+  readonly tasksRejected: number;
+  readonly tasksReusedPr: number;
+  readonly resumeCount: number;
+  readonly updatedAt: string;
+}
+
+export interface ShiftHeartbeatRecord {
+  readonly shiftId: string;
+  readonly pid: number;
+  readonly status: ShiftStatus;
+  readonly phase: ShiftPhase;
+  readonly activeRunId: string | null;
+  readonly activeFindingId: string | null;
+  readonly committedUsd: number;
+  readonly remainingUsd: number;
+  readonly pacedAllowanceUsd: number;
+  readonly nextLaunchAt: string | null;
+  readonly detail: string | null;
+  readonly heartbeatAt: string;
+}
+
+export type TaskStateStatus =
+  | 'pending'
+  | 'in_progress'
+  | 'completed'
+  | 'reused_existing_pr'
+  | 'backoff'
+  | 'quarantined'
+  | 'skipped';
+
+export interface TaskStateRecord {
+  readonly findingKey: string;
+  readonly findingId: string;
+  readonly ruleId: string;
+  readonly file: string;
+  readonly symbol: string;
+  readonly status: TaskStateStatus;
+  readonly failureCount: number;
+  readonly consecutiveFailures: number;
+  readonly lastError: string | null;
+  readonly lastFailureCategory: string | null;
+  readonly nextEligibleAt: string | null;
+  readonly quarantinedAt: string | null;
+  readonly quarantineReason: string | null;
+  readonly lastRunId: string | null;
+  readonly prNumber: number | null;
+  readonly prUrl: string | null;
+  readonly branchName: string | null;
+  readonly updatedAt: string;
+}
+
+export interface ActiveWorkerLeaseRecord {
+  readonly leaseId: string;
+  readonly pid: number;
+  readonly runId: string;
+  readonly startedAt: string;
+  readonly releasedAt: string | null;
+}
+
+export interface ShiftEventRecord {
+  readonly eventId: string;
+  readonly shiftId: string;
+  readonly eventType: string;
+  readonly runId: string | null;
+  readonly findingId: string | null;
+  readonly detail: string;
+  readonly metadataJson: string | null;
+  readonly createdAt: string;
 }
 
 export interface PipelineRunSummary {
