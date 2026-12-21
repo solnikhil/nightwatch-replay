@@ -226,9 +226,13 @@ async function terminateProcessTreeUnix(
     };
   }
 
-  // Escalate to SIGKILL
+  // Escalate to SIGKILL on process group first, falling back to single pid
   try {
-    process.kill(pid, 'SIGKILL');
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      process.kill(pid, 'SIGKILL');
+    }
     return {
       pid,
       terminated: true,

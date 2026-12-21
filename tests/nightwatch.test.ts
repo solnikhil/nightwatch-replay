@@ -349,6 +349,7 @@ describe('Windows process-tree cleanup', () => {
     const parent = spawn(process.execPath, ['-e', parentScript], {
       stdio: 'ignore',
       windowsHide: true,
+      detached: process.platform !== 'win32',
     });
     registry.register(parent);
 

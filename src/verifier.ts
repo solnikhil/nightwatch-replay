@@ -148,11 +148,23 @@ export async function runIndependentEvidenceCheck(params: {
     processRegistry: params.processRegistry,
   });
 
-  const combined = [res.stdout.trim(), res.stderr.trim()].filter(Boolean).join('\n');
+  const stdoutTrimmed = res.stdout.trim();
+  const stderrTrimmed = res.stderr.trim();
+  // Preserve pure JSON stdout when present so Node deprecation warnings on stderr
+  // (e.g. DEP0040 punycode in Umami format.ts) do not corrupt structured evidence output.
+  let output = [stdoutTrimmed, stderrTrimmed].filter(Boolean).join('\n');
+  if (stdoutTrimmed.startsWith('{') && stdoutTrimmed.endsWith('}')) {
+    try {
+      JSON.parse(stdoutTrimmed);
+      output = stdoutTrimmed;
+    } catch {
+      // keep combined output for diagnostics
+    }
+  }
   return {
     passed: res.exitCode === 0,
     exitCode: res.exitCode,
-    output: combined.slice(-4000),
+    output: output.slice(-4000),
     durationMs: res.durationMs,
   };
 }
@@ -196,11 +208,23 @@ export async function runVitestFiles(params: {
     processRegistry: params.processRegistry,
   });
 
-  const combined = [res.stdout.trim(), res.stderr.trim()].filter(Boolean).join('\n');
+  const stdoutTrimmed = res.stdout.trim();
+  const stderrTrimmed = res.stderr.trim();
+  // Preserve pure JSON stdout when present so Node deprecation warnings on stderr
+  // (e.g. DEP0040 punycode in Umami format.ts) do not corrupt structured evidence output.
+  let output = [stdoutTrimmed, stderrTrimmed].filter(Boolean).join('\n');
+  if (stdoutTrimmed.startsWith('{') && stdoutTrimmed.endsWith('}')) {
+    try {
+      JSON.parse(stdoutTrimmed);
+      output = stdoutTrimmed;
+    } catch {
+      // keep combined output for diagnostics
+    }
+  }
   return {
     passed: res.exitCode === 0,
     exitCode: res.exitCode,
-    output: combined.slice(-4000),
+    output: output.slice(-4000),
     durationMs: res.durationMs,
   };
 }

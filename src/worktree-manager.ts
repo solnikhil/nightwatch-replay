@@ -19,7 +19,8 @@ function assertOwnedCheckout(mirror: string, checkout: string): void {
 }
 
 function runGit(args: string[], cwd?: string): string {
-  return execFileSync(resolveExecutable('git'), args, {
+  const fullArgs = process.platform === 'win32' ? ['-c', 'core.longpaths=true', ...args] : args;
+  return execFileSync(resolveExecutable('git'), fullArgs, {
     cwd,
     encoding: 'utf8',
     windowsHide: true,
@@ -162,7 +163,7 @@ export function checkoutDetachedReplayWorktree(params: {
   fs.mkdirSync(replayRoot, { recursive: true });
   const targetDir = path.join(
     replayRoot,
-    `${params.tag}-${params.commit.slice(0, 10)}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    `${params.tag.slice(0, 12)}-${params.commit.slice(0, 7)}-${crypto.randomBytes(3).toString('hex')}`,
   );
 
   runGit(['--git-dir', params.mirrorDir, 'worktree', 'prune']);
