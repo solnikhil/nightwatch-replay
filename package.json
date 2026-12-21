@@ -1,0 +1,29 @@
+{
+  "name": "nightwatch-replay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Nightwatch Replay — durable overnight autonomous static-finding repair, differential replay, and 9AM verification harness.",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bin": {
+    "nightwatch-replay": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "cli": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "^1.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}
