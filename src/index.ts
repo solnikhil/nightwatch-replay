@@ -1,4 +1,5 @@
 export * from './types.js';
+export * from './executable-resolver.js';
 export * from './isolation.js';
 export * from './win-process-tree.js';
 export * from './ledger-store.js';

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { resolveExecutable } from './executable-resolver.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { sha256String } from './isolation.js';
@@ -17,7 +18,7 @@ function assertOwnedCheckout(mirror: string, checkout: string): void {
 }
 
 function runGit(args: string[], cwd?: string): string {
-  return execFileSync('git', args, {
+  return execFileSync(resolveExecutable('git'), args, {
     cwd,
     encoding: 'utf8',
     windowsHide: true,

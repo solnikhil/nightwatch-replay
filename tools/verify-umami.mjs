@@ -1,13 +1,32 @@
 // Run only on a trusted, installed baseline. Candidate isolation belongs to the worker.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { resolve, join, isAbsolute, delimiter } from 'node:path';
 import { randomUUID } from 'node:crypto';
+
+function resolveGitExecutable() {
+  const isWin = process.platform === 'win32';
+  const trusted = isWin
+    ? ['C:\\Program Files\\Git\\cmd\\git.exe', 'C:\\Program Files\\Git\\bin\\git.exe']
+    : ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'];
+  for (const p of trusted) {
+    try { if (statSync(p).isFile()) return p; } catch { /* not found */ }
+  }
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const candidates = isWin ? [dir + '\\git.exe', dir + '\\git'] : [dir + '/git'];
+    for (const c of candidates) {
+      try { if (statSync(c).isFile()) return c; } catch { /* not found */ }
+    }
+  }
+  throw new Error('resolveGitExecutable: git not found in trusted locations or PATH');
+}
+const GIT_BIN = resolveGitExecutable();
 
 const [target, output] = process.argv.slice(2);
 if (!target || !output) throw Error('Usage: node tools/verify-umami.mjs <baseline> <evidence-parent>');
 const cwd = resolve(target);
-const git = (...args) => execFileSync('git', args, {cwd, encoding:'utf8'}).trim();
+const git = (...args) => execFileSync(GIT_BIN, args, {cwd, encoding:'utf8'}).trim();
 const base = git('rev-parse', 'HEAD');
 const check = () => {
   if (git('rev-parse','HEAD') !== base || git('status','--porcelain','--untracked-files=no'))

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveExecutable } from './executable-resolver.js';
 import {
   assertEvidenceOutsideWorktree,
   buildIsolatedWorkerEnv,
@@ -308,7 +309,7 @@ async function runSingleTirionAttempt(params: {
   fs.mkdirSync(path.dirname(params.resultJsonPath), { recursive: true });
 
   return new Promise((resolve) => {
-    const child = spawn('tirion', args, {
+    const child = spawn(resolveExecutable('tirion'), args, {
       cwd: params.worktreeDir,
       env: workerEnv,
       stdio: ['ignore', 'pipe', 'pipe'],

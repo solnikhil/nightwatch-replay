@@ -119,8 +119,9 @@ export async function startReportServer(options: {
 
   const server = http.createServer(async (req, res) => {
     try {
-      const authority = host + ':' + req.socket.localPort;
-      const origin = 'http://' + authority;
+      const portStr = String(req.socket.localPort);
+      const authority = `127.0.0.1:${portStr}`;
+      const origin = `http://127.0.0.1:${portStr}`;
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
       res.setHeader('Cache-Control', 'no-store');
@@ -227,7 +228,7 @@ export async function startReportServer(options: {
 
   return {
     port: actualPort,
-    baseUrl: `http://${host}:${actualPort}`,
+    baseUrl: `http://127.0.0.1:${actualPort}`,
     server,
     async close() {
       await processRegistry.terminateAll('report-server-shutdown');

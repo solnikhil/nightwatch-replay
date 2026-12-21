@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { resolveExecutable } from './executable-resolver.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
@@ -11,7 +12,7 @@ import type {
 } from './types.js';
 
 function getGitHeadCommit(repoRoot: string): string {
-  return execFileSync('git', ['-C', repoRoot, 'rev-parse', 'HEAD'], {
+  return execFileSync(resolveExecutable('git'), ['-C', repoRoot, 'rev-parse', 'HEAD'], {
     encoding: 'utf8',
     windowsHide: true,
   }).trim();
@@ -266,7 +267,7 @@ export function mapPublicTestCoverage(
     `from\\s+['"](?:\\.\\/${targetModuleBasename}|@\\/lib\\/${targetModuleBasename})['"]`,
   );
 
-  for (const absTestFile of testFiles.sort()) {
+  for (const absTestFile of testFiles.sort((a, b) => a.localeCompare(b))) {
     const content = fs.readFileSync(absTestFile, 'utf8');
     const importsTarget = importRegex.test(content);
     if (!importsTarget && !content.includes(targetSymbol)) continue;
@@ -320,7 +321,7 @@ export function mapPublicTestCoverage(
     entries.push({
       testFile: relPath,
       importsTarget,
-      matchedSymbols: Array.from(matchedSymbols).sort(),
+      matchedSymbols: Array.from(matchedSymbols).sort((a, b) => a.localeCompare(b)),
       describeBlocks,
       testCases,
     });

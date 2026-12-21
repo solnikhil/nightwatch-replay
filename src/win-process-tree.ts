@@ -1,4 +1,5 @@
 import { type ChildProcess, execFile } from 'node:child_process';
+import { resolveExecutable } from './executable-resolver.js';
 
 /**
  * Registry to track and manage active child processes by PID.
@@ -123,7 +124,7 @@ async function terminateProcessTreeWindows(
 
   return new Promise((resolve) => {
     execFile(
-      'taskkill',
+      resolveExecutable('taskkill'),
       ['/PID', String(pid), '/T', '/F'],
       { windowsHide: true, timeout: 10000 },
       (error, stdout, stderr) => {

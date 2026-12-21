@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
+import { resolveExecutable } from '../src/index.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -459,7 +460,7 @@ describe('Real Umami read-only analysis, differential replay, receipt & 9AM repo
     }
 
     // Verify ../umami-reference was strictly read-only (zero modifications)
-    const umamiStatus = execFileSync('git', ['-C', UMAMI_REF, 'status', '--porcelain'], {
+    const umamiStatus = execFileSync(resolveExecutable('git'), ['-C', UMAMI_REF, 'status', '--porcelain'], {
       encoding: 'utf8',
       windowsHide: true,
     }).trim();

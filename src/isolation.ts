@@ -220,7 +220,7 @@ export function snapshotProtectedTests(worktreeDir: string): ProtectedTestSnapsh
   const allFiles: string[] = [];
   walkFiles(worktreeDir, worktreeDir, allFiles);
 
-  const testFiles = allFiles.filter(isTestFilePath).sort();
+  const testFiles = allFiles.filter(isTestFilePath).sort((a, b) => a.localeCompare(b));
   const files: Record<string, string> = {};
   for (const rel of testFiles) {
     files[rel] = sha256File(path.join(worktreeDir, rel));
@@ -269,14 +269,14 @@ export function verifyProtectedTestsIntegrity(
       additiveTestFiles.push(rel);
     }
   }
-  additiveTestFiles.sort();
+  additiveTestFiles.sort((a, b) => a.localeCompare(b));
 
   const passed = modifiedFiles.length === 0 && deletedFiles.length === 0;
   return {
     passed,
     preExistingCount: Object.keys(snapshot.files).length,
-    modifiedFiles: modifiedFiles.sort(),
-    deletedFiles: deletedFiles.sort(),
+    modifiedFiles: modifiedFiles.sort((a, b) => a.localeCompare(b)),
+    deletedFiles: deletedFiles.sort((a, b) => a.localeCompare(b)),
     additiveTestFiles,
     snapshotDigest: snapshot.digest,
   };

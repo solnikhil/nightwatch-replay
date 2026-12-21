@@ -170,7 +170,7 @@ export function freezeIndependentEvidence(params: {
   // Make writable first if re-freezing idempotently after a crash
   for (const p of [findingJsonPath, reproTestPath, manifestPath]) {
     if (fs.existsSync(p)) {
-      fs.chmodSync(p, 0o644);
+      fs.chmodSync(p, 0o600);
     }
   }
 
@@ -214,7 +214,7 @@ export function freezeIndependentEvidence(params: {
   // Mark frozen artifacts read-only (best effort on Windows)
   for (const p of [findingJsonPath, reproTestPath, manifestPath]) {
     try {
-      fs.chmodSync(p, 0o444);
+      fs.chmodSync(p, 0o400);
     } catch {
       // ignore chmod issues on restricted filesystems
     }
