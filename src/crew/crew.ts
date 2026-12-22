@@ -260,11 +260,12 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
         ]);
       },
       async finish(reason) {
+        const endedAtMs = now();
         await mailbox.escalateDeadLetters();
         await watcher.sendDriftAlarms();
         watcher.finish();
         await writeCrewReports({
-          stateDir: config.stateDir, runId: config.runId, startedAtMs, deadlineMs: config.deadlineMs, ended: reason,
+          stateDir: config.stateDir, runId: config.runId, startedAtMs, deadlineMs: config.deadlineMs, ended: reason, endedAtMs,
           capUsd: config.nightCapUsd, mailbox, journal, budget, pauses, waits,
         });
       },

@@ -1,4 +1,5 @@
 import type { CrewActivity } from './roles/reporter.js';
+import { timeSummary, watcherSummary } from './report-runtime.js';
 
 type Text = (value: unknown) => string;
 
@@ -28,6 +29,8 @@ export function renderCrewActivity(activity: CrewActivity, text: Text): string {
     <p>Run ${text(runId)} · ended: ${text(ended)} · started ${text(new Date(activity.startedAtMs).toISOString())} · deadline ${text(new Date(activity.deadlineMs).toISOString())}</p>
     <h3>Problems first</h3>
     ${problems.length ? `<ul>${problems.map((p) => `<li><strong>${text(p.kind)}</strong> · ${text(p.target)} — ${text(p.reason)}</li>`).join('')}</ul>` : '<p>No problems recorded.</p>'}
+    ${activity.time ? `<h3>Time totals</h3><p>${text(timeSummary(activity.time))}</p>` : ''}
+    ${activity.watcher ? `<h3>Watcher activity</h3><p>${text(watcherSummary(activity.watcher))}</p>` : ''}
     <h3>Pull requests — latest recorded state</h3>
     ${prs.map((pr) => renderPr(pr, text)).join('') || '<p>No PRs recorded.</p>'}
     <h3>Service-limit pauses</h3>

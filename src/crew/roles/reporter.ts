@@ -4,6 +4,8 @@ import type { AgentMailboxDelivery } from '@future-agi/omega-core';
 import { redactSecrets } from '../../isolation.js';
 import { buildMorningReport, sanitizeMorningReportForExport } from '../../morning-report.js';
 import { renderMorningReportHtml } from '../../morning-report-html.js';
+import type { TimeAccounting } from '../../watch-shift.js';
+import { readCrewRuntime, timeSummary, watcherSummary, type WatcherActivity } from '../report-runtime.js';
 import { writeAtomic } from '../atomic.js';
 import type { CrewBudget } from '../budget.js';
 import type { StopReason } from '../controller.js';
@@ -35,6 +37,7 @@ export interface CrewActivity {
   readonly ended: StopReason;
   readonly startedAtMs: number;
   readonly deadlineMs: number;
+  readonly endedAtMs?: number;
   readonly problems: readonly { readonly kind: string; readonly target: string; readonly reason: string }[];
   readonly jobs: readonly {
     readonly jobId: string;
@@ -43,6 +46,8 @@ export interface CrewActivity {
     readonly journal: Awaited<ReturnType<CrewJournal['records']>>;
   }[];
   readonly prs: readonly CrewPrActivity[];
+  readonly time?: TimeAccounting;
+  readonly watcher?: WatcherActivity;
   readonly pauses: readonly Pause[];
   readonly budget: { readonly capUsd: number; readonly committedUsd: number; readonly unsettled: number };
 }
@@ -52,6 +57,7 @@ export interface ReporterInput {
   readonly runId: string;
   readonly startedAtMs: number;
   readonly deadlineMs: number;
+  readonly endedAtMs?: number;
   readonly ended: StopReason;
   readonly capUsd: number;
   readonly mailbox: Pick<CrewMailbox, 'deliveries'>;
@@ -147,13 +153,30 @@ async function readActivity(input: ReporterInput): Promise<CrewActivity> {
   for (const pr of prs) {
     if (pr.state === 'pr_blocked') problems.push({ kind: pr.state, target: `PR #${pr.pr}`, reason: pr.reason });
   }
+  const runtime = readCrewRuntime(input.stateDir, input.runId);
+  const activeWaits = new Set(waits.map((w) => w.message.jobId));
+  const jobActivity = [...byJob].map(([jobId, handoffs]) => {
+    const steps = journal.filter((row) => row.jobId === jobId).sort((a, b) => a.at.localeCompare(b.at));
+    const terminal = handoffs.some((h) => ['fix_failed', 'needs_human', 'pr_ready', 'pr_blocked', 'not_reproduced'].includes(h.kind));
+    if (!terminal || activeWaits.has(jobId)) {
+      const last = runtime.lastSteps.get(jobId) ?? steps.at(-1)?.stepId ?? handoffs.at(-1)?.kind ?? 'none';
+      const pending = handoffs.findLast((h) => h.status === 'claimed' || h.status === 'queued');
+      const next = activeWaits.has(jobId) ? '; waiting for SonarQube' : pending ? `; ${pending.to} ${pending.kind} (${pending.status})` : '';
+      problems.push({ kind: 'unfinished_job', target: jobId, reason: `last step: ${last}${next}` });
+    }
+    return { jobId, title: jobs.get(jobId)?.finding.title, handoffs, journal: steps };
+  });
+  const unsettled = input.budget.unsettled();
+  if (unsettled.length) problems.push({ kind: 'unsettled_spend', target: 'budget',
+    reason: `${unsettled.length} unsettled reservations ($${unsettled.reduce((sum, r) => sum + r.usd, 0).toFixed(2)} charged at their reserved amounts)` });
+  const overrun = (input.endedAtMs ?? input.deadlineMs) - input.deadlineMs;
+  if (overrun > 0) problems.push({ kind: 'deadline_overrun', target: 'run', reason: `stopped ${overrun} ms after deadline` });
+  if (!verified.length) problems.push({ kind: 'no_fix_completed', target: 'run', reason: 'no fix passed verification' });
   return {
-    runId: input.runId, ended: input.ended, startedAtMs: input.startedAtMs, deadlineMs: input.deadlineMs, problems,
-    jobs: [...byJob].map(([jobId, handoffs]) => ({
-      jobId, title: jobs.get(jobId)?.finding.title, handoffs, journal: journal.filter((row) => row.jobId === jobId),
-    })),
-    prs, pauses: input.pauses.history().filter((pause) => pause.notBefore >= input.startedAtMs),
-    budget: { capUsd: input.capUsd, committedUsd: input.budget.committedUsd(), unsettled: input.budget.unsettled().length },
+    runId: input.runId, ended: input.ended, startedAtMs: input.startedAtMs, deadlineMs: input.deadlineMs,
+    endedAtMs: input.endedAtMs, problems, jobs: jobActivity, prs, time: runtime.time, watcher: runtime.watcher,
+    pauses: input.pauses.history().filter((pause) => pause.notBefore >= input.startedAtMs),
+    budget: { capUsd: input.capUsd, committedUsd: input.budget.committedUsd(), unsettled: unsettled.length },
   };
 }
 
@@ -164,6 +187,11 @@ function summary(activity: CrewActivity): string {
   return [
     `# Crew run ${runId}`, `ended: ${ended}`, '', '## Problems',
     ...(problems.length ? problems.map((p) => `- ${p.kind} ${p.target}: ${inline(p.reason)}`) : ['- None recorded']),
+    '', '## Time totals',
+    ...(activity.endedAtMs === undefined ? [] : [`Elapsed wall time: ${Math.max(0, activity.endedAtMs - activity.startedAtMs)} ms.`]),
+    ...(activity.time ? [timeSummary(activity.time)] : []),
+    '', '## Watcher activity',
+    ...(activity.watcher ? [watcherSummary(activity.watcher)] : []),
     '', '## Pull requests',
     ...prs.map((pr) => `- PR #${pr.pr} at ${pr.commit}: ${pr.state}, SonarQube ${pr.sonar} — ${inline(pr.reason)}`),
     '', '## Service limits',
