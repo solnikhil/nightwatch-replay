@@ -349,6 +349,7 @@ Commands:
       publishMode,
       githubPublishRepo: githubRepo,
       allowExistingStateDir: Boolean(flags['allow-existing-state']),
+      stopFilePath: strFlag(flags, 'stop-file'),
       ...driftWatchFlags(flags),
     });
     if (flags['json']) {

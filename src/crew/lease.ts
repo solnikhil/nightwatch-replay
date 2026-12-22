@@ -72,6 +72,12 @@ export class RunLease {
     private readonly now: () => number,
   ) {}
 
+  /** The owner of a live lease in `file`, by the same rule `acquire` uses. Reads only. */
+  static liveOwner(file: string, now: number = Date.now()): { owner: string; pid?: number } | undefined {
+    const current = readLease(file);
+    return current && liveHolder(current, now) ? { owner: current.owner, pid: current.pid } : undefined;
+  }
+
   /** Takes the lease or throws LeaseHeldError when a live one exists. */
   static acquire(
     file: string,
