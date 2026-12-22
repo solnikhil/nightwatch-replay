@@ -9,7 +9,9 @@ import { isProcessAlive, terminateProcessTree } from '../src/win-process-tree.js
 
 const fixture = path.resolve('tests/fixtures/crew-reporter-child.ts');
 function start(dir: string, mode: 'kill' | 'resume') {
-  const child = spawn(process.execPath, ['--import', 'tsx', fixture, dir, mode], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
+  const child = spawn(process.execPath, ['--import', 'tsx', fixture, dir, mode], {
+    stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
+  });
   let stderr = '';
   child.stderr!.on('data', (data) => { stderr += String(data); });
   const closed = new Promise<number | null>((resolve) => child.once('close', resolve));
@@ -35,6 +37,8 @@ it('retains complete artifacts across a real Reporter process-tree kill and rebu
     expect(JSON.parse(fs.readFileSync(tmp, 'utf8')).crewActivity.problems[0].reason).toBe('check recorded issue');
     await terminateProcessTree(first.child.pid!, { graceMs: 100 });
     expect(await first.closed).not.toBe(0);
+    const reapDeadline = Date.now() + 1_000;
+    while (isProcessAlive(pid) && Date.now() < reapDeadline) await sleep(50);
     expect(isProcessAlive(pid)).toBe(false);
     expect(fs.readFileSync(json, 'utf8')).toBe(previous);
 

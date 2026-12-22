@@ -8,16 +8,19 @@ import { CrewJournal } from '../src/crew/journal.js';
 import { LeaseHeldError, RunLease } from '../src/crew/lease.js';
 import { CrewMailbox } from '../src/crew/mailbox.js';
 
-const TSX = path.resolve('node_modules/tsx/dist/cli.mjs');
 const CHILD = path.resolve('tests/fixtures/crew-kill-child.ts');
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function startChild(stateDir: string, mode: 'run' | 'resume', count: number) {
-  const child = spawn(process.execPath, [TSX, CHILD, stateDir, mode, String(count)], { stdio: 'ignore', windowsHide: true });
-  const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) =>
-    child.once('exit', (code, signal) => resolve({ code, signal })),
+  const child = spawn(process.execPath, ['--import', 'tsx', CHILD, stateDir, mode, String(count)], {
+    stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
+  });
+  let stderr = '';
+  child.stderr!.on('data', (data) => { stderr += String(data); });
+  const closed = new Promise<{ code: number | null; signal: string | null }>((resolve) =>
+    child.once('close', (code, signal) => resolve({ code, signal })),
   );
-  return { child, exited };
+  return { child, closed, errors: () => stderr };
 }
 
 const readJsonl = (file: string): Array<Record<string, string>> =>
@@ -38,12 +41,12 @@ describe('real kill of a controller in the middle of mailbox, journal and budget
 
     const barrier = path.join(dir, 'BARRIER');
     for (let i = 0; i < 400 && !fs.existsSync(barrier); i++) await sleep(100);
-    expect(fs.existsSync(barrier)).toBe(true);
+    expect(fs.existsSync(barrier), run.errors()).toBe(true);
     const leaseFile = path.join(dir, 'controller.lease');
     expect(() => RunLease.acquire(leaseFile, 'intruder')).toThrow(LeaseHeldError);
     await sleep(Math.floor(Math.random() * 150)); // land somewhere inside the next job's writes
     run.child.kill('SIGKILL'); // hard kill: no handlers, no release, no finish
-    const killed = await run.exited;
+    const killed = await run.closed;
     expect(killed.signal).toBe('SIGKILL');
     expect(fs.existsSync(path.join(dir, 'finished.log'))).toBe(false);
 
@@ -63,9 +66,9 @@ describe('real kill of a controller in the middle of mailbox, journal and budget
 
     // Restart without waiting for the killed controller's lease to expire.
     const resume = startChild(dir, 'resume', 60);
-    const result = await Promise.race([resume.exited, sleep(100_000).then(() => 'timeout' as const)]);
-    expect(result).not.toBe('timeout');
-    expect((result as { code: number | null }).code).toBe(0);
+    const result = await Promise.race([resume.closed, sleep(100_000).then(() => 'timeout' as const)]);
+    expect(result, resume.errors()).not.toBe('timeout');
+    expect((result as { code: number | null }).code, resume.errors()).toBe(0);
     expect(fs.readFileSync(path.join(dir, 'finished.log'), 'utf8')).toMatch(/^resume /m);
 
     // Side effects: a step that was recorded before the kill never ran again; any step may run at most twice
