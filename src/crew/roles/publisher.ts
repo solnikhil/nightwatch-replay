@@ -95,7 +95,7 @@ export function activateRechecks(waits: WaitStore, rechecks: WaitStore, now: num
 export const crewMarker = (jobId: string): string => `<!-- nightwatch-crew job:${jobId} -->`;
 
 export function prTitle(project: string, { file, title, ruleId }: JobRecord['finding']): string {
-  const name = path.posix.basename(file.replaceAll('\\', '/'));
+  const name = file ? path.posix.basename(file.replaceAll('\\', '/')) : 'unknown';
   return `[Nightwatch] fix(${project}/${name}): ${title.replace(/\s+/g, ' ').trim()} (${ruleId})`;
 }
 

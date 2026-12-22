@@ -5,6 +5,13 @@ import { checkoutDetachedReplayWorktree, ensureLocalMirror, removeWorktree } fro
 import type { FixCheckInput } from '../roles/fixer.js';
 import { abortable, type Prepared, type ToolState } from './shared.js';
 
+/**
+ * Matches output from an evidence script that could not load: import/module errors, file-not-found,
+ * permission errors, or other environment failures that mean the evidence itself is broken, not the fix.
+ */
+const BROKEN_EVIDENCE_PATTERN =
+  /ERR_UNKNOWN_FILE_EXTENSION|ERR_MODULE_NOT_FOUND|ERR_REQUIRE|ERR_INVALID_MODULE|Cannot find (module|package)|SyntaxError:|ENOENT:|EPERM:|EACCES:|spawn error|not available|integrity check failed/i;
+
 type EvidenceCheck = typeof runIndependentEvidenceCheck;
 
 export async function checkBase(input: FixCheckInput, prepared: Prepared, repoRoot: string, state: ToolState,
@@ -34,9 +41,16 @@ export async function checkBase(input: FixCheckInput, prepared: Prepared, repoRo
       const result = await abortable(input.signal, (processRegistry) => check({ worktreeDir: dir, evidence, processRegistry, compilerPhase: 'base' }));
       if (!reproducesFrozenFinding(evidence.findingId, result.exitCode, result.output)) {
         const observation = result.compilerObservation;
-        reason = observation ? `${observation.check.status === 'not_run' ? 'not_run: ' : ''}${observation.check.reason} (${observation.types})`
-          : result.passed ? 'the frozen check passes on base' : `the frozen check did not demonstrate the finding on base (exit ${result.exitCode})`;
-        if (observation?.check.status === 'not_run') return reason;
+        if (observation) {
+          reason = `${observation.check.status === 'not_run' ? 'not_run: ' : ''}${observation.check.reason} (${observation.types})`;
+          if (observation.check.status === 'not_run') return reason;
+        } else if (BROKEN_EVIDENCE_PATTERN.test(result.output)) {
+          // Import or environment error: evidence is broken (our fault), not a failed fix.
+          // Return without not_run: prefix so the job ends as not_reproduced (nothing spent).
+          reason = `evidence could not run on the base commit (broken import or environment error); exit ${result.exitCode}: ${result.output.slice(0, 300)}`;
+        } else {
+          reason = result.passed ? 'the frozen check passes on base' : `the frozen check did not demonstrate the finding on base (exit ${result.exitCode})`;
+        }
       }
     } finally {
       removeWorktree(mirrorDir, dir);
