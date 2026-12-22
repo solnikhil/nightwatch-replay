@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { publicTestFilesFor } from '../src/drift-command.js';
-import { checkDrift, type DriftSubject } from '../src/drift-lane.js';
+import { changedFilesCacheSize, checkDrift, type DriftSubject } from '../src/drift-lane.js';
 import { buildDriftEntry, renderDriftReportMarkdown, buildDriftReport } from '../src/drift-report.js';
 import { resolveExecutable } from '../src/executable-resolver.js';
 import { sha256File, sha256String } from '../src/isolation.js';
@@ -318,4 +318,57 @@ describe('public tests', () => {
     const bundle = makeBundle('static_recheck', { ...ADD_FINDING, targetTestFile: 'src/a.test.ts' }, ['src/a.test.ts', 'src/b.test.ts']);
     expect(publicTestFilesFor(bundle)).toEqual(['src/a.test.ts', 'src/b.test.ts']);
   });
+});
+
+// ---------------------------------------------------------------------------
+// Benchmark control, text-plus-tests wording, shared changed-file cache
+// ---------------------------------------------------------------------------
+
+describe('benchmark base control', () => {
+  it('base function not slow under the probe: falls back to text comparison and says why', async () => {
+    const baseLinear = s8786Source({ ok: LINEAR, helper: 's.length >= 0' });
+    const repo = makeRepo({ 'src/lib/check.ts': baseLinear }, { 'src/lib/check.ts': baseLinear.replace('s.length >= 0', 's.length > -1') });
+    const c = repo.upstream({ 'src/lib/check.ts': `// header\n${baseLinear}` }, 'prepend');
+    const rec = await run(repo, subjectFor(repo, makeBundle('static_recheck', S8786_FINDING)), c);
+    expect(rec.detail.method).toBe('text_comparison');
+    expect(rec.outcome).not.toBe('obsolete');
+    expect(rec.executed).toBe(false);
+    expect(rec.reason).toMatch(/benchmark control failed/);
+    expect(rec.reason).toMatch(/fell back to text comparison/);
+    noLeftoverWorktrees(repo);
+  }, 120_000);
+});
+
+describe('text comparison followed by public tests', () => {
+  it('reason and executed flag agree and name the text part and the tests part', async () => {
+    const repo = makeRepo({ 'src/lib/parse.ts': PARSE_BASE }, { 'src/lib/parse.ts': PARSE_PR });
+    const c = repo.upstream(
+      {
+        'src/lib/parse.ts': `${PARSE_BASE}// more\n`,
+        'src/lib/ok.test.mjs': "import { it, expect } from 'vitest';\nit('ok', () => { expect(1).toBe(1); });\n",
+      },
+      'append and add a passing test',
+    );
+    const rec = await run(repo, subjectFor(repo, makeBundle('static_recheck', PARSE_FINDING), ['src/lib/ok.test.mjs']), c);
+    expect(rec.outcome).toBe('still_valid');
+    expect(rec.executed).toBe(true);
+    expect(rec.reason).not.toMatch(/nothing was executed\)/);
+    expect(rec.reason).toMatch(/text comparison only and executed nothing/);
+    expect(rec.reason).toMatch(/ran the public tests/);
+    expect(rec.detail.textPart).toBe('verdict');
+    expect(rec.detail.testsPart).toBe('public_tests_ran');
+  }, 120_000);
+});
+
+describe('shared changed-file cache', () => {
+  it('computes an upstream step once for several PRs', async () => {
+    const repo = makeRepo({ 'src/lib/parse.ts': PARSE_BASE }, { 'src/lib/parse.ts': PARSE_PR });
+    const c = repo.upstream({ 'src/lib/parse.ts': `${PARSE_BASE}// more\n` }, 'append');
+    const bundle = makeBundle('static_recheck', PARSE_FINDING);
+    await run(repo, { ...subjectFor(repo, bundle), prId: 'pr#1' }, c);
+    const after1 = changedFilesCacheSize();
+    await run(repo, { ...subjectFor(repo, bundle), prId: 'pr#2' }, c);
+    expect(changedFilesCacheSize()).toBe(after1);
+    expect(after1).toBeGreaterThan(0);
+  }, 120_000);
 });
