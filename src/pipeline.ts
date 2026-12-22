@@ -2,8 +2,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { JsonObject } from '@future-agi/omega-core';
-import { freezeIndependentEvidence } from './evidence-freezer.js';
-import { publishOrReconcileGitHubDraftPr, promoteGitHubDraftPrIfReady } from './github-publisher.js';
+import { freezeIndependentEvidence, inferLegacyEvidenceKind } from './evidence-freezer.js';
+import {
+  promoteGitHubDraftPrIfReady,
+  publishOrReconcileGitHubDraftPr,
+  updateGitHubPrBody,
+} from './github-publisher.js';
 import { minimizeIndependentInput } from './input-minimizer.js';
 import { scoutSonarRepository } from './sonar-scout.js';
 import { sha256String } from './isolation.js';
@@ -56,17 +60,30 @@ export function buildPrBodyMarkdown(params: {
   readonly prState: 'draft' | 'ready';
 }): string {
   const f = params.analysis.selectedFinding;
+  const evidenceKind = inferLegacyEvidenceKind({
+    evidenceKind: params.replay.evidenceKind ?? params.evidence.evidenceKind,
+    ruleId: f.ruleId,
+    findingId: f.findingId,
+    replayOutput: params.replay.base.independentEvidenceOutput,
+  });
+
+  const verificationLine =
+    evidenceKind === 'behavioral_replay'
+      ? `- **Differential Replay Verdict:** \`${params.replay.differentialVerdict}\` (base reproduced defect: ${!params.replay.base.independentEvidencePassed}, head fixed: ${params.replay.head.independentEvidencePassed}, public protected tests passed: ${params.replay.head.publicTestsPassed})`
+      : `- **Verification Result:** static re-check: ${params.replay.differentialVerdict === 'fixed' ? 'flagged construct removed' : `verdict ${params.replay.differentialVerdict}`}; public tests ${params.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${params.sonar.status === 'passed' ? 'OK' : params.sonar.status}`;
+
   const lines: string[] = [
     `## Nightwatch Replay Candidate (${params.prState.toUpperCase()})`,
     ``,
     `- **Run ID:** \`${params.runId}\``,
+    `- **Evidence Kind:** \`${evidenceKind}\``,
     `- **Finding:** \`${f.findingId}\` — ${f.title}`,
     `- **File / Symbol:** \`${f.file}:${f.line}\` (\`${f.symbol}\`)`,
     `- **Commits:** \`${params.analysis.baseCommit.slice(0, 12)}\` -> \`${(params.repair.headCommit ?? '').slice(0, 12)}\``,
     `- **Frozen Evidence SHA-256:** \`${params.evidence.evidenceSha256}\``,
-    `- **Differential Replay Verdict:** \`${params.replay.differentialVerdict}\` (base reproduced defect: ${!params.replay.base.independentEvidencePassed}, head fixed: ${params.replay.head.independentEvidencePassed}, public protected tests passed: ${params.replay.head.publicTestsPassed})`,
+    verificationLine,
     `- **Protected Tests Preserved:** ${params.replay.protectedTestsAudit.passed} (+${params.replay.protectedTestsAudit.additiveTestFiles.length} additive)`,
-    `- **Sonar PR Candidate Gate:** \`${params.sonar.status}\` — ${params.sonar.reason}`,
+    `- **Sonar PR Candidate Gate:** \`${params.sonar.status}\`${params.sonar.commitBound && params.sonar.analyzedCommitSha ? ` (SHA-bound to \`${params.sonar.analyzedCommitSha.slice(0, 12)}\`)` : ''} — ${params.sonar.reason}`,
   ];
   if (f.source === 'sonarcloud') {
     lines.push('', '### SonarCloud Metadata');
@@ -90,11 +107,26 @@ export function buildPrBodyMarkdown(params: {
   if (params.evidence.minimization) {
     const m = params.evidence.minimization;
     lines.push('', '### Automatic Input Minimization');
-    lines.push(`- **Strategy:** \`${m.strategy}\``);
-    lines.push(`- **Seed \u2192 Minimal:** \`${m.seedInput}\` \u2192 \`${m.minimalInput}\``);
-    if (m.minimalBoundaryNeighbor !== null) lines.push(`- **Boundary Neighbor:** \`${m.minimalBoundaryNeighbor}\``);
-    lines.push(`- **Evaluations:** ${m.evaluationsCount}`);
-    lines.push(`- **Path Lines Hit:** ${m.pathLinesHit.join(', ')}`);
+    if (m.status === 'not_applicable' || m.strategy === 'not_applicable') {
+      lines.push('- **Status:** `not_applicable`');
+      lines.push(`- **Reason:** ${m.notApplicableReason ?? m.oracleDescription}`);
+    } else if (m.strategy === 's8786_superlinear_growth' && m.s8786Growth) {
+      const g = m.s8786Growth;
+      lines.push(`- **Strategy:** \`${m.strategy}\` (probe mode: \`${g.probeMode}\`)`);
+      lines.push(`- **Target:** \`${g.targetLabel}\` (regex \`${g.regexLiteral}\`)`);
+      lines.push(`- **Adversarial Input Template:** \`${g.inputTemplate}\``);
+      lines.push(
+        `- **Measured Timing Ladder (5-run medians):** ${g.measurements.map((pt) => `n=${pt.inputLength}: ${pt.medianMs.toFixed(2)}ms`).join(', ')}`,
+      );
+      lines.push(`- **Median Growth Ratio:** ${g.medianGrowthRatio}x (ratios: [${g.growthRatios.map((r) => `${r}x`).join(', ')}])`);
+      lines.push(`- **Evaluations:** ${m.evaluationsCount}`);
+    } else {
+      lines.push(`- **Strategy:** \`${m.strategy}\``);
+      lines.push(`- **Seed \u2192 Minimal:** \`${m.seedInput}\` \u2192 \`${m.minimalInput}\``);
+      if (m.minimalBoundaryNeighbor !== null) lines.push(`- **Boundary Neighbor:** \`${m.minimalBoundaryNeighbor}\``);
+      lines.push(`- **Evaluations:** ${m.evaluationsCount}`);
+      lines.push(`- **Path Lines Hit:** ${m.pathLinesHit.join(', ')}`);
+    }
   }
   if (params.analysis.timezoneAudit) {
     lines.push('', '### Independent Timezone Audit Note', params.analysis.timezoneAudit.rationale);
@@ -636,6 +668,23 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
         promoteGitHubDraftPrIfReady({ repoFullName: prCandidate.repoFullName, prNumber: prCandidate.prNumber, readiness });
       }
       const finalBody = buildPrBodyMarkdown({ runId, analysis, evidence, repair, replay, sonar, prState: finalPrState });
+      if (
+        prCandidate.publishMode === 'github_draft_pr' &&
+        prCandidate.prNumber &&
+        prCandidate.repoFullName &&
+        config.githubReconcileOnly !== true
+      ) {
+        try {
+          updateGitHubPrBody({
+            repoFullName: prCandidate.repoFullName,
+            prNumber: prCandidate.prNumber,
+            bodyMarkdown: finalBody,
+            cwd: repair.worktreeDir,
+          });
+        } catch {
+          // Non-fatal: PR body refresh failure must not lose the verified receipt
+        }
+      }
       ledger.updatePrCandidateEvaluation(prCandidate.idempotencyKey, { prState: finalPrState, sonarStatus: sonar.status, bodyMarkdown: finalBody });
       prCandidate = { ...prCandidate, prState: finalPrState, sonarStatus: sonar.status, bodyMarkdown: finalBody };
       if (await checkpointAndCheckStop('sonar_evaluated', asJson(sonar))) {

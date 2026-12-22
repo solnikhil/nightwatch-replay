@@ -1,37 +1,86 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import {
+  deriveAdversarialTemplatesForRegex,
+  extractRegexLiteralsAtLines as extractRegexObjectsAtLines,
+  resolveS8786TargetInvocation,
+} from './input-minimizer.js';
 import { assertEvidenceOutsideWorktree, sha256File, sha256String } from './isolation.js';
-import type { AnalysisResult, FrozenEvidenceBundle, MinimizationProvenance } from './types.js';
+import type {
+  AnalysisResult,
+  EvidenceKind,
+  FrozenEvidenceBundle,
+  MinimizationProvenance,
+} from './types.js';
 
 function extractRegexLiteralsAtLines(
   repoRoot: string,
   relFile: string,
   targetLines: readonly number[],
 ): string[] {
-  const absPath = path.join(repoRoot, relFile);
-  if (!fs.existsSync(absPath)) return [];
-  try {
-    const source = fs.readFileSync(absPath, 'utf8');
-    const sf = ts.createSourceFile(relFile, source, ts.ScriptTarget.Latest, true);
-    const lineSet = new Set(targetLines);
-    const found: string[] = [];
+  return extractRegexObjectsAtLines(repoRoot, relFile, targetLines).map((r) => r.literal);
+}
 
-    const visit = (node: ts.Node): void => {
-      if (ts.isRegularExpressionLiteral(node)) {
-        const startLine = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-        if (lineSet.has(startLine)) {
-          found.push(node.getText(sf));
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(sf);
-    return Array.from(new Set(found));
-  } catch {
-    return [];
+/**
+ * Determines the authoritative evidence kind for a finding + minimization provenance.
+ * Only findings backed by executable base-vs-head behavioral checks qualify as `behavioral_replay`.
+ */
+export function determineEvidenceKind(
+  analysis: AnalysisResult,
+  minimization?: MinimizationProvenance,
+): EvidenceKind {
+  const f = analysis.selectedFinding;
+  if (
+    f.ruleId === 'typescript:S7767' ||
+    f.findingId === 'UMAMI-DATE-001' ||
+    f.ruleId === 'ts-strict-null-arithmetic/optional-num-nan'
+  ) {
+    return 'behavioral_replay';
   }
+  if (
+    f.ruleId === 'typescript:S8786' &&
+    minimization?.status === 'minimized' &&
+    minimization.probeMode === 'target_function' &&
+    minimization.s8786Growth?.superLinear === true &&
+    resolveS8786TargetInvocation(analysis.repoRoot, f) !== null
+  ) {
+    return 'behavioral_replay';
+  }
+  return 'static_recheck';
+}
+
+/**
+ * Classifies legacy v0.1.0 records that lacked an explicit `evidenceKind` field.
+ * Fails closed to `static_recheck` unless behavioral execution is confirmed.
+ */
+export function inferLegacyEvidenceKind(params: {
+  readonly evidenceKind?: EvidenceKind | null;
+  readonly ruleId?: string | null;
+  readonly findingId?: string | null;
+  readonly replayOutput?: string | null;
+}): EvidenceKind {
+  if (params.evidenceKind === 'behavioral_replay' || params.evidenceKind === 'static_recheck') {
+    return params.evidenceKind;
+  }
+  const out = params.replayOutput ?? '';
+  if (out.includes('"evidenceKind":"static_recheck"') || out.includes('"evidenceKind": "static_recheck"')) {
+    return 'static_recheck';
+  }
+  if (out.includes('"evidenceKind":"behavioral_replay"') || out.includes('"evidenceKind": "behavioral_replay"')) {
+    return 'behavioral_replay';
+  }
+  if (out.includes('static rule check')) {
+    return 'static_recheck';
+  }
+  if (
+    params.ruleId === 'typescript:S7767' ||
+    params.ruleId === 'ts-strict-null-arithmetic/optional-num-nan' ||
+    params.findingId === 'UMAMI-DATE-001'
+  ) {
+    return 'behavioral_replay';
+  }
+  return 'static_recheck';
 }
 
 function countOccurrences(haystack: string, needle: string): number {
@@ -153,6 +202,7 @@ const failed = results.filter((r) => !r.passed);
 console.log(JSON.stringify({
   findingId: ${JSON.stringify(analysis.selectedFinding.findingId)},
   ruleId: ${JSON.stringify(analysis.selectedFinding.ruleId)},
+  evidenceKind: 'behavioral_replay',
   source: ${JSON.stringify(analysis.source ?? 'local_static')},
   total: results.length,
   passed: results.length - failed.length,
@@ -287,6 +337,7 @@ const failed = results.filter((r) => !r.passed);
 console.log(JSON.stringify({
   findingId: ${JSON.stringify(analysis.selectedFinding.findingId)},
   ruleId: ${JSON.stringify(analysis.selectedFinding.ruleId)},
+  evidenceKind: 'behavioral_replay',
   source: ${JSON.stringify(analysis.source ?? 'local_static')},
   total: results.length,
   passed: results.length - failed.length,
@@ -300,7 +351,143 @@ if (failed.length > 0) {
 `;
   }
 
-  // Branch 3: Generic safe Sonar rules (S2871, S8786, S7773, S6638)
+  // Branch 2b: Behavioral S8786 when real target_function super-linear growth was proven
+  if (
+    analysis.selectedFinding.ruleId === 'typescript:S8786' &&
+    minimization?.status === 'minimized' &&
+    minimization.probeMode === 'target_function' &&
+    minimization.s8786Growth?.superLinear === true
+  ) {
+    const invocation = resolveS8786TargetInvocation(analysis.repoRoot, analysis.selectedFinding);
+    const growth = minimization.s8786Growth;
+    const regexObjects = extractRegexObjectsAtLines(
+      analysis.repoRoot,
+      analysis.selectedFinding.file,
+      analysis.selectedFinding.sonarLines?.length
+        ? analysis.selectedFinding.sonarLines
+        : [analysis.selectedFinding.line],
+    );
+    const matchedRegex = regexObjects.find((r) => r.literal === growth.regexLiteral) ?? regexObjects[0];
+    const matchedTemplate = matchedRegex
+      ? deriveAdversarialTemplatesForRegex(matchedRegex.pattern).find((t) => t.label === growth.inputTemplate)
+      : undefined;
+
+    if (invocation && matchedRegex && matchedTemplate) {
+      const sizes = growth.measurements.map((m) => m.inputLength);
+      return `// Frozen independent behavioral S8786 timing-growth test generated by Nightwatch Replay
+// Finding: ${analysis.selectedFinding.findingId} (${analysis.selectedFinding.file}#${analysis.selectedFinding.symbol})
+// Target: ${invocation.targetLabel} | Regex: ${matchedRegex.literal} | Ladder: ${growth.ladderKind}
+// Base commit: ${analysis.baseCommit}
+// Stored strictly OUTSIDE the editable repair worktree and verified by SHA-256 manifest.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const worktreeDir = process.env.NIGHTWATCH_TARGET_WORKTREE;
+if (!worktreeDir) {
+  throw new Error('NIGHTWATCH_TARGET_WORKTREE env var is required.');
+}
+
+const targetUrl = pathToFileURL(path.join(worktreeDir, ${JSON.stringify(analysis.selectedFinding.file)})).href;
+const mod = await import(targetUrl);
+const invoke = ${invocation.invokeCode};
+
+const results = [];
+
+function runCase(name, kind, fn) {
+  try {
+    fn();
+    results.push({ name, kind, passed: true });
+  } catch (err) {
+    results.push({
+      name,
+      kind,
+      passed: false,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+runCase(${JSON.stringify(`target function avoids super-linear runtime growth on adversarial inputs (${growth.inputTemplate})`)}, 'defect', () => {
+  const sizes = ${JSON.stringify(sizes)};
+  const ladderKind = ${JSON.stringify(growth.ladderKind)};
+  const prefix = ${JSON.stringify(matchedTemplate.prefix)};
+  const unit = ${JSON.stringify(matchedTemplate.repeatUnit)};
+  const suffix = ${JSON.stringify(matchedTemplate.suffix)};
+  const makeInput = (n) => prefix + unit.repeat(n) + suffix;
+
+  const execOnce = (s) => {
+    try { invoke(mod, s); } catch { /* timing still measured */ }
+  };
+
+  for (let w = 0; w < 3; w++) {
+    execOnce(makeInput(Math.max(4, Math.floor(sizes[0] / 2))));
+  }
+  const medians = [];
+  for (const n of sizes) {
+    const s = makeInput(n);
+    const runs = [];
+    for (let r = 0; r < 5; r++) {
+      const t0 = performance.now();
+      execOnce(s);
+      runs.push(performance.now() - t0);
+    }
+    runs.sort((a, b) => a - b);
+    medians.push({ n, medianMs: runs[Math.floor(runs.length / 2)] });
+  }
+
+  const ratios = [];
+  for (let i = 1; i < medians.length; i++) {
+    ratios.push(medians[i].medianMs / Math.max(medians[i - 1].medianMs, 0.005));
+  }
+  const tail = ratios.slice(-2);
+  const tailSorted = [...tail].sort((a, b) => a - b);
+  const medRatio = tailSorted.length === 2 ? (tailSorted[0] + tailSorted[1]) / 2 : (tailSorted[0] || 0);
+  const first = medians[0];
+  const last = medians[medians.length - 1];
+  let superLinear = false;
+  if (ladderKind === 'exponential') {
+    superLinear = last.medianMs >= 5.0 && tail.length >= 2 && tail.every((r) => r >= 2.5) && medRatio >= 3.0;
+  } else {
+    const sizeFactor = last.n / Math.max(first.n, 1);
+    const timeFactor = last.medianMs / Math.max(first.medianMs, 0.005);
+    superLinear = last.medianMs >= 5.0 && tail.length >= 2 && tail.every((r) => r >= 2.8) && medRatio >= 3.0 && timeFactor >= sizeFactor * 2.5;
+  }
+  assert.equal(
+    superLinear,
+    false,
+    'Observed super-linear timing growth on ${invocation.targetLabel}: ' + JSON.stringify({ medians, tailRatios: tail.map((r) => Number(r.toFixed(2))) }),
+  );
+});
+
+runCase('target module loads and executes on benign input', 'regression', () => {
+  const pathToModule = path.join(worktreeDir, ${JSON.stringify(analysis.selectedFinding.file)});
+  assert.ok(fs.existsSync(pathToModule), 'Target file must exist');
+  try { invoke(mod, 'benign'); } catch { /* allowed if template validation throws */ }
+});
+
+const failed = results.filter((r) => !r.passed);
+console.log(JSON.stringify({
+  findingId: ${JSON.stringify(analysis.selectedFinding.findingId)},
+  ruleId: ${JSON.stringify(analysis.selectedFinding.ruleId)},
+  evidenceKind: 'behavioral_replay',
+  source: ${JSON.stringify(analysis.source ?? 'local_static')},
+  total: results.length,
+  passed: results.length - failed.length,
+  failed: failed.length,
+  results,
+}, null, 2));
+
+if (failed.length > 0) {
+  process.exit(1);
+}
+`;
+    }
+  }
+
+  // Branch 3: Generic safe Sonar rules (S2871, S8786 static fallback, S7773, S6638)
   const genericRules = ['typescript:S2871', 'typescript:S8786', 'typescript:S7773', 'typescript:S6638'];
   if (genericRules.includes(analysis.selectedFinding.ruleId)) {
     const ruleId = analysis.selectedFinding.ruleId;
@@ -427,6 +614,7 @@ const failed = results.filter((r) => !r.passed);
 console.log(JSON.stringify({
   findingId: ${JSON.stringify(analysis.selectedFinding.findingId)},
   ruleId: ${JSON.stringify(analysis.selectedFinding.ruleId)},
+  evidenceKind: 'static_recheck',
   source: ${JSON.stringify(analysis.source ?? 'local_static')},
   total: results.length,
   passed: results.length - failed.length,
@@ -598,9 +786,12 @@ export function freezeIndependentEvidence(params: {
     }
   }
 
+  const evidenceKind = determineEvidenceKind(params.analysis, params.minimization);
+
   const findingPayload = {
     bundleId,
     runId: params.runId,
+    evidenceKind,
     baseCommit: params.analysis.baseCommit,
     selectedFinding: params.analysis.selectedFinding,
     timezoneAudit: params.analysis.timezoneAudit,
@@ -631,6 +822,7 @@ export function freezeIndependentEvidence(params: {
     bundleId,
     runId: params.runId,
     findingId: params.analysis.selectedFinding.findingId,
+    evidenceKind,
     baseCommit: params.analysis.baseCommit,
     evidenceSha256,
     files,
@@ -652,6 +844,7 @@ export function freezeIndependentEvidence(params: {
     bundleId,
     runId: params.runId,
     findingId: params.analysis.selectedFinding.findingId,
+    evidenceKind,
     repoRoot: params.analysis.repoRoot,
     baseCommit: params.analysis.baseCommit,
     evidenceDir,

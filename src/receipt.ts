@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { inferLegacyEvidenceKind } from './evidence-freezer.js';
 import { sha256String } from './isolation.js';
 import type { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import {
@@ -60,10 +61,18 @@ export async function issueCommitBoundReceipt(params: {
   const receiptId = `rcpt_${crypto.createHash('sha256').update(`${params.runId}:${params.analysis.baseCommit}:${params.repair.headCommit}:${VERIFIER_VERSION}`).digest('hex').slice(0, 16)}`;
   const issuedAt = new Date().toISOString();
 
+  const evidenceKind = inferLegacyEvidenceKind({
+    evidenceKind: params.replay.evidenceKind ?? params.evidence.evidenceKind,
+    ruleId: params.analysis.selectedFinding.ruleId,
+    findingId: params.analysis.selectedFinding.findingId,
+    replayOutput: params.replay.base.independentEvidenceOutput,
+  });
+
   const unsignedWithoutOmegaProof: Omit<CommitBoundReceipt, 'omegaProofReceiptId' | 'receiptDigest'> = {
     receiptId,
     schemaVersion: 1,
     verifierVersion: VERIFIER_VERSION,
+    evidenceKind,
     runId: params.runId,
     omegaRunId: params.omegaRunId,
     findingId: params.analysis.selectedFinding.findingId,
@@ -78,7 +87,9 @@ export async function issueCommitBoundReceipt(params: {
     protectedTestsPreserved: params.replay.protectedTestsAudit.passed,
     additiveTestFiles: params.replay.protectedTestsAudit.additiveTestFiles,
     differentialVerdict: params.replay.differentialVerdict,
-    baseReproducedDefect: ['fixed','unfixed','regressed'].includes(params.replay.differentialVerdict),
+    baseReproducedDefect:
+      evidenceKind === 'behavioral_replay' &&
+      ['fixed', 'unfixed', 'regressed'].includes(params.replay.differentialVerdict),
     headFixedDefect: params.replay.differentialVerdict === 'fixed',
     headPublicTestsPassed: params.replay.head.publicTestsPassed,
     sonarGate: params.sonar,

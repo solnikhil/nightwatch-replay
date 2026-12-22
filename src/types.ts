@@ -1,4 +1,44 @@
-export const VERIFIER_VERSION = 'nightwatch-replay/0.1.0' as const;
+export const VERIFIER_VERSION = 'nightwatch-replay/0.2.0' as const;
+
+export type EvidenceKind = 'behavioral_replay' | 'static_recheck';
+
+export type MinimizationStatus = 'minimized' | 'not_applicable';
+
+export type S8786ProbeMode = 'target_function' | 'extracted_regex';
+
+export interface S8786SizeMeasurement {
+  readonly inputLength: number;
+  readonly medianMs: number;
+  readonly runsMs: readonly number[];
+  readonly threw?: boolean;
+}
+
+export interface S8786GrowthResult {
+  readonly probeMode: S8786ProbeMode;
+  readonly targetLabel: string;
+  readonly regexLiteral: string;
+  readonly inputTemplate: string;
+  readonly ladderKind: 'exponential' | 'polynomial';
+  readonly measurements: readonly S8786SizeMeasurement[];
+  readonly growthRatios: readonly number[];
+  readonly medianGrowthRatio: number;
+  readonly superLinear: boolean;
+  readonly timedOut: boolean;
+  readonly reason: string;
+}
+
+export interface S8786DifferentialBenchmark {
+  readonly reproduced: boolean;
+  readonly evidenceKind: EvidenceKind;
+  readonly probeMode: S8786ProbeMode;
+  readonly targetLabel: string;
+  readonly regexLiteral: string;
+  readonly inputTemplate: string;
+  readonly base: S8786GrowthResult;
+  readonly candidate: S8786GrowthResult | null;
+  readonly candidateRegexRemoved: boolean;
+  readonly summary: string;
+}
 
 export type FindingSource = 'sonarcloud' | 'local_static';
 
@@ -183,11 +223,16 @@ export interface MinimizationStep {
 }
 
 export interface MinimizationProvenance {
+  readonly status?: MinimizationStatus;
+  readonly notApplicableReason?: string | null;
   readonly strategy:
     | 'binary_search_numeric_boundary'
-    | 'binary_search_string_length'
+    | 's8786_superlinear_growth'
     | 'ddmin_array'
-    | 'binary_search_span_ms';
+    | 'binary_search_span_ms'
+    | 'not_applicable';
+  readonly probeMode?: S8786ProbeMode | null;
+  readonly s8786Growth?: S8786GrowthResult | null;
   readonly findingId: string;
   readonly ruleId: string;
   readonly targetFile: string;
@@ -235,6 +280,7 @@ export interface FrozenEvidenceBundle {
   readonly bundleId: string;
   readonly runId: string;
   readonly findingId: string;
+  readonly evidenceKind?: EvidenceKind;
   readonly repoRoot: string;
   readonly baseCommit: string;
   readonly evidenceDir: string;
@@ -341,6 +387,7 @@ export interface DifferentialReplayResult {
   readonly replayId: string;
   readonly runId: string;
   readonly verifierVersion: string;
+  readonly evidenceKind?: EvidenceKind;
   readonly baseCommit: string;
   readonly headCommit: string;
   readonly evidenceSha256: string;
@@ -393,6 +440,7 @@ export interface CommitBoundReceipt {
   readonly receiptId: string;
   readonly schemaVersion: 1;
   readonly verifierVersion: string;
+  readonly evidenceKind?: EvidenceKind;
   readonly runId: string;
   readonly omegaRunId: string;
   readonly omegaProofReceiptId: string;
