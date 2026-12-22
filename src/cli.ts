@@ -298,7 +298,7 @@ async function handleRecoveryProofCommand(
       mode, preKill, postKill, postRecovery,
       allowActiveNextWorker: postRecovery.shiftRun?.status === 'running' && postRecovery.activeWorkerLeases.length > 0,
     });
-    const proof = { ...verdict, passed: !timedOut && verdict.passed, recoveryWaitSec };
+    const proof = { ...verdict, passed: !timedOut && verdict.passed, recoveryWaitSec, recoveryTimedOut: timedOut };
     const outPath = strFlag(flags, 'out');
     if (outPath) {
       fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });

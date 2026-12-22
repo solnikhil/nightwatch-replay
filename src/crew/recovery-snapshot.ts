@@ -18,9 +18,11 @@ export interface CrewWorkItem {
   readonly checkpointReasons: string[];
 }
 
+type CrewReservation = SpendReservation & { readonly crewEnvelope: true };
+
 export interface CrewSnapshot {
   readonly shiftRun: ShiftRunRecord;
-  readonly spendReservations: SpendReservation[];
+  readonly spendReservations: CrewReservation[];
   readonly work: CrewWorkItem[];
   readonly prCandidates: PrCandidateRecord[];
   readonly leases: ActiveWorkerLeaseRecord[];
@@ -30,7 +32,7 @@ function readJson<T>(file: string): T | undefined {
   return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as T) : undefined;
 }
 
-function reservations(file: string): SpendReservation[] {
+function reservations(file: string): CrewReservation[] {
   if (!fs.existsSync(file)) return [];
   const rows = fs.readFileSync(file, 'utf8').split('\n').flatMap((line) => {
     try {
@@ -43,6 +45,7 @@ function reservations(file: string): SpendReservation[] {
     const settled = rows.find((s) => s.t === 'settle' && s.id === r.id);
     return {
       reservationId: r.id,
+      crewEnvelope: true,
       runId: r.jobId,
       attemptIndex: r.attempt,
       reservedUsd: r.usd,
@@ -50,7 +53,7 @@ function reservations(file: string): SpendReservation[] {
       status: settled ? 'settled' : 'reserved',
       createdAt: r.at,
       updatedAt: settled?.at ?? r.at,
-    } as SpendReservation;
+    };
   });
 }
 
@@ -95,8 +98,10 @@ export async function readCrewSnapshot(stateDir: string): Promise<CrewSnapshot |
   }
   if (fs.existsSync(file('mailbox.json'))) {
     const deliveries = await new FileAgentMailboxStore(file('mailbox.json')).listDeliveries({ sessionId: `crew-${run.runId}` });
+    const ids = new Set(deliveries.map((d) => d.id));
     const replacement = new Map(deliveries.filter((d) => d.parentDeliveryId).map((d) => [d.parentDeliveryId, d]));
     for (const d of deliveries) {
+      if (d.parentDeliveryId && ids.has(d.parentDeliveryId)) continue;
       let latest = d;
       while (replacement.has(latest.id)) latest = replacement.get(latest.id)!;
       // Releasing a claim is not completion. The same work must reach a terminal acknowledgement.

@@ -42,19 +42,43 @@ describe('recovery proof on the crew', () => {
     await box.claimNext('scout');
     const preKill = await captureRecoverySnapshot({ stateDir, phase: 'pre_kill' });
     const [next] = await box.recoverClaims();
+    const resumed = await box.claimNext('scout', undefined, undefined, next!.threadId);
+    expect(resumed?.delivery.attempts).toBe(1);
+    await box.giveBack(resumed!, 'scout', 'rate limit');
     fs.writeFileSync(file, JSON.stringify({ ...run, resumeCount: 1 }));
     const complete = finishes ? setTimeout(async () => {
-      const delivery = await box.claimNext('scout', undefined, undefined, next!.threadId);
+      const delivery = await box.claimNext('scout');
       await box.ack(delivery!.deliveryId, 'scout');
     }, 100) : undefined;
     try {
       const { snapshot: postRecovery, timedOut } = await waitForRecovery({ preKill, stateDir, timeoutSec: 1.5 });
       expect(timedOut).toBe(!finishes);
+      expect(postRecovery.omegaRuns.filter((r) => r.nightwatchRunId.startsWith('mailbox:'))).toHaveLength(1);
       const proof = verifyPostRecoveryInvariants({ mode: 'manual_reboot', preKill, postRecovery, postKill: null });
       expect(proof.invariants.find((i) => i.name === 'interrupted_run_recovered')?.passed).toBe(finishes);
     } finally {
       clearTimeout(complete);
     }
+  });
+
+  it('counts nested ledger spend once without waiving the cap or duplicate checks', async () => {
+    const stateDir = tmp();
+    fs.writeFileSync(path.join(stateDir, 'crew-run.json'), JSON.stringify({
+      runId: 'r', startedAtMs: 0, deadlineMs: 30_000, resumeCount: 1, status: 'active', budgetCapUsd: 1,
+    }));
+    const snapshot = await captureRecoverySnapshot({ stateDir, phase: 'post_recovery' });
+    const job = 'job-0011223344556677';
+    const reservation = { attemptIndex: 1, status: 'reserved' as const, settledUsd: null,
+      createdAt: snapshot.capturedAt, updatedAt: snapshot.capturedAt };
+    const envelope = { ...reservation, runId: job, reservationId: 'outer', reservedUsd: 1, crewEnvelope: true as const };
+    const worker = { ...reservation, runId: `${job}-a1`, reservationId: 'inner', reservedUsd: 1 };
+    const verify = (...spendReservations: typeof snapshot.spendReservations) => verifyPostRecoveryInvariants({
+      preKill: snapshot, postKill: null, postRecovery: { ...snapshot, spendReservations }, mode: 'manual_reboot',
+    }).invariants.find((i) => i.name === 'no_double_charged_reservations');
+    expect(verify(envelope, worker)).toMatchObject({ passed: true });
+    expect(verify(envelope, { ...worker, reservedUsd: 1.01 })).toMatchObject({ passed: false });
+    expect(verify(envelope, { ...worker, reservedUsd: 0.5 }, { ...worker, reservedUsd: 0.5, reservationId: 'duplicate' }))
+      .toMatchObject({ passed: false });
   });
 
   it('flags two verified crew jobs for the same finding and base as duplicate PRs', async () => {
