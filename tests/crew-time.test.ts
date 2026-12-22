@@ -16,8 +16,9 @@ it('persists repair and idle time in a crew run without watch or drift', async (
       clock += 20;
       return { repoBase: 'base', findings: [] };
     };
+    // Leave enough fake time for Scout to finish and the controller to enter an idle wait.
     const result = await runCrew({
-      stateDir, runId: 'plain', now, deadlineMs: 1050, graceMs: 0, idleMs: 5,
+      stateDir, runId: 'plain', now, deadlineMs: 1200, graceMs: 0, idleMs: 5,
       nightCapUsd: 1, perJobCapUsd: 0.5, maxJobs: 1,
     }, tools);
     expect(result.reason).toBe('deadline');
