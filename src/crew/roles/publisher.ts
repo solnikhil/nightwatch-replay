@@ -196,7 +196,7 @@ interface PollOutcome extends TerminalDecision {
   readonly recheckId?: string;
 }
 
-async function terminalDecision(wait: PrWait, waitId: string, context: PollContext): Promise<TerminalDecision | undefined> {
+async function pollDecision(wait: PrWait, waitId: string, context: PollContext): Promise<TerminalDecision | string> {
   const { pr, firstPollAt, message: { jobId, commit } } = wait;
   const stepId = `sonar-decision:${waitId}`;
   const previous = await recorded<TerminalDecision>(context, jobId, stepId);
@@ -209,7 +209,8 @@ async function terminalDecision(wait: PrWait, waitId: string, context: PollConte
   const sonar = classifySonarWait(result, ended);
   if ((sonar === 'pending' || sonar === 'not_checked') && !ended) {
     context.waits.set(jobId, { ...wait, polls, nextPollAt: now + context.policy.intervalMs });
-    return undefined;
+    if (sonar === 'pending') return 'SonarQube analysis pending; poll rescheduled';
+    return `SonarQube not_checked${result.reason ? `: ${result.reason}` : ''}; poll rescheduled`;
   }
   // Save the verdict before editing GitHub. A restart resumes the decision instead of asking Sonar again.
   const decision = { pr, commit, sonar, sonarReason: result.reason, gateSequence: result.evaluationSequence };
@@ -250,8 +251,8 @@ export async function poll(wait: PrWait, context: PollContext): Promise<string> 
   const stepId = outcomeStep(waitId);
   let outcome = await recorded<PollOutcome>(context, jobId, stepId);
   if (!outcome) {
-    const decision = await terminalDecision(wait, waitId, context);
-    if (!decision) return 'SonarQube gate not yet conclusive; poll rescheduled';
+    const decision = await pollDecision(wait, waitId, context);
+    if (typeof decision === 'string') return decision;
     context.signal.throwIfAborted();
     outcome = await applyDecision(wait, decision, waitId, context);
     await record(context, jobId, stepId, outcome);

@@ -128,7 +128,12 @@ describe('watcher', () => {
           return { repoBase: commit, findings: [{ ...finding, findingId: `fresh-${seen.scout.length}` }] };
         } },
         fixer: { ...tools.fixer, repair: async (input) => { work('fixer'); return tools.fixer.repair(input); } },
-        publisher: { ...tools.publisher, gate: async () => { work('poll'); return { status: 'unavailable' }; } },
+        publisher: { ...tools.publisher, gate: async () => {
+          work('poll');
+          return seen.poll.length === 1
+            ? { status: 'not_checked', reason: 'gate request failed' }
+            : { status: 'unavailable', qualityGateStatus: 'NONE' };
+        } },
       });
       expect(result.reason).toBe('deadline');
       expect(result.error).toBeUndefined();
@@ -143,7 +148,10 @@ describe('watcher', () => {
       const log = fs.readFileSync(result.logPath, 'utf8');
       expect(log).toContain('step_start Flaky round-1: 1 trial(s) of slow.test.ts (TZ=UTC)');
       expect(log).toContain('step_end Flaky round-1: 1 trial(s) of slow.test.ts (TZ=UTC) (960000 ms): 0/1 failed');
-      expect(log).toMatch(/step_end SonarQube poll for PR #4 \(60000 ms\): SonarQube analysis pending/);
+      const pollPrefix = 'step_end SonarQube poll for PR #4 (60000 ms): ';
+      const pollEnds = log.split('\n').filter((line) => line.includes(pollPrefix));
+      expect(pollEnds[0]).toContain(`${pollPrefix}SonarQube not_checked: gate request failed; poll rescheduled`);
+      expect(pollEnds[1]).toContain(`${pollPrefix}SonarQube analysis pending; poll rescheduled`);
     } finally {
       ledger.close();
     }
