@@ -1,4 +1,44 @@
-export const VERIFIER_VERSION = 'nightwatch-replay/0.1.0' as const;
+export const VERIFIER_VERSION = 'nightwatch-replay/0.2.0' as const;
+
+export type EvidenceKind = 'behavioral_replay' | 'static_recheck';
+
+export type MinimizationStatus = 'minimized' | 'not_applicable';
+
+export type S8786ProbeMode = 'target_function' | 'extracted_regex';
+
+export interface S8786SizeMeasurement {
+  readonly inputLength: number;
+  readonly medianMs: number;
+  readonly runsMs: readonly number[];
+  readonly threw?: boolean;
+}
+
+export interface S8786GrowthResult {
+  readonly probeMode: S8786ProbeMode;
+  readonly targetLabel: string;
+  readonly regexLiteral: string;
+  readonly inputTemplate: string;
+  readonly ladderKind: 'exponential' | 'polynomial';
+  readonly measurements: readonly S8786SizeMeasurement[];
+  readonly growthRatios: readonly number[];
+  readonly medianGrowthRatio: number;
+  readonly superLinear: boolean;
+  readonly timedOut: boolean;
+  readonly reason: string;
+}
+
+export interface S8786DifferentialBenchmark {
+  readonly reproduced: boolean;
+  readonly evidenceKind: EvidenceKind;
+  readonly probeMode: S8786ProbeMode;
+  readonly targetLabel: string;
+  readonly regexLiteral: string;
+  readonly inputTemplate: string;
+  readonly base: S8786GrowthResult;
+  readonly candidate: S8786GrowthResult | null;
+  readonly candidateRegexRemoved: boolean;
+  readonly summary: string;
+}
 
 export type FindingSource = 'sonarcloud' | 'local_static';
 
@@ -183,11 +223,16 @@ export interface MinimizationStep {
 }
 
 export interface MinimizationProvenance {
+  readonly status?: MinimizationStatus;
+  readonly notApplicableReason?: string | null;
   readonly strategy:
     | 'binary_search_numeric_boundary'
-    | 'binary_search_string_length'
+    | 's8786_superlinear_growth'
     | 'ddmin_array'
-    | 'binary_search_span_ms';
+    | 'binary_search_span_ms'
+    | 'not_applicable';
+  readonly probeMode?: S8786ProbeMode | null;
+  readonly s8786Growth?: S8786GrowthResult | null;
   readonly findingId: string;
   readonly ruleId: string;
   readonly targetFile: string;
@@ -235,6 +280,7 @@ export interface FrozenEvidenceBundle {
   readonly bundleId: string;
   readonly runId: string;
   readonly findingId: string;
+  readonly evidenceKind?: EvidenceKind;
   readonly repoRoot: string;
   readonly baseCommit: string;
   readonly evidenceDir: string;
@@ -341,6 +387,7 @@ export interface DifferentialReplayResult {
   readonly replayId: string;
   readonly runId: string;
   readonly verifierVersion: string;
+  readonly evidenceKind?: EvidenceKind;
   readonly baseCommit: string;
   readonly headCommit: string;
   readonly evidenceSha256: string;
@@ -393,6 +440,7 @@ export interface CommitBoundReceipt {
   readonly receiptId: string;
   readonly schemaVersion: 1;
   readonly verifierVersion: string;
+  readonly evidenceKind?: EvidenceKind;
   readonly runId: string;
   readonly omegaRunId: string;
   readonly omegaProofReceiptId: string;
@@ -453,10 +501,136 @@ export interface PipelineConfig {
   readonly githubReconcileOnly?: boolean;
   readonly sonarPollAttempts?: number;
   readonly sonarPollIntervalMs?: number;
+  readonly sonarInitialDelayMs?: number;
   readonly allowPromoteReady?: boolean;
   readonly preferredSonarRule?: string;
   readonly preferredTargetFile?: string;
   readonly fetchImpl?: typeof fetch;
+  // Overnight scheduler extensions (optional, backwards-compatible)
+  readonly shiftBudgetCapUsd?: number;
+  readonly preselectedAnalysis?: AnalysisResult;
+  readonly abortSignal?: AbortSignal;
+  readonly manageProcessSignals?: boolean;
+  readonly existingControllerLock?: ControllerLockHandle;
+  readonly onProcessRegistered?: (pid: number) => void;
+  readonly onProcessUnregistered?: (pid: number) => void;
+}
+
+export interface ControllerLockHandle {
+  readonly stateDir: string;
+  readonly lockPath: string;
+  close(): void;
+}
+
+export type ShiftStatus =
+  | 'running'
+  | 'completed'
+  | 'stopped_by_user'
+  | 'stopped_budget_exhausted'
+  | 'stopped_provider_cap'
+  | 'stopped_queue_exhausted'
+  | 'interrupted'
+  | 'failed';
+
+export type ShiftPhase =
+  | 'starting'
+  | 'recovering'
+  | 'scouting'
+  | 'running_task'
+  | 'pacing_wait'
+  | 'rate_limit_wait'
+  | 'backoff_wait'
+  | 'reporting'
+  | 'completed'
+  | 'stopped';
+
+export interface ShiftRunRecord {
+  readonly shiftId: string;
+  readonly repoRoot: string;
+  readonly stateDir: string;
+  readonly status: ShiftStatus;
+  readonly stopReason: string | null;
+  readonly startedAt: string;
+  readonly deadlineAt: string;
+  readonly endedAt: string | null;
+  readonly durationMs: number;
+  readonly budgetCapUsd: number;
+  readonly perSessionCapUsd: number;
+  readonly pacingWaitsCount: number;
+  readonly totalPacingWaitMs: number;
+  readonly providerCapCount: number;
+  readonly lastProviderCapReason: string | null;
+  readonly lastProviderCapAt: string | null;
+  readonly tasksAttempted: number;
+  readonly tasksVerified: number;
+  readonly tasksRejected: number;
+  readonly tasksReusedPr: number;
+  readonly resumeCount: number;
+  readonly updatedAt: string;
+}
+
+export interface ShiftHeartbeatRecord {
+  readonly shiftId: string;
+  readonly pid: number;
+  readonly status: ShiftStatus;
+  readonly phase: ShiftPhase;
+  readonly activeRunId: string | null;
+  readonly activeFindingId: string | null;
+  readonly committedUsd: number;
+  readonly remainingUsd: number;
+  readonly pacedAllowanceUsd: number;
+  readonly nextLaunchAt: string | null;
+  readonly detail: string | null;
+  readonly heartbeatAt: string;
+}
+
+export type TaskStateStatus =
+  | 'pending'
+  | 'in_progress'
+  | 'completed'
+  | 'reused_existing_pr'
+  | 'backoff'
+  | 'quarantined'
+  | 'skipped';
+
+export interface TaskStateRecord {
+  readonly findingKey: string;
+  readonly findingId: string;
+  readonly ruleId: string;
+  readonly file: string;
+  readonly symbol: string;
+  readonly status: TaskStateStatus;
+  readonly failureCount: number;
+  readonly consecutiveFailures: number;
+  readonly lastError: string | null;
+  readonly lastFailureCategory: string | null;
+  readonly nextEligibleAt: string | null;
+  readonly quarantinedAt: string | null;
+  readonly quarantineReason: string | null;
+  readonly lastRunId: string | null;
+  readonly prNumber: number | null;
+  readonly prUrl: string | null;
+  readonly branchName: string | null;
+  readonly updatedAt: string;
+}
+
+export interface ActiveWorkerLeaseRecord {
+  readonly leaseId: string;
+  readonly pid: number;
+  readonly runId: string;
+  readonly startedAt: string;
+  readonly releasedAt: string | null;
+}
+
+export interface ShiftEventRecord {
+  readonly eventId: string;
+  readonly shiftId: string;
+  readonly eventType: string;
+  readonly runId: string | null;
+  readonly findingId: string | null;
+  readonly detail: string;
+  readonly metadataJson: string | null;
+  readonly createdAt: string;
 }
 
 export interface PipelineRunSummary {

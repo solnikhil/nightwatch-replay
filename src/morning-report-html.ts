@@ -120,6 +120,58 @@ function formatShiftSourcesLine(stateSources: readonly string[]): string {
   return '';
 }
 
+function renderSchedulerTelemetryHtml(summary: ShiftSummary): string {
+  const sched = summary.scheduler;
+  if (!sched?.available) return '';
+
+  const quarantineItems =
+    sched.quarantine.items.length > 0
+      ? sched.quarantine.items
+          .map(
+            (q) =>
+              `<li><span class="pill badge-fail">Quarantined</span> <code>${safeText(q.findingId)}</code> (${safeText(q.ruleId)} · <code>${safeText(q.file)}#${safeText(q.symbol)}</code>) · ${q.failureCount} failure(s) · ${safeText(q.reason ?? 'Repeated failures')}</li>`,
+          )
+          .join('')
+      : '<li class="muted">No poison tasks quarantined.</li>';
+
+  const reusedItems =
+    sched.reusedExistingPrs.items.length > 0
+      ? sched.reusedExistingPrs.items
+          .map(
+            (r) =>
+              `<li><span class="pill badge-neutral">Reused PR</span> <code>${safeText(r.findingId)}</code> · ${r.prUrl ? renderExternalLink(r.prUrl, `#${r.prNumber ?? 'PR'}`) : `<code>${safeText(r.branchName ?? 'existing')}</code>`} (<code>${safeText(r.branchName ?? 'unknown')}</code>)</li>`,
+          )
+          .join('')
+      : '';
+
+  const perSessionLabel =
+    sched.pacing.perSessionCapUsd === null
+      ? 'Missing'
+      : `$${sched.pacing.perSessionCapUsd.toFixed(2)}/session`;
+  const providerCapNote =
+    sched.pacing.providerCapCount > 0
+      ? ` · Provider cap events: <strong>${sched.pacing.providerCapCount}</strong> (${safeText(sched.pacing.lastProviderCapReason ?? 'recorded')})`
+      : '';
+
+  return `
+    <details class="disclosure" open>
+      <summary>Overnight Scheduler &amp; Pacing (status: ${safeText(sched.status ?? 'unknown')} · ${sched.quarantine.count} quarantined · ${sched.pacing.pacingWaitsCount} pacing waits)</summary>
+      <div class="disclosure-body">
+        <div class="subline">
+          Shift ID: <code>${safeText(sched.shiftId ?? 'Missing')}</code> ·
+          Resumes: <strong>${sched.resumeCount}</strong> ·
+          Last Heartbeat: <strong>${safeText(formatIsoCompact(sched.heartbeat.lastHeartbeatAt))}</strong> (phase: <code>${safeText(sched.heartbeat.phase ?? 'unknown')}</code>)
+        </div>
+        <div class="subline">
+          Pacing: ${safeText(perSessionLabel)} ·
+          Pacing Waits: <strong>${sched.pacing.pacingWaitsCount}</strong> (${safeText(formatDuration(sched.pacing.totalPacingWaitMs))})${providerCapNote}
+        </div>
+        ${sched.stopReason ? `<div class="subline">Stop Reason: ${safeText(sched.stopReason)}</div>` : ''}
+        <ul class="event-list">${quarantineItems}${reusedItems}</ul>
+      </div>
+    </details>`;
+}
+
 function renderShiftSummarySection(summary: ShiftSummary): string {
   const { shiftWindow, scout, counts, spend, recoveries } = summary;
   const spendPct =
@@ -197,7 +249,7 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
       <div class="kpi-card">
         <div class="kpi-label">9 AM Decision Queue</div>
         <div class="kpi-val">${counts.readyForApproval} ready of ${queueTotal}</div>
-        <div class="kpi-sub">${counts.needsReviewOrBlocked} blocked/local · ${counts.humanApproved} approved · ${counts.humanRejected} rejected</div>
+        <div class="kpi-sub">${counts.behavioralReplayCandidates} behavioral replay · ${counts.staticRecheckCandidates} static re-check · ${counts.needsReviewOrBlocked} blocked/local · ${counts.humanApproved} approved · ${counts.humanRejected} rejected</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Tirion Spend vs Cap</div>
@@ -224,6 +276,8 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
         : ''
     }
 
+    ${renderSchedulerTelemetryHtml(summary)}
+
     <details class="disclosure">
       <summary>Omega Recovery Events (${recoveries.totalCount})</summary>
       <div class="disclosure-body">
@@ -246,14 +300,26 @@ function renderFindingAndMinimization(card: MorningCandidateCard): string {
     ? renderExternalLink(f.sonarIssueUrl, f.sonarIssueKey ?? 'Open Sonar Issue')
     : '<span class="missing">Missing (local static finding)</span>';
 
-  const minimizationHtml = m.available
-    ? `<div class="kv-list">
+  let minimizationHtml: string;
+  if (m.status === 'not_applicable' && m.notApplicableReason) {
+    minimizationHtml = `<div class="kv-list">
+        <div><span class="kv-k">Status</span><span class="pill badge-neutral">Not Applicable</span></div>
+        <div><span class="kv-k">Reason</span><span>${safeText(m.notApplicableReason)}</span></div>
+      </div>`;
+  } else if (m.available) {
+    const probeLine = m.probeMode
+      ? `<div><span class="kv-k">Probe Mode</span><code>${safeText(m.probeMode)}</code></div>`
+      : '';
+    minimizationHtml = `<div class="kv-list">
         <div><span class="kv-k">Failing Input</span><code class="code-fail">${safeText(m.minimalInput ?? 'Missing')}</code></div>
         <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">${safeText(m.boundaryNeighbor ?? 'Missing')}</code></div>
         <div><span class="kv-k">Strategy</span><span>${safeText(m.strategy ?? 'Missing')} (${m.evaluationsCount ?? 'Missing'} evals)</span></div>
+        ${probeLine}
         <div><span class="kv-k">Path Hit</span><span>${m.pathConfirmed ? 'Confirmed' : 'Unconfirmed'}${m.pathLinesHit.length > 0 ? ` · lines ${safeText(m.pathLinesHit.join(', '))}` : ''}</span></div>
-      </div>`
-    : '<div class="missing">Missing — no input minimization provenance recorded for this run.</div>';
+      </div>`;
+  } else {
+    minimizationHtml = '<div class="missing">Missing — no input minimization provenance recorded for this run.</div>';
+  }
 
   return `
   <div class="detail-grid">
@@ -276,24 +342,25 @@ function renderFindingAndMinimization(card: MorningCandidateCard): string {
 function renderReplayAndTests(card: MorningCandidateCard): string {
   const r = card.replay;
   const pt = card.publicTests;
+  const isBehavioral = card.evidenceKind === 'behavioral_replay';
 
   let baseStatusText = 'Missing';
   let baseBadge = 'badge-neutral';
   if (r.baseEvidencePassed === false) {
-    baseStatusText = 'FAIL (Reproduced)';
-    baseBadge = 'badge-fail';
+    baseStatusText = isBehavioral ? 'FAIL (Reproduced)' : 'FLAGGED CONSTRUCT PRESENT';
+    baseBadge = isBehavioral ? 'badge-fail' : 'badge-warn';
   } else if (r.baseEvidencePassed === true) {
-    baseStatusText = 'PASS (Unexpected)';
+    baseStatusText = isBehavioral ? 'PASS (Unexpected)' : 'CONSTRUCT NOT FOUND';
     baseBadge = 'badge-warn';
   }
 
   let headStatusText = 'Missing';
   let headBadge = 'badge-neutral';
   if (r.headEvidencePassed === true) {
-    headStatusText = 'PASS (Fixed)';
+    headStatusText = isBehavioral ? 'PASS (Fixed)' : 'CONSTRUCT REMOVED';
     headBadge = 'badge-pass';
   } else if (r.headEvidencePassed === false) {
-    headStatusText = 'FAIL (Unfixed)';
+    headStatusText = isBehavioral ? 'FAIL (Unfixed)' : 'CONSTRUCT STILL PRESENT';
     headBadge = 'badge-fail';
   }
 
@@ -314,10 +381,15 @@ function renderReplayAndTests(card: MorningCandidateCard): string {
     pubPillText = 'FAIL';
   }
 
+  const sonarSummary = card.sonarGate.status === 'passed' ? 'OK' : (card.sonarGate.status ?? 'unavailable');
+  const verdictFooter = isBehavioral
+    ? `Replay <code>${safeText(r.replayId ?? 'Missing')}</code> · verdict <strong>${safeText(r.verdict ?? 'Missing')}</strong> · ${r.historyCount} total runs`
+    : `static re-check: flagged construct ${r.headEvidencePassed ? 'removed' : 'still present'}; public tests ${pt.passed ? 'pass' : 'fail'}; Sonar gate ${safeText(sonarSummary)} · check <code>${safeText(r.replayId ?? 'Missing')}</code>`;
+
   return `
   <div class="detail-grid">
     <div class="detail-box">
-      <h3>Baseline vs Candidate Replay</h3>
+      <h3>${isBehavioral ? 'Baseline vs Candidate Behavioral Replay' : 'Static Re-check (Base vs Candidate)'}</h3>
       <div class="replay-compare">
         <div class="replay-col">
           <div class="replay-role">Baseline <code>${safeText(shortSha(r.baseCommit))}</code></div>
@@ -330,7 +402,7 @@ function renderReplayAndTests(card: MorningCandidateCard): string {
           <div class="muted small">exit ${r.headExitCode ?? 'n/a'} · ${safeText(formatDuration(r.headDurationMs))}</div>
         </div>
       </div>
-      <div class="small muted">Replay <code>${safeText(r.replayId ?? 'Missing')}</code> · verdict <strong>${safeText(r.verdict ?? 'Missing')}</strong> · ${r.historyCount} total runs</div>
+      <div class="small muted">${verdictFooter}</div>
     </div>
     <div class="detail-box">
       <h3>Public Tests Run</h3>
@@ -502,14 +574,19 @@ function renderCandidateCard(card: MorningCandidateCard, mode: 'live' | 'static'
   const badge = priorityBadge(card);
   const titleText =
     card.finding.title ?? `${card.finding.findingId} (${card.runId})`;
+  const evidenceBadge =
+    card.evidenceKind === 'behavioral_replay'
+      ? '<span class="pill badge-pass">Behavioral Replay</span>'
+      : '<span class="pill badge-draft">Static Re-check</span>';
 
   return `
-  <article class="panel candidate-card" data-bucket="${escapeHtml(card.priorityBucket)}" data-candidate-key="${escapeHtml(card.candidateKey)}">
+  <article class="panel candidate-card" data-bucket="${escapeHtml(card.priorityBucket)}" data-evidence-kind="${escapeHtml(card.evidenceKind)}" data-candidate-key="${escapeHtml(card.candidateKey)}">
     <div class="card-head">
       <div class="card-title-wrap">
         <div class="pill-row">
           <span class="rank-chip">#${card.priorityRank}</span>
           <span class="pill ${badge.cls}">${safeText(badge.text)}</span>
+          ${evidenceBadge}
           ${
             card.supersededByRunId
               ? `<span class="pill badge-neutral">Superseded by ${safeText(card.supersededByRunId)}</span>`
@@ -599,11 +676,17 @@ function renderClientScript(mode: 'live' | 'static'): string {
     const cards = Array.from(document.querySelectorAll('.candidate-card'));
     for (const btn of filterBtns) {
       btn.addEventListener('click', function () {
-        const target = btn.getAttribute('data-filter') || 'all';
+        const targetBucket = btn.getAttribute('data-filter');
+        const targetKind = btn.getAttribute('data-filter-kind');
         for (const b of filterBtns) b.classList.toggle('is-active', b === btn);
         for (const c of cards) {
           const bucket = c.getAttribute('data-bucket') || '';
-          c.hidden = target !== 'all' && bucket !== target;
+          const kind = c.getAttribute('data-evidence-kind') || '';
+          if (targetKind) {
+            c.hidden = kind !== targetKind;
+          } else {
+            c.hidden = targetBucket !== 'all' && bucket !== targetBucket;
+          }
         }
       });
     }
@@ -679,13 +762,18 @@ function renderClientScript(mode: 'live' | 'static'): string {
           try {
             const data = await postAction('/api/morning/replay/' + encodeURIComponent(key), {});
             const r = data.replay;
-            const summary =
-              'Replay ' + r.replayId +
-              ' complete · verdict: ' + r.differentialVerdict +
-              ' · receipt valid: ' + String(data.receiptVerification.valid) +
-              ' · base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
-              ' · head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
-              ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL');
+            const isBeh = (r.evidenceKind || 'behavioral_replay') === 'behavioral_replay';
+            const summary = isBeh
+              ? 'Behavioral replay ' + r.replayId +
+                ' complete · verdict: ' + r.differentialVerdict +
+                ' · receipt valid: ' + String(data.receiptVerification.valid) +
+                ' · base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
+                ' · head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
+                ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL')
+              : 'Static re-check ' + r.replayId +
+                ' complete · flagged construct ' + (r.head.independentEvidencePassed ? 'removed' : 'still present') +
+                ' · receipt valid: ' + String(data.receiptVerification.valid) +
+                ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL');
             showStatus(actionsEl, summary, r.differentialVerdict !== 'fixed');
           } catch (err) {
             showStatus(actionsEl, 'Replay failed: ' + (err instanceof Error ? err.message : String(err)), true);
@@ -1002,6 +1090,8 @@ export function renderMorningReportHtml(
         <button type="button" class="filter-btn js-filter-btn" data-filter="action_needed">Action Needed (${counts.readyForApproval})</button>
         <button type="button" class="filter-btn js-filter-btn" data-filter="review_or_blocked">Review / Blocked (${counts.needsReviewOrBlocked})</button>
         <button type="button" class="filter-btn js-filter-btn" data-filter="decided">Decided (${decidedCount})</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="behavioral_replay">Behavioral Replay (${counts.behavioralReplayCandidates})</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="static_recheck">Static Re-check (${counts.staticRecheckCandidates})</button>
       </nav>
     </header>
 

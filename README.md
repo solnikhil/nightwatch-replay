@@ -56,6 +56,14 @@ node dist/cli.js resume --repo ..\umami-reference --state-dir .\.nightwatch-m2-l
 # Independently replay a stored commit-bound receipt from CLI or 9AM HTML dashboard
 node dist/cli.js replay --state-dir .\.nightwatch-m2-live --run-id umami-sonar-1
 node dist/cli.js serve --state-dir .\.nightwatch-m2-live --port 4319
+
+# Run an unattended overnight shift with even spend pacing, quarantine, heartbeats & Morning Report export
+node dist/cli.js shift --repo ..\umami-reference --state-dir .\.nightwatch-shift --duration 1h --budget-usd 3 `
+  --per-session-cap-usd 0.35 --source sonarcloud --sonar-project solnikhil_umami --sonar-branch master `
+  --github-repo solnikhil/umami --github-base master --tirion-model claude-haiku-4-5-20251001
+
+# Preview Windows Task Scheduler registration (dry-run; remove -DryRun only when ready to register)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\register-nightwatch-task.ps1 -DryRun -Duration 6h -BudgetUsd 3
 ```
 
 ## CI & SonarCloud Analysis

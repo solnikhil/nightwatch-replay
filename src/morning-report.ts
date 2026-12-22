@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DurableRunRecord } from '@future-agi/omega-core';
+import { inferLegacyEvidenceKind } from './evidence-freezer.js';
 import {
   fetchGitHubPrHeadState,
   promoteGitHubDraftPrIfReady,
@@ -14,13 +15,20 @@ import type { NineAmReportData } from './report-html.js';
 import type {
   CommitBoundReceipt,
   DifferentialReplayResult,
+  EvidenceKind,
   FrozenEvidenceBundle,
   HumanDecisionAuditRecord,
+  MinimizationProvenance,
+  MinimizationStatus,
   PrCandidateRecord,
   RepairAttemptRecord,
+  S8786ProbeMode,
+  ShiftHeartbeatRecord,
+  ShiftRunRecord,
   SonarFullRankingReport,
   SonarScoutReport,
   SpendReservation,
+  TaskStateRecord,
 } from './types.js';
 
 export interface MorningReportBuildOptions {
@@ -52,6 +60,57 @@ export interface ShiftScoutSummary {
   readonly skipReasonBreakdown: Readonly<Record<string, number>> | null;
 }
 
+export interface ShiftSchedulerSummary {
+  readonly available: boolean;
+  readonly shiftId: string | null;
+  readonly status: string | null;
+  readonly stopReason: string | null;
+  readonly startedAt: string | null;
+  readonly deadlineAt: string | null;
+  readonly endedAt: string | null;
+  readonly resumeCount: number;
+  readonly heartbeat: {
+    readonly lastHeartbeatAt: string | null;
+    readonly phase: string | null;
+    readonly pid: number | null;
+    readonly activeRunId: string | null;
+    readonly activeFindingId: string | null;
+    readonly detail: string | null;
+  };
+  readonly pacing: {
+    readonly budgetCapUsd: number | null;
+    readonly perSessionCapUsd: number | null;
+    readonly committedUsd: number | null;
+    readonly remainingUsd: number | null;
+    readonly pacedAllowanceUsd: number | null;
+    readonly pacingWaitsCount: number;
+    readonly totalPacingWaitMs: number;
+    readonly providerCapCount: number;
+    readonly lastProviderCapReason: string | null;
+  };
+  readonly quarantine: {
+    readonly count: number;
+    readonly items: readonly {
+      readonly findingId: string;
+      readonly ruleId: string;
+      readonly file: string;
+      readonly symbol: string;
+      readonly failureCount: number;
+      readonly reason: string | null;
+      readonly quarantinedAt: string | null;
+    }[];
+  };
+  readonly reusedExistingPrs: {
+    readonly count: number;
+    readonly items: readonly {
+      readonly findingId: string;
+      readonly prNumber: number | null;
+      readonly prUrl: string | null;
+      readonly branchName: string | null;
+    }[];
+  };
+}
+
 export interface ShiftSummary {
   readonly shiftWindow: {
     readonly startedAt: string | null;
@@ -64,6 +123,8 @@ export interface ShiftSummary {
     readonly verifiedRuns: number;
     readonly failedOrIncompleteRuns: number;
     readonly verifiedCandidates: number;
+    readonly behavioralReplayCandidates: number;
+    readonly staticRecheckCandidates: number;
     readonly readyForApproval: number;
     readonly needsReviewOrBlocked: number;
     readonly failureEventsCount: number;
@@ -86,6 +147,7 @@ export interface ShiftSummary {
     readonly requeueCount: number;
     readonly events: readonly RecoveryEventSummary[];
   };
+  readonly scheduler?: ShiftSchedulerSummary;
   readonly stateSources: readonly string[];
 }
 
@@ -97,6 +159,7 @@ export interface MorningCandidateCard {
   readonly priorityRank: number;
   readonly priorityBucket: 'action_needed' | 'review_or_blocked' | 'decided';
   readonly priorityReason: string;
+  readonly evidenceKind: EvidenceKind;
   readonly supersededByRunId: string | null;
   readonly finding: {
     readonly findingId: string;
@@ -113,6 +176,9 @@ export interface MorningCandidateCard {
   };
   readonly minimization: {
     readonly available: boolean;
+    readonly status: MinimizationStatus;
+    readonly notApplicableReason: string | null;
+    readonly probeMode: S8786ProbeMode | null;
     readonly strategy: string | null;
     readonly seedInput: string | null;
     readonly minimalInput: string | null;
@@ -255,6 +321,9 @@ interface StateDirSnapshot {
   readonly omegaRuns: readonly DurableRunRecord[];
   readonly reportsByRunId: ReadonlyMap<string, NineAmReportData>;
   readonly tirionResultsByKey: ReadonlyMap<string, TirionRawResultMeta>;
+  readonly latestShiftRun: ShiftRunRecord | null;
+  readonly latestHeartbeat: ShiftHeartbeatRecord | null;
+  readonly taskStates: readonly TaskStateRecord[];
 }
 
 interface TirionRawResultMeta {
@@ -340,6 +409,9 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
   let evidenceBundles: FrozenEvidenceBundle[] = [];
   let replays: DifferentialReplayResult[] = [];
   let humanDecisions: HumanDecisionAuditRecord[] = [];
+  let latestShiftRun: ShiftRunRecord | null = null;
+  let latestHeartbeat: ShiftHeartbeatRecord | null = null;
+  let taskStates: TaskStateRecord[] = [];
 
   if (fs.existsSync(ledgerPath)) {
     const ledger = new NightwatchLedgerStore(ledgerPath);
@@ -351,6 +423,9 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
       evidenceBundles = ledger.listAllEvidenceBundles();
       replays = ledger.listAllReplays();
       humanDecisions = ledger.listHumanDecisions();
+      latestShiftRun = ledger.getLatestShiftRun() ?? null;
+      latestHeartbeat = ledger.getLatestShiftHeartbeat(latestShiftRun?.shiftId) ?? null;
+      taskStates = ledger.listTaskStates();
     } finally {
       ledger.close();
     }
@@ -379,6 +454,9 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
     omegaRuns,
     reportsByRunId: loadReportsByRunId(resolved),
     tirionResultsByKey: loadTirionResultMetas(resolved),
+    latestShiftRun,
+    latestHeartbeat,
+    taskStates,
   };
 }
 
@@ -474,6 +552,26 @@ function loadScoutSummary(
   }
 
   for (const snap of snapshots) {
+    const localScout = readJsonIfExists<SonarFullRankingReport>(
+      path.join(snap.stateDir, 'scout-ranking.json'),
+    );
+    if (localScout && typeof localScout.totalOpenIssues === 'number') {
+      return {
+        available: true,
+        sourceLabel: `${snap.stateLabel}/scout-ranking.json`,
+        projectKey: localScout.projectKey ?? null,
+        branch: localScout.branch ?? null,
+        analyzedBranchSha: localScout.analyzedBranchSha ?? null,
+        fetchedAt: localScout.fetchedAt ?? null,
+        totalOpenIssues: localScout.totalOpenIssues,
+        replayableIssues: localScout.replayableIssuesCount ?? null,
+        skippedIssues: localScout.skippedIssuesCount ?? null,
+        skipReasonBreakdown: localScout.skipReasonBreakdown ?? null,
+      };
+    }
+  }
+
+  for (const snap of snapshots) {
     for (const report of snap.reportsByRunId.values()) {
       const scout: SonarScoutReport | undefined = report.analysis?.sonarScout;
       if (scout) {
@@ -530,6 +628,13 @@ function collectShiftWindow(
   };
 
   for (const snap of snapshots) {
+    if (snap.latestShiftRun) {
+      pushIso(snap.latestShiftRun.startedAt);
+      pushIso(snap.latestShiftRun.endedAt);
+    }
+    if (snap.latestHeartbeat) {
+      pushIso(snap.latestHeartbeat.heartbeatAt);
+    }
     for (const run of snap.omegaRuns) {
       pushIso(run.createdAt);
       pushIso(run.startedAt);
@@ -648,8 +753,12 @@ function collectSpendSummary(
 
   let totalCapUsd: number | null = null;
   let capSource: 'override' | 'run_caps_sum' | 'missing' = 'missing';
+  const shiftRunWithCap = snapshots.find((s) => s.latestShiftRun !== null)?.latestShiftRun ?? null;
   if (typeof shiftBudgetCapUsd === 'number' && Number.isFinite(shiftBudgetCapUsd)) {
     totalCapUsd = Number(shiftBudgetCapUsd.toFixed(6));
+    capSource = 'override';
+  } else if (shiftRunWithCap && Number.isFinite(shiftRunWithCap.budgetCapUsd)) {
+    totalCapUsd = Number(shiftRunWithCap.budgetCapUsd.toFixed(6));
     capSource = 'override';
   } else if (hasAnyRunCap) {
     totalCapUsd = Number(runCapsSum.toFixed(6));
@@ -665,6 +774,74 @@ function collectSpendSummary(
     reservationCount,
     unsettledReservationCount,
     attemptCount,
+  };
+}
+
+function collectSchedulerSummary(
+  snapshots: readonly StateDirSnapshot[],
+): ShiftSchedulerSummary | undefined {
+  const shiftSnap = snapshots.find(
+    (s) => s.latestShiftRun !== null || s.latestHeartbeat !== null || s.taskStates.length > 0,
+  );
+  if (!shiftSnap) return undefined;
+
+  const shift = shiftSnap.latestShiftRun;
+  const hb = shiftSnap.latestHeartbeat;
+  const allTaskStates = snapshots.flatMap((s) => s.taskStates);
+  const quarantined = allTaskStates.filter((t) => t.status === 'quarantined');
+  const reused = allTaskStates.filter((t) => t.status === 'reused_existing_pr');
+
+  return {
+    available: true,
+    shiftId: shift?.shiftId ?? hb?.shiftId ?? null,
+    status: shift?.status ?? hb?.status ?? null,
+    stopReason: shift?.stopReason ? redactSecrets(shift.stopReason) : null,
+    startedAt: shift?.startedAt ?? null,
+    deadlineAt: shift?.deadlineAt ?? null,
+    endedAt: shift?.endedAt ?? null,
+    resumeCount: shift?.resumeCount ?? 0,
+    heartbeat: {
+      lastHeartbeatAt: hb?.heartbeatAt ?? null,
+      phase: hb?.phase ?? null,
+      pid: hb?.pid ?? null,
+      activeRunId: hb?.activeRunId ?? null,
+      activeFindingId: hb?.activeFindingId ?? null,
+      detail: hb?.detail ? redactSecrets(hb.detail) : null,
+    },
+    pacing: {
+      budgetCapUsd: shift?.budgetCapUsd ?? null,
+      perSessionCapUsd: shift?.perSessionCapUsd ?? null,
+      committedUsd: hb?.committedUsd ?? null,
+      remainingUsd: hb?.remainingUsd ?? null,
+      pacedAllowanceUsd: hb?.pacedAllowanceUsd ?? null,
+      pacingWaitsCount: shift?.pacingWaitsCount ?? 0,
+      totalPacingWaitMs: shift?.totalPacingWaitMs ?? 0,
+      providerCapCount: shift?.providerCapCount ?? 0,
+      lastProviderCapReason: shift?.lastProviderCapReason
+        ? redactSecrets(shift.lastProviderCapReason)
+        : null,
+    },
+    quarantine: {
+      count: quarantined.length,
+      items: quarantined.map((t) => ({
+        findingId: t.findingId,
+        ruleId: t.ruleId,
+        file: t.file,
+        symbol: t.symbol,
+        failureCount: t.failureCount,
+        reason: t.quarantineReason ? redactSecrets(t.quarantineReason) : null,
+        quarantinedAt: t.quarantinedAt,
+      })),
+    },
+    reusedExistingPrs: {
+      count: reused.length,
+      items: reused.map((t) => ({
+        findingId: t.findingId,
+        prNumber: t.prNumber,
+        prUrl: t.prUrl,
+        branchName: t.branchName,
+      })),
+    },
   };
 }
 
@@ -796,6 +973,12 @@ function collectFailedReplayEntries(
   const out: RejectedAttemptEntry[] = [];
   for (const rpl of snap.replays) {
     if (rpl.differentialVerdict === 'fixed') continue;
+    const kind = inferLegacyEvidenceKind({
+      evidenceKind: rpl.evidenceKind,
+      findingId: findingByRun.get(rpl.runId) ?? null,
+      replayOutput: rpl.base.independentEvidenceOutput,
+    });
+    const isBehavioral = kind === 'behavioral_replay';
     out.push({
       id: `${snap.stateLabel}:${rpl.runId}:replay-${rpl.replayId}`,
       runId: rpl.runId,
@@ -803,9 +986,11 @@ function collectFailedReplayEntries(
       findingId: findingByRun.get(rpl.runId) ?? null,
       attemptIndex: null,
       category: 'replay_failed',
-      categoryLabel: 'Differential Replay Rejected',
+      categoryLabel: isBehavioral ? 'Differential Replay Rejected' : 'Static Re-check Rejected',
       status: rpl.differentialVerdict,
-      rootCause: `Replay ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base reproduced=${!rpl.base.independentEvidencePassed}, head fixed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`,
+      rootCause: isBehavioral
+        ? `Replay ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base reproduced=${!rpl.base.independentEvidencePassed}, head fixed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`
+        : `Static re-check ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base construct present=${!rpl.base.independentEvidencePassed}, head construct removed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`,
       costUsd: null,
       timestamp: rpl.executedAt,
       tirionSessionId: null,
@@ -948,8 +1133,89 @@ function evaluateApprovalEligibility(params: {
   return { canApprove: blockers.length === 0, blockers };
 }
 
+function isLegacyProxyMinimization(min: MinimizationProvenance | null | undefined): boolean {
+  if (!min) return false;
+  if ((min.strategy as string) === 'binary_search_string_length') return true;
+  if (
+    min.seedInput === '30000' &&
+    typeof min.baseObservedFailure === 'string' &&
+    min.baseObservedFailure.includes('"repeatCount"') &&
+    min.baseObservedFailure.includes('"threshold":10')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function buildCardMinimization(min: MinimizationProvenance | null): MorningCandidateCard['minimization'] {
+  if (!min) {
+    return {
+      available: false,
+      status: 'not_applicable',
+      notApplicableReason: null,
+      probeMode: null,
+      strategy: null,
+      seedInput: null,
+      minimalInput: null,
+      boundaryNeighbor: null,
+      evaluationsCount: null,
+      pathConfirmed: null,
+      pathLinesHit: [],
+      baseObservedFailure: null,
+    };
+  }
+  if (isLegacyProxyMinimization(min)) {
+    return {
+      available: false,
+      status: 'not_applicable',
+      notApplicableReason:
+        'Discarded legacy proxy-timing record (verifier 0.1.0); value was produced by a synthetic loop, not target repository code.',
+      probeMode: null,
+      strategy: 'not_applicable',
+      seedInput: null,
+      minimalInput: null,
+      boundaryNeighbor: null,
+      evaluationsCount: null,
+      pathConfirmed: null,
+      pathLinesHit: min.pathLinesHit ?? [],
+      baseObservedFailure: null,
+    };
+  }
+  if (min.status === 'not_applicable' || min.strategy === 'not_applicable') {
+    return {
+      available: false,
+      status: 'not_applicable',
+      notApplicableReason: redactSecrets(min.notApplicableReason ?? min.oracleDescription),
+      probeMode: min.probeMode ?? null,
+      strategy: 'not_applicable',
+      seedInput: null,
+      minimalInput: null,
+      boundaryNeighbor: null,
+      evaluationsCount: 0,
+      pathConfirmed: false,
+      pathLinesHit: min.pathLinesHit ?? [],
+      baseObservedFailure: null,
+    };
+  }
+  return {
+    available: true,
+    status: 'minimized',
+    notApplicableReason: null,
+    probeMode: min.probeMode ?? null,
+    strategy: min.strategy,
+    seedInput: min.seedInput,
+    minimalInput: min.minimalInput,
+    boundaryNeighbor: min.minimalBoundaryNeighbor,
+    evaluationsCount: min.evaluationsCount,
+    pathConfirmed: min.pathConfirmed,
+    pathLinesHit: min.pathLinesHit ?? [],
+    baseObservedFailure: min.baseObservedFailure ? redactSecrets(min.baseObservedFailure) : null,
+  };
+}
+
 function resolvePriorityBucket(params: {
   readonly canApprove: boolean;
+  readonly evidenceKind: EvidenceKind;
   readonly latestDecision: HumanDecisionAuditRecord | null;
   readonly prCandidate: PrCandidateRecord | null;
   readonly receipt: CommitBoundReceipt;
@@ -962,9 +1228,15 @@ function resolvePriorityBucket(params: {
     return { bucket: 'decided', reason: 'Rejected by human — PR kept in draft.' };
   }
   if (params.canApprove) {
+    if (params.evidenceKind === 'behavioral_replay') {
+      return {
+        bucket: 'action_needed',
+        reason: 'Ready for 9 AM decision: behavioral replay fixed, receipt valid, Sonar PR gate OK & SHA-bound.',
+      };
+    }
     return {
       bucket: 'action_needed',
-      reason: 'Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK & SHA-bound.',
+      reason: 'Ready for 9 AM decision: static re-check: flagged construct removed; public tests pass; Sonar gate OK & SHA-bound.',
     };
   }
   if (!params.receiptValid) {
@@ -1032,8 +1304,16 @@ function buildCandidateCard(params: {
     latestDecision: latestFinalDecision,
   });
 
+  const evidenceKind = inferLegacyEvidenceKind({
+    evidenceKind: receipt.evidenceKind ?? latestReplay?.evidenceKind ?? evidence?.evidenceKind,
+    ruleId: finding?.ruleId ?? min?.ruleId ?? null,
+    findingId: finding?.findingId ?? receipt.findingId,
+    replayOutput: latestReplay?.base.independentEvidenceOutput ?? null,
+  });
+
   const priority = resolvePriorityBucket({
     canApprove: approvalEligibility.canApprove,
+    evidenceKind,
     latestDecision: latestFinalDecision,
     prCandidate,
     receipt,
@@ -1056,6 +1336,7 @@ function buildCandidateCard(params: {
     priorityRank: 0,
     priorityBucket: priority.bucket,
     priorityReason: priority.reason,
+    evidenceKind,
     supersededByRunId: null,
     finding: {
       findingId: finding?.findingId ?? receipt.findingId,
@@ -1070,17 +1351,7 @@ function buildCandidateCard(params: {
       relatedIssueCount: finding?.relatedSonarIssueKeys?.length ?? 0,
       sonarIssueUrl: finding?.sonarIssueUrl ?? null,
     },
-    minimization: {
-      available: min !== null,
-      strategy: min?.strategy ?? null,
-      seedInput: min?.seedInput ?? null,
-      minimalInput: min?.minimalInput ?? null,
-      boundaryNeighbor: min?.minimalBoundaryNeighbor ?? null,
-      evaluationsCount: min?.evaluationsCount ?? null,
-      pathConfirmed: min?.pathConfirmed ?? null,
-      pathLinesHit: min?.pathLinesHit ?? [],
-      baseObservedFailure: min?.baseObservedFailure ? redactSecrets(min.baseObservedFailure) : null,
-    },
+    minimization: buildCardMinimization(min),
     replay: {
       available: latestReplay !== null,
       replayId: latestReplay?.replayId ?? null,
@@ -1274,6 +1545,7 @@ export async function buildMorningReport(
   const verifiedRuns = verifiedRunKeys.size;
   const failedOrIncompleteRuns = Math.max(0, distinctRuns.size - verifiedRuns);
 
+  const scheduler = collectSchedulerSummary(snapshots);
   const shiftSummary: ShiftSummary = {
     shiftWindow: collectShiftWindow(snapshots),
     scout: loadScoutSummary(snapshots, options.scoutRankingPath),
@@ -1282,6 +1554,8 @@ export async function buildMorningReport(
       verifiedRuns,
       failedOrIncompleteRuns,
       verifiedCandidates: verifiedCards.length,
+      behavioralReplayCandidates: decisionQueue.filter((c) => c.evidenceKind === 'behavioral_replay').length,
+      staticRecheckCandidates: decisionQueue.filter((c) => c.evidenceKind === 'static_recheck').length,
       readyForApproval: decisionQueue.filter((c) => c.priorityBucket === 'action_needed').length,
       needsReviewOrBlocked: decisionQueue.filter((c) => c.priorityBucket === 'review_or_blocked')
         .length,
@@ -1291,6 +1565,7 @@ export async function buildMorningReport(
     },
     spend: collectSpendSummary(snapshots, options.shiftBudgetCapUsd),
     recoveries: collectRecoveries(snapshots),
+    ...(scheduler ? { scheduler } : {}),
     stateSources: snapshots.map((s) => s.stateLabel),
   };
 

@@ -324,6 +324,42 @@ export class OmegaCheckpointEngine {
   async recordOmegaProofReceipt(
     receipt: Omit<CommitBoundReceipt, 'omegaProofReceiptId' | 'receiptDigest'>,
   ): Promise<OmegaProofReceiptRecord> {
+    const isBehavioral = (receipt.evidenceKind ?? 'behavioral_replay') === 'behavioral_replay';
+    const verificationCheck = isBehavioral
+      ? {
+          id: 'differential-replay',
+          status: (
+            receipt.differentialVerdict === 'fixed' &&
+            receipt.baseReproducedDefect &&
+            receipt.headFixedDefect
+              ? 'passed'
+              : 'failed'
+          ) as 'passed' | 'failed',
+          assertions: [
+            `Evidence kind: behavioral_replay`,
+            `Base commit ${receipt.baseCommit.slice(0, 12)} reproduced defect: ${receipt.baseReproducedDefect}`,
+            `Head commit ${receipt.headCommit.slice(0, 12)} resolved defect: ${receipt.headFixedDefect}`,
+            `Head public protected tests passed: ${receipt.headPublicTestsPassed}`,
+          ],
+          summary: `Behavioral differential replay verdict: ${receipt.differentialVerdict}`,
+        }
+      : {
+          id: 'static-recheck',
+          status: (
+            receipt.differentialVerdict === 'fixed' &&
+            receipt.headFixedDefect &&
+            receipt.headPublicTestsPassed
+              ? 'passed'
+              : 'failed'
+          ) as 'passed' | 'failed',
+          assertions: [
+            `Evidence kind: static_recheck`,
+            `Head commit ${receipt.headCommit.slice(0, 12)} removed flagged construct: ${receipt.headFixedDefect}`,
+            `Head public protected tests passed: ${receipt.headPublicTestsPassed}`,
+          ],
+          summary: `static re-check: flagged construct ${receipt.headFixedDefect ? 'removed' : 'still present'}; public tests ${receipt.headPublicTestsPassed ? 'pass' : 'fail'}`,
+        };
+
     const omegaReceipt = createOmegaEvidenceProofReceipt({
       surface: 'nightwatch-replay-verification',
       subject: {
@@ -334,25 +370,12 @@ export class OmegaCheckpointEngine {
           baseCommit: receipt.baseCommit,
           headCommit: receipt.headCommit,
           verifierVersion: receipt.verifierVersion,
+          evidenceKind: receipt.evidenceKind ?? 'behavioral_replay',
           runId: receipt.runId,
         },
       },
       checks: [
-        {
-          id: 'differential-replay',
-          status:
-            receipt.differentialVerdict === 'fixed' &&
-            receipt.baseReproducedDefect &&
-            receipt.headFixedDefect
-              ? 'passed'
-              : 'failed',
-          assertions: [
-            `Base commit ${receipt.baseCommit.slice(0, 12)} reproduced defect: ${receipt.baseReproducedDefect}`,
-            `Head commit ${receipt.headCommit.slice(0, 12)} resolved defect: ${receipt.headFixedDefect}`,
-            `Head public protected tests passed: ${receipt.headPublicTestsPassed}`,
-          ],
-          summary: `Differential replay verdict: ${receipt.differentialVerdict}`,
-        },
+        verificationCheck,
         {
           id: 'protected-tests-integrity',
           status: receipt.protectedTestsPreserved ? 'passed' : 'failed',

@@ -1,12 +1,22 @@
 import { type ChildProcess, execFile } from 'node:child_process';
 import { resolveExecutable } from './executable-resolver.js';
 
+export interface ProcessTreeRegistryHooks {
+  readonly onRegister?: (pid: number) => void;
+  readonly onUnregister?: (pid: number) => void;
+}
+
 /**
  * Registry to track and manage active child processes by PID.
  * Enables centralized termination of process trees.
  */
 export class ProcessTreeRegistry {
-  private processes: Map<number, ChildProcess> = new Map();
+  private readonly processes: Map<number, ChildProcess> = new Map();
+  private readonly hooks: ProcessTreeRegistryHooks;
+
+  constructor(hooks: ProcessTreeRegistryHooks = {}) {
+    this.hooks = hooks;
+  }
 
   /**
    * Register a child process in the registry.
@@ -16,8 +26,11 @@ export class ProcessTreeRegistry {
     const pid = child.pid;
     if (pid !== undefined) {
       this.processes.set(pid, child);
+      this.hooks.onRegister?.(pid);
       child.once('exit', () => {
-        this.processes.delete(pid);
+        if (this.processes.delete(pid)) {
+          this.hooks.onUnregister?.(pid);
+        }
       });
     }
   }
@@ -27,7 +40,9 @@ export class ProcessTreeRegistry {
    * @param pid - The process ID to remove from the registry
    */
   unregister(pid: number): void {
-    this.processes.delete(pid);
+    if (this.processes.delete(pid)) {
+      this.hooks.onUnregister?.(pid);
+    }
   }
 
   /**

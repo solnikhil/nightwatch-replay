@@ -44,12 +44,14 @@ export interface TirionRepairOptions {
   readonly processRegistry: ProcessTreeRegistry;
   readonly maxBudgetUsd: number;
   readonly perAttemptReserveUsd: number;
+  readonly shiftBudgetCapUsd?: number;
   readonly maxAttempts: number;
   readonly maxModelRequests: number;
   readonly attemptTimeoutSec: number;
   readonly tirionProviderProfile: string;
   readonly tirionModel: string;
   readonly repairDriver: 'tirion' | 'deterministic_test_patch';
+  readonly abortSignal?: AbortSignal;
   /** Optional quick check callback run after each attempt to drive bounded retries. */
   readonly quickVerify?: (worktreeDir: string) => Promise<{ passed: boolean; output: string }>;
 }
@@ -159,17 +161,28 @@ export function buildRepairPrompt(
   }
 
   // Generic safe Sonar rules (S8786, S2871, S7773, S6638, etc.)
+  const sonarKeys =
+    [...(f.relatedSonarIssueKeys ?? []), ...(f.sonarIssueKey ? [f.sonarIssueKey] : [])].join(', ') ||
+    'n/a';
+  const lines = (f.sonarLines ?? [f.line]).join(', ');
+  let ruleGuidance = `Edit ONLY ${f.file} around ${f.symbol} (lines ${lines}) to resolve ${f.ruleId} (${f.title}). Minimal edit <25 changed lines.`;
+  if (f.ruleId === 'typescript:S8786') {
+    ruleGuidance = `Edit ONLY ${f.file} in ${f.symbol} (lines ${lines}). Replace the super-linear regex literal with a simple linear-time string/index implementation (for example, a while loop trimming characters from the start/end with slice, or an equivalent non-backtracking scan) that preserves exact behavior for all inputs including empty strings. Do NOT replace it with another backtracking regex.`;
+  } else if (f.ruleId === 'typescript:S7773') {
+    ruleGuidance = `Edit ONLY ${f.file} in ${f.symbol} (lines ${lines}). Replace ALL bare parseInt(...) / parseFloat(...) calls in ${f.symbol} with Number.parseInt(...) / Number.parseFloat(...), preserving exact behavior.`;
+  }
+
   return [
     `You are an isolated automated repair worker inside a clean local git worktree.`,
-    `Fix the following SonarCloud defect in ${f.file} (symbol: ${f.symbol}, line ${f.line}):`,
+    `Fix the following SonarCloud defect in ${f.file} (symbol: ${f.symbol}, lines: ${lines}):`,
     ``,
     `FINDING ${f.findingId}: ${f.title}`,
-    `SONAR RULE: ${f.ruleId}`,
+    `SONAR RULE: ${f.ruleId}  SONAR KEYS: ${sonarKeys}  LINES: ${lines}`,
     `ROOT CAUSE: ${f.rootCause}`,
     `EXPECTED CONTRACT: ${f.expectedContract}`,
     ``,
     `STRICT RULES (FAIL-CLOSED):`,
-    `1. Edit ONLY ${f.file} around ${f.symbol} (line ${f.line}) to resolve ${f.ruleId} (${f.title}). Minimal edit <25 changed lines.`,
+    `1. ${ruleGuidance}`,
     `2. DO NOT modify or delete ANY pre-existing test file. Pre-existing tests are protected and hashed.`,
     `3. DO NOT add new tests.`,
     `4. Do NOT run git commit, git push, or any network command.`,
@@ -222,6 +235,29 @@ describe('parseTime large value regression (additive)', () => {
 });
 `;
     fs.writeFileSync(additivePath, additiveContent, 'utf8');
+    return;
+  }
+
+  if (finding.ruleId === 'typescript:S7773') {
+    const targetFile = path.join(worktreeDir, finding.file);
+    let source = fs.readFileSync(targetFile, 'utf8');
+    source = source.replace(/(?<!Number\.)\b(parseInt|parseFloat)\s*\(/g, 'Number.$1(');
+    fs.writeFileSync(targetFile, source, 'utf8');
+    return;
+  }
+
+  if (finding.ruleId === 'typescript:S8786') {
+    const targetFile = path.join(worktreeDir, finding.file);
+    let source = fs.readFileSync(targetFile, 'utf8');
+    source = source.replace(
+      'value.replace(/\\/+$/, \'\')',
+      '(() => { let end = value.length; while (end > 0 && value[end - 1] === \'/\') end--; return value.slice(0, end); })()',
+    );
+    source = source.replace(
+      'key.replace(/\\d+$/, \'\')',
+      '(() => { let end = key.length; while (end > 0 && key[end - 1] >= \'0\' && key[end - 1] <= \'9\') end--; return key.slice(0, end); })()',
+    );
+    fs.writeFileSync(targetFile, source, 'utf8');
     return;
   }
 
@@ -322,9 +358,11 @@ async function runSingleTirionAttempt(params: {
   readonly timeoutSec: number;
   readonly sessionCostCapUsd: number;
   readonly processRegistry: ProcessTreeRegistry;
+  readonly abortSignal?: AbortSignal;
 }): Promise<{
   readonly exitCode: number | null;
   readonly timedOut: boolean;
+  readonly aborted: boolean;
   readonly parsedResult: ParsedTirionResultJson | null;
   readonly stderrSnippet: string;
 }> {
@@ -408,6 +446,7 @@ async function runSingleTirionAttempt(params: {
     let stdout = '';
     let stderr = '';
     let timedOut = false;
+    let aborted = false;
     let settled = false;
 
     child.stdout?.on('data', (chunk: Buffer) => {
@@ -416,6 +455,20 @@ async function runSingleTirionAttempt(params: {
     child.stderr?.on('data', (chunk: Buffer) => {
       stderr += chunk.toString('utf8');
     });
+
+    const onAbort = () => {
+      aborted = true;
+      if (child.pid !== undefined) {
+        void terminateProcessTree(child.pid, { reason: 'tirion-attempt-abort-signal' });
+      }
+    };
+    if (params.abortSignal) {
+      if (params.abortSignal.aborted) {
+        onAbort();
+      } else {
+        params.abortSignal.addEventListener('abort', onAbort, { once: true });
+      }
+    }
 
     // Outer watchdog slightly above Tirion's internal --timeout to guarantee Windows tree cleanup
     const hardTimer = setTimeout(async () => {
@@ -429,6 +482,7 @@ async function runSingleTirionAttempt(params: {
       if (settled) return;
       settled = true;
       clearTimeout(hardTimer);
+      params.abortSignal?.removeEventListener('abort', onAbort);
       if (child.pid !== undefined) {
         params.processRegistry.unregister(child.pid);
       }
@@ -460,6 +514,7 @@ async function runSingleTirionAttempt(params: {
       resolve({
         exitCode,
         timedOut,
+        aborted,
         parsedResult,
         stderrSnippet: redactSecrets(stderr.slice(-1500)),
       });
@@ -502,6 +557,10 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
   );
 
   for (let attemptIndex = previousLaunches + 1; attemptIndex <= options.maxAttempts; attemptIndex++) {
+    if (options.abortSignal?.aborted) {
+      break;
+    }
+
     // Reset worktree to clean baseCommit before each attempt
     resetWorktreeHard(options.worktreeDir, options.baseCommit);
 
@@ -512,6 +571,7 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
       reserveUsd: options.perAttemptReserveUsd,
       maxBudgetUsd: options.maxBudgetUsd,
       maxAttempts: options.maxAttempts,
+      shiftBudgetCapUsd: options.shiftBudgetCapUsd,
     });
 
     const startedAt = new Date().toISOString();
@@ -557,13 +617,17 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
           timeoutSec: options.attemptTimeoutSec,
           sessionCostCapUsd: reservation.reservedUsd,
           processRegistry: options.processRegistry,
+          abortSignal: options.abortSignal,
         });
 
         exitCode = run.exitCode;
         tirionSessionId = run.parsedResult?.session_id ?? null;
         usage = parseTirionUsage(run.parsedResult);
 
-        if (run.timedOut || exitCode === 143) {
+        if (run.aborted) {
+          attemptStatus = 'aborted';
+          errorSummary = 'Tirion attempt aborted by controller timeout or shutdown signal.';
+        } else if (run.timedOut || exitCode === 143) {
           attemptStatus = 'timeout';
           errorSummary = `Tirion attempt timed out (exit ${exitCode}).`;
         } else if (run.parsedResult?.error) {

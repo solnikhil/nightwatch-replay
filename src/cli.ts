@@ -5,6 +5,7 @@ import { exportMorningReportArtifacts } from './morning-report-html.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { runNightwatchPipeline } from './pipeline.js';
 import { replayStoredRun, startReportServer } from './report-server.js';
+import { runOvernightShift } from './shift-runner.js';
 import { fetchSonarOpenIssues, rankAllSonarIssues } from './sonar-scout.js';
 import type { PipelineStage } from './types.js';
 
@@ -59,6 +60,15 @@ Commands:
   replay   --state-dir <path> --run-id <id>
   inspect  --state-dir <path> --run-id <id>
   scout    --repo <path> [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
+  shift    --repo <path> --state-dir <path> --duration <1h|30m|...> --budget-usd <usd>
+           [--per-session-cap-usd 0.35] [--max-attempts-per-turn 1] [--max-task-failures 2]
+           [--task-timeout-sec 420] [--attempt-timeout-sec 120] [--max-model-requests 12]
+           [--backoff-base-ms 15000] [--backoff-max-ms 300000] [--heartbeat-interval-ms 15000]
+           [--stop-file <path>] [--shift-id <id>] [--max-tasks <n>]
+           [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
+           [--scout-ranking <path>] [--github-repo <owner/repo>] [--github-base <branch>]
+           [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>] [--sonar-initial-delay-ms <ms>]
+           [--tirion-model claude-haiku-4-5-20251001] [--driver tirion|deterministic_test_patch]
   morning  --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>] [--out <htmlPath>] [--json-out <jsonPath>] [--shift-cap-usd <usd>]
   serve    --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>] [--shift-cap-usd <usd>] [--port 4319]
 `);
@@ -243,6 +253,53 @@ Commands:
       ledger.close();
       omega.close();
     }
+    return;
+  }
+
+  if (command === 'shift') {
+    const repoRoot = strFlag(flags, 'repo') ?? path.resolve(process.cwd(), '..', 'umami-reference');
+    const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch-shift');
+    const duration = strFlag(flags, 'duration') ?? '1h';
+    const budgetUsd = numFlag(flags, 'budget-usd') ?? 3.0;
+    const driverRaw = strFlag(flags, 'driver');
+    const repairDriver =
+      driverRaw === 'deterministic_test_patch' ? 'deterministic_test_patch' : 'tirion';
+
+    const result = await runOvernightShift({
+      repoRoot,
+      stateDir,
+      duration,
+      budgetUsd,
+      shiftId: strFlag(flags, 'shift-id'),
+      perSessionCapUsd: numFlag(flags, 'per-session-cap-usd'),
+      maxAttemptsPerTurn: numFlag(flags, 'max-attempts-per-turn'),
+      maxTaskFailures: numFlag(flags, 'max-task-failures'),
+      maxModelRequests: numFlag(flags, 'max-model-requests'),
+      attemptTimeoutSec: numFlag(flags, 'attempt-timeout-sec'),
+      taskTimeoutSec: numFlag(flags, 'task-timeout-sec'),
+      backoffBaseMs: numFlag(flags, 'backoff-base-ms'),
+      backoffMaxMs: numFlag(flags, 'backoff-max-ms'),
+      heartbeatIntervalMs: numFlag(flags, 'heartbeat-interval-ms'),
+      stopFilePath: strFlag(flags, 'stop-file'),
+      findingSource: strFlag(flags, 'source') as 'sonarcloud' | 'local_static' | undefined,
+      sonarHostUrl: strFlag(flags, 'sonar-host'),
+      sonarProjectKey: strFlag(flags, 'sonar-project'),
+      sonarBranch: strFlag(flags, 'sonar-branch'),
+      scoutRankingPath: strFlag(flags, 'scout-ranking'),
+      githubPublishRepo: strFlag(flags, 'github-repo'),
+      githubBaseBranch: strFlag(flags, 'github-base'),
+      sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
+      sonarPollIntervalMs: numFlag(flags, 'sonar-poll-interval-ms'),
+      sonarInitialDelayMs: numFlag(flags, 'sonar-initial-delay-ms'),
+      tirionModel: strFlag(flags, 'tirion-model'),
+      tirionProviderProfile: strFlag(flags, 'tirion-provider-profile'),
+      repairDriver,
+      preferredSonarRule: strFlag(flags, 'preferred-rule'),
+      preferredTargetFile: strFlag(flags, 'preferred-file'),
+      maxTasks: numFlag(flags, 'max-tasks'),
+    });
+
+    console.log(JSON.stringify(result, null, 2));
     return;
   }
 

@@ -1,0 +1,3171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  
+  <title>Nightwatch Replay — 9 AM Morning Report</title>
+  <style>
+  :root {
+    --bg: #0a0f1d;
+    --panel: #11182c;
+    --panel-alt: #16203a;
+    --border: #253459;
+    --text: #e8eefb;
+    --muted: #98a7c7;
+    --accent: #60a5fa;
+    --action: #38bdf8;
+    --pass: #22c55e;
+    --warn: #f59e0b;
+    --fail: #ef4444;
+    --draft: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; max-width: 100%; }
+  body {
+    margin: 0;
+    max-width: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  .wrap { width: 100%; max-width: 1220px; margin: 0 auto; padding: 16px 12px 48px; overflow-wrap: anywhere; }
+  .topbar {
+    display: flex; flex-direction: column; gap: 12px;
+    border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px;
+    min-width: 0; max-width: 100%;
+  }
+  .topbar > div, .section-head > div, .card-title-wrap { min-width: 0; max-width: 100%; }
+  h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.02em; line-height: 1.25; overflow-wrap: anywhere; }
+  h2 { margin: 0 0 8px; font-size: 16px; color: #dbeafe; overflow-wrap: anywhere; }
+  h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .subline { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .missing { color: #cbd5e1; font-style: italic; opacity: 0.85; }
+  .text-fail { color: #fca5a5; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; margin-bottom: 16px; min-width: 0; max-width: 100%;
+  }
+  .section-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; min-width: 0; max-width: 100%; }
+  .kpi-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; min-width: 0; }
+  .kpi-card {
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    min-width: 0; max-width: 100%; overflow-wrap: anywhere;
+  }
+  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+  .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .meter { height: 5px; background: #0a1224; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+  .meter > span { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); }
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .filter-btn {
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; min-height: 40px; max-width: 100%; white-space: normal; text-align: center;
+  }
+  .filter-btn.is-active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+  .pill-row, .source-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
+  .pill {
+    display: inline-block; padding: 3px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    max-width: 100%; overflow-wrap: anywhere;
+  }
+  .mini-pill {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px;
+    background: rgba(148, 163, 184, 0.12); border: 1px solid var(--border); color: var(--muted);
+    max-width: 100%; overflow-wrap: anywhere;
+  }
+  .rank-chip {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700;
+    background: rgba(96, 165, 250, 0.2); color: #bfdbfe; border: 1px solid rgba(96, 165, 250, 0.45);
+  }
+  .badge-action { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+  .badge-pass { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.42); }
+  .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.42); }
+  .badge-fail { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.42); }
+  .badge-draft { background: rgba(167, 139, 250, 0.18); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.42); }
+  .badge-neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
+  .card-head { margin-bottom: 12px; min-width: 0; }
+  .card-title { margin: 8px 0 4px; font-size: 17px; color: #f8fafc; overflow-wrap: anywhere; }
+  .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 10px; min-width: 0; }
+  .detail-box {
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    overflow-wrap: anywhere; min-width: 0; max-width: 100%;
+  }
+  .kv-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; margin-top: 6px; min-width: 0; }
+  .kv-list > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; min-width: 0; max-width: 100%; }
+  .kv-list > div > * { min-width: 0; max-width: 100%; }
+  .kv-k { color: var(--muted); min-width: 0; flex: 0 0 auto; font-size: 12px; }
+  .replay-compare { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0 8px; min-width: 0; }
+  .replay-col { background: #0c1324; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; max-width: 100%; }
+  .replay-role { font-size: 12px; font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
+  pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; max-width: 100%; overflow-x: auto; }
+  .code-fail { color: #fca5a5; background: rgba(239, 68, 68, 0.12); padding: 1px 5px; border-radius: 4px; }
+  .code-pass { color: #86efac; background: rgba(34, 197, 94, 0.12); padding: 1px 5px; border-radius: 4px; }
+  .code-pre {
+    background: #080d1a; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; max-width: 100%; overflow-x: auto; white-space: pre; word-break: normal;
+    margin: 8px 0 0; color: #cfe2ff;
+  }
+  .mono-excerpt {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    margin-top: 8px; padding: 6px 8px; background: #0c1324; border-radius: 6px;
+    border: 1px solid var(--border); max-width: 100%; overflow-x: auto; overflow-wrap: anywhere;
+  }
+  a.ext-link { color: #93c5fd; text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+  a.ext-link:hover { text-decoration: underline; }
+  .disclosure {
+    margin-top: 8px; border: 1px solid var(--border); border-radius: 8px;
+    background: rgba(10, 15, 29, 0.5); padding: 8px 10px; min-width: 0; max-width: 100%;
+  }
+  .disclosure.compact { margin-top: 8px; padding: 6px 8px; }
+  .disclosure summary { cursor: pointer; font-weight: 600; font-size: 13px; color: #cbd5e1; overflow-wrap: anywhere; }
+  .disclosure-body { margin-top: 8px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .event-list { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 0; }
+  .event-list li { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .audit-box {
+    background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; min-width: 0; max-width: 100%;
+  }
+  .audit-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #7dd3fc; margin-bottom: 4px; }
+  .card-actions { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%; }
+  .action-buttons { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 14px;
+    cursor: pointer; border: 1px solid transparent; text-decoration: none;
+    max-width: 100%; white-space: normal; text-align: center;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; }
+  .btn-approve { background: #15803d; color: #fff; border-color: #22c55e; }
+  .btn-reject { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: rgba(239, 68, 68, 0.45); }
+  .btn-ghost { background: var(--panel-alt); color: var(--text); border-color: var(--border); }
+  .blockers-note { font-size: 12px; color: #fcd34d; overflow-wrap: anywhere; }
+  .confirm-drawer {
+    background: #0c1324; border: 1px solid #3b82f6; border-radius: 10px; padding: 12px;
+    display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%;
+  }
+  .drawer-title { font-weight: 700; font-size: 14px; color: #dbeafe; overflow-wrap: anywhere; }
+  .warning-line { font-size: 12px; color: #fcd34d; background: rgba(245, 158, 11, 0.12); padding: 6px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+  .field-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; max-width: 100%; }
+  .text-input {
+    width: 100%; max-width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; font-size: 14px; font-family: inherit;
+  }
+  .check-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; min-width: 0; max-width: 100%; }
+  .check-row > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .drawer-btns { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .action-status { padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; max-width: 100%; }
+  .status-ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+  .status-err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; }
+  .rejected-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .rejected-item {
+    background: var(--panel-alt); border: 1px solid var(--border); border-left: 3px solid var(--fail);
+    border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    min-width: 0; max-width: 100%;
+  }
+  .rejected-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+  .rejected-head > * { min-width: 0; max-width: 100%; }
+  .rejected-cause { font-size: 13px; color: #f1f5f9; overflow-wrap: anywhere; }
+  .empty-queue { text-align: center; padding: 28px 14px; color: var(--muted); }
+
+  @media (min-width: 640px) {
+    .wrap { padding: 20px 18px 56px; }
+    h1 { font-size: 26px; }
+    .kv-k { min-width: 112px; }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .replay-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .action-buttons { flex-direction: row; flex-wrap: wrap; }
+    .section-head { flex-direction: row; justify-content: space-between; align-items: flex-start; }
+    .rejected-head { flex-direction: row; justify-content: space-between; align-items: center; }
+  }
+
+  @media (min-width: 1024px) {
+    .wrap { padding: 28px 24px 64px; }
+    .topbar { flex-direction: row; justify-content: space-between; align-items: flex-end; }
+    .kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .detail-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <div class="pill-row">
+          <span class="pill badge-neutral">Static Export · Self-Contained · No Secrets</span>
+          <span class="mini-pill">Generated 2026-12-21 22:59:09 UTC</span>
+        </div>
+        <h1>Nightwatch Replay — 9 AM Morning Report</h1>
+        <div class="subline">Autonomous repair decision queue · commit-bound Replay Receipts · human-in-the-loop approval (never merges)</div>
+      </div>
+      <nav class="filter-bar" aria-label="Filter decision queue">
+        <button type="button" class="filter-btn is-active js-filter-btn" data-filter="all">All (16)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="action_needed">Action Needed (16)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="review_or_blocked">Review / Blocked (0)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="decided">Decided (0)</button>
+      </nav>
+    </header>
+
+    
+  <section class="panel summary-section" aria-label="Shift Summary">
+    <div class="section-head">
+      <div>
+        <h2>Shift Summary</h2>
+        <div class="subline">Window: 2026-12-21 21:59:15 UTC → 2026-12-21 22:59:06 UTC · Duration: <strong>59m 50s</strong> · State dir: nightwatch-trial-20261222-1h</div>
+      </div>
+      <div class="source-chips">
+        <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Scouted Findings</div>
+        <div class="kpi-val">153 open</div>
+        <div class="kpi-sub">34 replayable · 119 skipped</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Runs Attempted</div>
+        <div class="kpi-val">19 runs</div>
+        <div class="kpi-sub">16 verified · 3 failed/incomplete</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">9 AM Decision Queue</div>
+        <div class="kpi-val">16 ready of 16</div>
+        <div class="kpi-sub">0 blocked/local · 0 approved · 0 rejected</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tirion Spend vs Cap</div>
+        <div class="kpi-val">$1.0835</div>
+        <div class="kpi-sub">$3.00 cap · 21 Tirion attempts · 1 unsettled ($0.35)</div>
+        <div class="meter" aria-hidden="true"><span style="width:36.1%"></span></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Recoveries Performed</div>
+        <div class="kpi-val">3</div>
+        <div class="kpi-sub">1 crash stale · 2 requeues</div>
+      </div>
+    </div>
+
+    <details class="disclosure">
+      <summary>SonarCloud Scout Breakdown (solnikhil_umami @ master · 71b7be5424)</summary>
+      <div class="disclosure-body">
+        <div class="subline">Source: <code>scout-ranking.json</code> · Fetched: 2026-12-21 22:16:27 UTC</div>
+        <div class="pill-row"><span class="mini-pill">unsupported rule: <strong>41</strong></span><span class="mini-pill">missing public test: <strong>33</strong></span><span class="mini-pill">non source or script: <strong>22</strong></span><span class="mini-pill">security or hotspot: <strong>20</strong></span><span class="mini-pill">sensitive file: <strong>3</strong></span></div>
+      </div>
+    </details>
+
+    
+    <details class="disclosure" open>
+      <summary>Overnight Scheduler &amp; Pacing (status: completed · 3 quarantined · 0 pacing waits)</summary>
+      <div class="disclosure-body">
+        <div class="subline">
+          Shift ID: <code>shift_20261221215915_dfc65d</code> ·
+          Resumes: <strong>1</strong> ·
+          Last Heartbeat: <strong>2026-12-21 22:59:06 UTC</strong> (phase: <code>reporting</code>)
+        </div>
+        <div class="subline">
+          Pacing: $0.35/session ·
+          Pacing Waits: <strong>0</strong> (0 ms)
+        </div>
+        <div class="subline">Stop Reason: Only 10s left in shift window (below minimum launch window 60s).</div>
+        <ul class="event-list"><li><span class="pill badge-fail">Quarantined</span> <code>sonar_typescript_s8786__packages_mcp_src_stdio_ts__tri</code> (typescript:S8786 · <code>packages/mcp/src/stdio.ts#trimSlashes</code>) · 1 failure(s) · replay verdict: not_reproduced_on_base</li><li><span class="pill badge-fail">Quarantined</span> <code>sonar_typescript_s8786__packages_api_client_src_http_t</code> (typescript:S8786 · <code>packages/api-client/src/http.ts#trimSlashes</code>) · 1 failure(s) · replay verdict: not_reproduced_on_base</li><li><span class="pill badge-fail">Quarantined</span> <code>sonar_typescript_s8786__src_lib_prisma_ts__parsefilter</code> (typescript:S8786 · <code>src/lib/prisma.ts#parseFilters</code>) · 1 failure(s) · replay verdict: not_reproduced_on_base</li><li><span class="pill badge-neutral">Reused PR</span> <code>sonar_typescript_s7767__src_lib_format_ts__parsetime__</code> · <a class="ext-link" href="https://github.com/solnikhil/umami/pull/1" target="_blank" rel="noopener noreferrer">#1 ↗</a> (<code>nightwatch/umami-sonar-s7767-m2</code>)</li></ul>
+      </div>
+    </details>
+
+    <details class="disclosure">
+      <summary>Omega Recovery Events (3)</summary>
+      <div class="disclosure-body">
+        <ul class="event-list"><li>
+              <span class="pill badge-neutral">Requeue</span>
+              <code>crew-s8786-usefilters-usefilters-09c1dbbf</code> (nightwatch-trial-20261222-1h) · <code>requeued:controller_pid_14768_ee9494</code> · <span class="muted">2026-12-21 22:46:07 UTC</span>
+            </li><li>
+              <span class="pill badge-neutral">Requeue</span>
+              <code>crew-s8786-params-parsepropertyfilters-14c3acf5</code> (nightwatch-trial-20261222-1h) · <code>requeued:controller_pid_14768_c2e449</code> · <span class="muted">2026-12-21 22:16:28 UTC</span>
+            </li><li>
+              <span class="pill badge-warn">Crash Recovery</span>
+              <code>crew-s8786-share-excludesharefilterpa-74947e63</code> (nightwatch-trial-20261222-1h) · <code>recovered_stale:controller_pid_14768_5e3300</code> · <span class="muted">2026-12-21 22:14:16 UTC</span>
+            </li></ul>
+      </div>
+    </details>
+  </section>
+
+    <section aria-label="Decision Queue">
+      <div class="section-head">
+        <div>
+          <h2>Decision Queue (16)</h2>
+          <div class="subline">Ordered by what needs a human decision first: SHA-bound ready candidates before blocked/local drafts and settled decisions.</div>
+        </div>
+      </div>
+      
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s7773-clickhouse-getsessionpropertyfi-7139c21b">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#1</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s7773-clickhouse-getsessionpropertyfi-7139c21b</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Prefer `Number.parseFloat` over `parseFloat`.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S7773</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/clickhouse.ts:577</code> · <code>getSessionPropertyFilterQuery</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsnTvgEq35w5fd6v&amp;open=AaKZUsnTvgEq35w5fd6v" target="_blank" rel="noopener noreferrer">AaKZUsnTvgEq35w5fd6v ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3802</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3801</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (16 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Confirmed · lines 577</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 24s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>bd1c650e87</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 24s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_e6677295b66b4a</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>61 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/clickhouse.test.ts</code>, <code>src/app/api/send/route.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  2 passed (2) | Tests  61 passed (61) | Start at  22:57:31 | Duration  17.16s (import 54%, environment 31%, setup 11%, transform 4%, tests 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>bd1c650e87</code> vs <code>bd1c650e87</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_3f8513207f188eaf</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>bd1c650e87</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-97a15ee2d5d621e4</code></div>
+          <div>Evidence SHA-256: <code>9cfe476be2a30bc91a05c23492860bfb984ffcc10f5b55816199d3bad4d4070b</code></div>
+          <div>Patch SHA-256: <code>fbeb452841f70041403895fdd91fc6f814ab1d63c53660e3b6ebf20ad0017a80</code></div>
+          <div>Receipt Digest: <code>e03ae5ce2e130ed6a5fe74b9afaa3bba388b9f6d316ff8428ecac533fd5f153e</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +1 / -1 (2 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/17" target="_blank" rel="noopener noreferrer">solnikhil/umami #17 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0474 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/clickhouse.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s7773-clickhouse-getsessionpropertyfi-7139c21b" data-head-commit="bd1c650e87408d741f3b621696162792a8dca7b7" data-run-id="crew-s7773-clickhouse-getsessionpropertyfi-7139c21b">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s7773-clickhouse-getsessionpropertyfi-7139c21b">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s7773-clickhouse-getsessionpropertyfi-7139c21b" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s7773-clickhouse-getsessionpropertyfi-7139c21b" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #17 (https://github.com/solnikhil/umami/pull/17)</strong> · Head SHA <code>bd1c650e87</code> · Receipt <code>rcpt_3f8513207f188eaf</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>bd1c650e87</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s7773-clickhouse-getsessionpropertyfi-7139c21b" data-head="bd1c650e87408d741f3b621696162792a8dca7b7">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s7773-clickhouse-getsessionpropertyfi-7139c21b">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#2</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Prefer `Number.parseFloat` over `parseFloat`.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S7773</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/clickhouse.ts:454</code> · <code>getEventPropertyFilterQuery</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsnTvgEq35w5fd6u&amp;open=AaKZUsnTvgEq35w5fd6u" target="_blank" rel="noopener noreferrer">AaKZUsnTvgEq35w5fd6u ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3281</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3280</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (16 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Unconfirmed · lines 454</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 24s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>546e921684</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 24s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_ba042ccb7c9f4f</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>61 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/clickhouse.test.ts</code>, <code>src/app/api/send/route.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  2 passed (2) | Tests  61 passed (61) | Start at  22:54:29 | Duration  17.02s (import 53%, environment 31%, setup 11%, transform 4%, tests 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>546e921684</code> vs <code>546e921684</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_ad8a640e8a9c8d47</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>546e921684</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-c2591d05b7298a27</code></div>
+          <div>Evidence SHA-256: <code>9269ccdd75bede1b26890f6b14432a6a75dc728f37cbcfc3bcdc7ef32aaa105b</code></div>
+          <div>Patch SHA-256: <code>197a33e5bc617bf02aa5833c78a00c51b04745c30e31d28264cb8dd1d02461c4</code></div>
+          <div>Receipt Digest: <code>980baddd4dcf65d677552386f1b17c3e1178e88ca2940b1f5ccffa8059169e01</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +1 / -1 (2 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/16" target="_blank" rel="noopener noreferrer">solnikhil/umami #16 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0580 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/clickhouse.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b" data-head-commit="546e9216848bb97a33ba3591a10043eb47264d2f" data-run-id="crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #16 (https://github.com/solnikhil/umami/pull/16)</strong> · Head SHA <code>546e921684</code> · Receipt <code>rcpt_ad8a640e8a9c8d47</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>546e921684</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b" data-head="546e9216848bb97a33ba3591a10043eb47264d2f">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#3</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Prefer `Number.parseFloat` over `parseFloat`.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S7773</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/clickhouse.ts:333</code> · <code>getPropertyFilterQuery</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsnTvgEq35w5fd6t&amp;open=AaKZUsnTvgEq35w5fd6t" target="_blank" rel="noopener noreferrer">AaKZUsnTvgEq35w5fd6t ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3940</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3939</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (15 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Confirmed · lines 333</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 24s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>8fc8dd3f0f</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 24s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_4f736035ee944b</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>61 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/clickhouse.test.ts</code>, <code>src/app/api/send/route.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  2 passed (2) | Tests  61 passed (61) | Start at  22:51:01 | Duration  16.73s (import 53%, environment 32%, setup 11%, transform 4%, tests 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>8fc8dd3f0f</code> vs <code>8fc8dd3f0f</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_d83a72c22b2b0dc9</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>8fc8dd3f0f</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-b09d31480875fc0a</code></div>
+          <div>Evidence SHA-256: <code>72b58e137c749776e9453c8a7c7fc9e301d8b24477b52d155039f33bca9ef3e1</code></div>
+          <div>Patch SHA-256: <code>3b443417c86e712bbe1dc7ab726c88c28b346ce59a2811c1f5fafcf02c6961c7</code></div>
+          <div>Receipt Digest: <code>bf7548bd97dde064f4a013f6a58e4750836860c7ffb283a93aa8bdf71ba7f257</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +1 / -1 (2 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/15" target="_blank" rel="noopener noreferrer">solnikhil/umami #15 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0396 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/clickhouse.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c" data-head-commit="8fc8dd3f0facf4581bc07d37a825005eb14eca84" data-run-id="crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #15 (https://github.com/solnikhil/umami/pull/15)</strong> · Head SHA <code>8fc8dd3f0f</code> · Receipt <code>rcpt_d83a72c22b2b0dc9</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>8fc8dd3f0f</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c" data-head="8fc8dd3f0facf4581bc07d37a825005eb14eca84">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-usefilters-usefilters-09c1dbbf">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#4</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-usefilters-usefilters-09c1dbbf</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>src/components/hooks/useFilters.ts:65</code> · <code>useFilters</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsg0vgEq35w5fd51&amp;open=AaKZUsg0vgEq35w5fd51" target="_blank" rel="noopener noreferrer">AaKZUsg0vgEq35w5fd51 ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3780</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3779</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (15 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Unconfirmed · lines 65</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 31s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>95164d1bd4</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 31s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_36437fcf52d24d</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>19 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/components/hooks/useFilters.test.ts</code>, <code>src/app/(main)/websites/[websiteId]/segments/SegmentEditForm.test.tsx</code>, <code>src/components/common/FilterRecord.test.tsx</code>, <code>src/components/input/FilterEditForm.test.tsx</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Start at  22:47:54 | Duration  24.01s (import 59%, environment 27%, setup 9%, transform 3%, tests 2%) | stderr | src/app/(main)/websites/[websiteId]/segments/SegmentEditForm.test.tsx &gt; opens a segment saved before session property filters existed | Input contains an input of type undefined with both value and defaultValue props. Input elements must be either controlled or uncontrolled (specify either the value prop, or the defaultValue prop, but not both). Decide between using a controlled or uncontrolled input element and remove one of these props. More info: https://react.dev/link/controlled-components</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>95164d1bd4</code> vs <code>95164d1bd4</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_7d1bcfe5b6869763</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>95164d1bd4</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-ab87ef37f30c8291</code></div>
+          <div>Evidence SHA-256: <code>8f00efdf68a072e080734b36bf980619cf0bb57a863badf8d862621f2260de86</code></div>
+          <div>Patch SHA-256: <code>c96a06408a14f41e83c7a5b2ca4902e2c5197fd7b2ac41c7080c58fac6cebae8</code></div>
+          <div>Receipt Digest: <code>f2c740491a1ceedcf8ba614924eeffb2958ab1013f315f53e850ee34a9a920c3</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +5 / -1 (6 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/14" target="_blank" rel="noopener noreferrer">solnikhil/umami #14 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.1061 (2 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/components/hooks/useFilters.ts | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-usefilters-usefilters-09c1dbbf" data-head-commit="95164d1bd4a3de893e8324025122d1165f56020d" data-run-id="crew-s8786-usefilters-usefilters-09c1dbbf">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-usefilters-usefilters-09c1dbbf">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-usefilters-usefilters-09c1dbbf" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-usefilters-usefilters-09c1dbbf" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #14 (https://github.com/solnikhil/umami/pull/14)</strong> · Head SHA <code>95164d1bd4</code> · Receipt <code>rcpt_7d1bcfe5b6869763</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>95164d1bd4</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-usefilters-usefilters-09c1dbbf" data-head="95164d1bd4a3de893e8324025122d1165f56020d">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-usefilters-usefilters-09c1dbbf">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s7773-data-getstringvalue-8ef463d6">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#5</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s7773-data-getstringvalue-8ef463d6</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Prefer `Number.parseFloat` over `parseFloat`.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S7773</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/data.ts:46</code> · <code>getStringValue</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsn7vgEq35w5fd6_&amp;open=AaKZUsn7vgEq35w5fd6_" target="_blank" rel="noopener noreferrer">AaKZUsn7vgEq35w5fd6_ ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3962</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3961</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (16 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Confirmed · lines 46</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 13s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>d5a688a97d</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 14s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_80749bb7e25644</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>11 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/data.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  1 passed (1) | Tests  11 passed (11) | Start at  22:44:47 | Duration  6.60s (environment 71%, setup 23%, transform 4%, tests 1%, import 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>d5a688a97d</code> vs <code>d5a688a97d</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_c557455f81c19506</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>d5a688a97d</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-afa79913f5fd070d</code></div>
+          <div>Evidence SHA-256: <code>25d0171914aa892a9240eac6f8e361b7b47a0e5b20a7ec53cfdb7492728261c2</code></div>
+          <div>Patch SHA-256: <code>bb6d86626fdbf439edeb9c37621e1db2cb1a6c3e22eb95d9fd6d02cd9fe5007a</code></div>
+          <div>Receipt Digest: <code>204299a8c32a6bf0b56b71511e1bc144cb27a59ffd8c05f56028fbb0483921a0</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +1 / -1 (2 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/13" target="_blank" rel="noopener noreferrer">solnikhil/umami #13 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0281 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/data.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s7773-data-getstringvalue-8ef463d6" data-head-commit="d5a688a97d4af8f7870c3a08e591875b602bfa08" data-run-id="crew-s7773-data-getstringvalue-8ef463d6">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s7773-data-getstringvalue-8ef463d6">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s7773-data-getstringvalue-8ef463d6" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s7773-data-getstringvalue-8ef463d6" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #13 (https://github.com/solnikhil/umami/pull/13)</strong> · Head SHA <code>d5a688a97d</code> · Receipt <code>rcpt_c557455f81c19506</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>d5a688a97d</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s7773-data-getstringvalue-8ef463d6" data-head="d5a688a97d4af8f7870c3a08e591875b602bfa08">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s7773-data-getstringvalue-8ef463d6">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-http-buildpath-f7b1b364">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#6</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-http-buildpath-f7b1b364</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>packages/api-client/src/http.ts:23</code> · <code>buildPath</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsqovgEq35w5fd7i&amp;open=AaKZUsqovgEq35w5fd7i" target="_blank" rel="noopener noreferrer">AaKZUsqovgEq35w5fd7i ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3828</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3827</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (16 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Confirmed · lines 23</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 37s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>0518a4ffa5</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 32s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_d70231f102e149</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>22 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>packages/api-client/src/http.test.ts</code>, <code>src/components/input/WebsiteSelect.test.tsx</code>, <code>src/lib/url.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  2 passed (2) | Tests  22 passed (22) | Start at  22:39:27 | Duration  24.66s (import 60%, environment 28%, setup 9%, transform 2%, tests 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>0518a4ffa5</code> vs <code>0518a4ffa5</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_08fdce7b5b7f750d</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>0518a4ffa5</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-29497ce2ac051890</code></div>
+          <div>Evidence SHA-256: <code>cb1cadd19f312228440e44be349452910e1f0ee30d43b6561c0d6b992e5c3651</code></div>
+          <div>Patch SHA-256: <code>46fefee0fe71b8400ee661b09f73587eba4682c441906205229b11506f65d308</code></div>
+          <div>Receipt Digest: <code>58498546d784de9897986ccff1f851d3f26bb6f7cd660cf9f790ce6c15c78fdb</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +24 / -3 (27 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/12" target="_blank" rel="noopener noreferrer">solnikhil/umami #12 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0501 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">packages/api-client/src/http.ts | 27 ++++++++++++++++++++++++---
+ 1 file changed, 24 insertions(+), 3 deletions(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-http-buildpath-f7b1b364" data-head-commit="0518a4ffa5c8844962358ad86dd92bd3897e617a" data-run-id="crew-s8786-http-buildpath-f7b1b364">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-http-buildpath-f7b1b364">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-http-buildpath-f7b1b364" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-http-buildpath-f7b1b364" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #12 (https://github.com/solnikhil/umami/pull/12)</strong> · Head SHA <code>0518a4ffa5</code> · Receipt <code>rcpt_08fdce7b5b7f750d</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>0518a4ffa5</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-http-buildpath-f7b1b364" data-head="0518a4ffa5c8844962358ad86dd92bd3897e617a">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-http-buildpath-f7b1b364">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-request-getrequestfilters-05746917">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#7</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-request-getrequestfilters-05746917</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/request.ts:118</code> · <code>getRequestFilters</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsonvgEq35w5fd7F&amp;open=AaKZUsonvgEq35w5fd7F" target="_blank" rel="noopener noreferrer">AaKZUsonvgEq35w5fd7F ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3765</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3764</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (15 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Unconfirmed · lines 118</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 44s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>744105f9ae</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 46s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_3b2af14c854b42</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>174 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/request.test.ts</code>, <code>src/app/api/2fa/status/route.test.ts</code>, <code>src/app/api/admin/users/[userId]/2fa/route.test.ts</code>, <code>src/app/api/auth/logout/route.test.ts</code>, <code>src/app/api/boards/[boardId]/shares/route.test.ts</code>, <code>src/app/api/links/[linkId]/route.test.ts</code>, <code>src/app/api/links/[linkId]/shares/route.test.ts</code>, <code>src/app/api/links/route.test.ts</code>, <code>src/app/api/me/api-keys/[keyId]/route.test.ts</code>, <code>src/app/api/me/api-keys/route.test.ts</code>, <code>src/app/api/me/password/route.test.ts</code>, <code>src/app/api/pixels/[pixelId]/shares/route.test.ts</code>, <code>src/app/api/pixels/route.test.ts</code>, <code>src/app/api/realtime/[websiteId]/route.test.ts</code>, <code>src/app/api/record/route.test.ts</code>, <code>src/app/api/send/route.test.ts</code>, <code>src/app/api/share/id/[shareId]/route.test.ts</code>, <code>src/app/api/share/route.test.ts</code>, <code>src/app/api/teams/[teamId]/route.test.ts</code>, <code>src/app/api/teams/[teamId]/users/[userId]/route.test.ts</code>, <code>src/app/api/users/[userId]/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/annotations/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/event-data/fields/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/event-data/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/event-data/values/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/recorder/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/segments/[segmentId]/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/segments/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/sessions/[sessionId]/activity/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/sessions/[sessionId]/route.test.ts</code>, <code>src/app/api/websites/route.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Duration  38.36s (import 51%, environment 34%, setup 12%, transform 2%, tests 1%) | Environment  jsdom was created 31 times · 164.35s total, 34% of tracked time | create it once per worker with pool: &#39;vmThreads&#39; (keeps per-file isolation) or isolate: false (shares it across files) | learn more: https://vitest.dev/guide/improving-performance#test-environments</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>744105f9ae</code> vs <code>744105f9ae</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_833bf13455be305f</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>744105f9ae</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-88079ad3fbc2567d</code></div>
+          <div>Evidence SHA-256: <code>7adc50db8053b295586e3f3247e292d379bb8aac927405acdbe40ea05ba5424f</code></div>
+          <div>Patch SHA-256: <code>9e11ddc8b88f35b16b00d059c31e44ef64f4f55e303e76d4b297103e3354499d</code></div>
+          <div>Receipt Digest: <code>29a9d726052876377af0056b38b5a8c0595dfbfdde9da23e0b18f6fe2a6b8b58</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +5 / -1 (6 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/11" target="_blank" rel="noopener noreferrer">solnikhil/umami #11 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0436 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/request.ts | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-request-getrequestfilters-05746917" data-head-commit="744105f9ae3fb731524155008c28e2e525dfcc97" data-run-id="crew-s8786-request-getrequestfilters-05746917">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-request-getrequestfilters-05746917">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-request-getrequestfilters-05746917" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-request-getrequestfilters-05746917" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #11 (https://github.com/solnikhil/umami/pull/11)</strong> · Head SHA <code>744105f9ae</code> · Receipt <code>rcpt_833bf13455be305f</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>744105f9ae</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-request-getrequestfilters-05746917" data-head="744105f9ae3fb731524155008c28e2e525dfcc97">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-request-getrequestfilters-05746917">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-request-parserequest-c214f74f">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#8</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-request-parserequest-c214f74f</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/request.ts:46</code> · <code>parseRequest</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsonvgEq35w5fd7E&amp;open=AaKZUsonvgEq35w5fd7E" target="_blank" rel="noopener noreferrer">AaKZUsonvgEq35w5fd7E ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3747</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3746</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (16 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Unconfirmed · lines 46</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 52s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>fdc4129ff5</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 54s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_c6e05e12ecc04a</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>254 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/request.test.ts</code>, <code>src/app/api/2fa/disable/route.test.ts</code>, <code>src/app/api/2fa/setup/confirm/route.test.ts</code>, <code>src/app/api/2fa/setup/initiate/route.test.ts</code>, <code>src/app/api/2fa/status/route.test.ts</code>, <code>src/app/api/admin/users/[userId]/2fa/route.test.ts</code>, <code>src/app/api/auth/login/route.test.ts</code>, <code>src/app/api/auth/logout/route.test.ts</code>, <code>src/app/api/auth/verify/route.test.ts</code>, <code>src/app/api/boards/[boardId]/shares/route.test.ts</code>, <code>src/app/api/links/[linkId]/route.test.ts</code>, <code>src/app/api/links/[linkId]/shares/route.test.ts</code>, <code>src/app/api/links/route.test.ts</code>, <code>src/app/api/me/api-keys/[keyId]/route.test.ts</code>, <code>src/app/api/me/api-keys/route.test.ts</code>, <code>src/app/api/me/password/route.test.ts</code>, <code>src/app/api/pixels/[pixelId]/shares/route.test.ts</code>, <code>src/app/api/pixels/route.test.ts</code>, <code>src/app/api/realtime/[websiteId]/route.test.ts</code>, <code>src/app/api/record/route.test.ts</code>, <code>src/app/api/send/route.test.ts</code>, <code>src/app/api/share/id/[shareId]/route.test.ts</code>, <code>src/app/api/share/route.test.ts</code>, <code>src/app/api/teams/[teamId]/route.test.ts</code>, <code>src/app/api/teams/[teamId]/users/[userId]/route.test.ts</code>, <code>src/app/api/users/[userId]/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/annotations/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/event-data/fields/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/event-data/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/event-data/values/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/recorder/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/segments/[segmentId]/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/segments/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/sessions/[sessionId]/activity/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/sessions/[sessionId]/route.test.ts</code>, <code>src/app/api/websites/route.test.ts</code>, <code>src/lib/analytics-routes.test.ts</code>, <code>src/lib/auth.test.ts</code>, <code>src/lib/saved-analytics-routes.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Duration  46.11s (import 48%, environment 36%, setup 12%, transform 2%, tests 1%) | Environment  jsdom was created 39 times · 198.52s total, 36% of tracked time | create it once per worker with pool: &#39;vmThreads&#39; (keeps per-file isolation) or isolate: false (shares it across files) | learn more: https://vitest.dev/guide/improving-performance#test-environments</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>fdc4129ff5</code> vs <code>fdc4129ff5</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_8819422b1f3155a9</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>fdc4129ff5</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-8582793a493c5d70</code></div>
+          <div>Evidence SHA-256: <code>bedc6463d06c10a4f55898c5e37b3bdda01809b9152a44f7a9d8f5468e78c05f</code></div>
+          <div>Patch SHA-256: <code>225e42ce38b844737b30ff478afed75f7b69906fe223cbb5e3ce8b3a2eb85eae</code></div>
+          <div>Receipt Digest: <code>2adbddc3638b0bae68352aba08dcf213f0a80c719a3d6fd21b6bea8e81c49165</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +19 / -4 (23 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/10" target="_blank" rel="noopener noreferrer">solnikhil/umami #10 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0842 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/request.ts | 23 +++++++++++++++++++----
+ 1 file changed, 19 insertions(+), 4 deletions(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-request-parserequest-c214f74f" data-head-commit="fdc4129ff501a5dc0a11eb5b72243922264d0931" data-run-id="crew-s8786-request-parserequest-c214f74f">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-request-parserequest-c214f74f">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-request-parserequest-c214f74f" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-request-parserequest-c214f74f" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #10 (https://github.com/solnikhil/umami/pull/10)</strong> · Head SHA <code>fdc4129ff5</code> · Receipt <code>rcpt_8819422b1f3155a9</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>fdc4129ff5</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-request-parserequest-c214f74f" data-head="fdc4129ff501a5dc0a11eb5b72243922264d0931">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-request-parserequest-c214f74f">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-route-mod-2d890dfa">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#9</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-route-mod-2d890dfa</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>src/app/mcp/route.ts:29</code> · <code>&lt;module&gt;</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsmbvgEq35w5fd6f&amp;open=AaKZUsmbvgEq35w5fd6f" target="_blank" rel="noopener noreferrer">AaKZUsmbvgEq35w5fd6f ↗</a> <span class="muted">(+1 related)</span></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3900</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3899</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (16 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Confirmed · lines 29, 30</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 53s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>2bdecc7270</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 52s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_8135e19344cc4a</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>189 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/app/mcp/route.test.ts</code>, <code>src/app/(collect)/q/[slug]/route.test.ts</code>, <code>src/app/api/2fa/disable/route.test.ts</code>, <code>src/app/api/2fa/setup/confirm/route.test.ts</code>, <code>src/app/api/2fa/setup/initiate/route.test.ts</code>, <code>src/app/api/2fa/status/route.test.ts</code>, <code>src/app/api/2fa/verify/route.test.ts</code>, <code>src/app/api/admin/users/[userId]/2fa/route.test.ts</code>, <code>src/app/api/auth/login/route.test.ts</code>, <code>src/app/api/auth/logout/route.test.ts</code>, <code>src/app/api/auth/verify/route.test.ts</code>, <code>src/app/api/boards/[boardId]/shares/route.test.ts</code>, <code>src/app/api/links/[linkId]/route.test.ts</code>, <code>src/app/api/links/[linkId]/shares/route.test.ts</code>, <code>src/app/api/links/route.test.ts</code>, <code>src/app/api/me/api-keys/[keyId]/route.test.ts</code>, <code>src/app/api/me/api-keys/route.test.ts</code>, <code>src/app/api/me/password/route.test.ts</code>, <code>src/app/api/pixels/[pixelId]/shares/route.test.ts</code>, <code>src/app/api/pixels/route.test.ts</code>, <code>src/app/api/realtime/[websiteId]/route.test.ts</code>, <code>src/app/api/record/route.test.ts</code>, <code>src/app/api/send/route.test.ts</code>, <code>src/app/api/share/[slug]/route.test.ts</code>, <code>src/app/api/share/id/[shareId]/route.test.ts</code>, <code>src/app/api/share/route.test.ts</code>, <code>src/app/api/teams/[teamId]/route.test.ts</code>, <code>src/app/api/teams/[teamId]/users/[userId]/route.test.ts</code>, <code>src/app/api/users/[userId]/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/annotations/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/event-data/fields/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/event-data/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/event-data/values/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/recorder/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/segments/[segmentId]/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/segments/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/sessions/[sessionId]/activity/route.test.ts</code>, <code>src/app/api/websites/[websiteId]/sessions/[sessionId]/route.test.ts</code>, <code>src/app/api/websites/route.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Duration  44.22s (import 46%, environment 38%, setup 13%, transform 3%, tests 1%) | Environment  jsdom was created 39 times · 197.66s total, 38% of tracked time | create it once per worker with pool: &#39;vmThreads&#39; (keeps per-file isolation) or isolate: false (shares it across files) | learn more: https://vitest.dev/guide/improving-performance#test-environments</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>2bdecc7270</code> vs <code>2bdecc7270</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_fc02a0f618c52718</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>2bdecc7270</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-b050341c8a2b0922</code></div>
+          <div>Evidence SHA-256: <code>46fc132e2ddc9976637ea44327832c0eda8fb13c8b5f29fa3477e939af9dca78</code></div>
+          <div>Patch SHA-256: <code>9eb0c0fb3ad213c05c349e99905d272f8a5720639b988b8d18121cb62b3ec3b5</code></div>
+          <div>Receipt Digest: <code>5d921f7d325f7921f7cbf97b6118d1e2f488eba767bcd2198cad4ac7051cdc79</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +9 / -2 (11 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/9" target="_blank" rel="noopener noreferrer">solnikhil/umami #9 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0492 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/app/mcp/route.ts | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-route-mod-2d890dfa" data-head-commit="2bdecc72707fc887fff40f6e901abef1ea3f2aeb" data-run-id="crew-s8786-route-mod-2d890dfa">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-route-mod-2d890dfa">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-route-mod-2d890dfa" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-route-mod-2d890dfa" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #9 (https://github.com/solnikhil/umami/pull/9)</strong> · Head SHA <code>2bdecc7270</code> · Receipt <code>rcpt_fc02a0f618c52718</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>2bdecc7270</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-route-mod-2d890dfa" data-head="2bdecc72707fc887fff40f6e901abef1ea3f2aeb">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-route-mod-2d890dfa">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s7773-colors-hex2rgb-88428db1">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#10</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s7773-colors-hex2rgb-88428db1</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Prefer `Number.parseInt` over `parseInt`.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S7773</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/colors.ts:30</code> · <code>hex2RGB</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsnevgEq35w5fd66&amp;open=AaKZUsnevgEq35w5fd66" target="_blank" rel="noopener noreferrer">AaKZUsnevgEq35w5fd66 ↗</a> <span class="muted">(+2 related)</span></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3627</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3626</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (16 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Confirmed · lines 30, 31, 32</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 13s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>93a5652c78</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 14s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_7fad4741e15440</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>13 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/colors.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  1 passed (1) | Tests  13 passed (13) | Start at  22:20:10 | Duration  6.55s (environment 71%, setup 24%, transform 4%, tests 1%, import 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>93a5652c78</code> vs <code>93a5652c78</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_bdd10910ed5ef074</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>93a5652c78</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-6732af4b74215055</code></div>
+          <div>Evidence SHA-256: <code>31270a79a296fc74663a2800d7fa3698de3b1be04c21dc479df17a755839df14</code></div>
+          <div>Patch SHA-256: <code>aa1b1d39f61685863129416d96afaa2906d5964be602289574c772f0a97ea660</code></div>
+          <div>Receipt Digest: <code>629d1bfb817644c4ffdc4bcbb29752619e82406d95e390a81886af34507c1edc</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +3 / -3 (6 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/8" target="_blank" rel="noopener noreferrer">solnikhil/umami #8 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0247 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/colors.ts | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s7773-colors-hex2rgb-88428db1" data-head-commit="93a5652c783fff2839b0dced444eea29fc8e5c31" data-run-id="crew-s7773-colors-hex2rgb-88428db1">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s7773-colors-hex2rgb-88428db1">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s7773-colors-hex2rgb-88428db1" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s7773-colors-hex2rgb-88428db1" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #8 (https://github.com/solnikhil/umami/pull/8)</strong> · Head SHA <code>93a5652c78</code> · Receipt <code>rcpt_bdd10910ed5ef074</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>93a5652c78</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s7773-colors-hex2rgb-88428db1" data-head="93a5652c783fff2839b0dced444eea29fc8e5c31">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s7773-colors-hex2rgb-88428db1">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-params-parsepropertyfilters-14c3acf5">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#11</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-params-parsepropertyfilters-14c3acf5</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/params.ts:155</code> · <code>parsePropertyFilters</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsn-vgEq35w5fd7C&amp;open=AaKZUsn-vgEq35w5fd7C" target="_blank" rel="noopener noreferrer">AaKZUsn-vgEq35w5fd7C ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3992</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3991</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (15 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Confirmed · lines 155</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 13s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>d28bfa3d41</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 14s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_44fe0f3d708148</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>25 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/params.test.ts</code>, <code>src/components/hooks/useFilters.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  2 passed (2) | Tests  25 passed (25) | Start at  22:17:53 | Duration  6.53s (environment 70%, setup 24%, transform 4%, tests 1%, import 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>d28bfa3d41</code> vs <code>d28bfa3d41</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_67943e00c1926da6</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>d28bfa3d41</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-0efefcdcd0e582a2</code></div>
+          <div>Evidence SHA-256: <code>cf9d45ead39252217cf78f617eb0ce9d9b816e90bbe0e5f66980229cdc55521f</code></div>
+          <div>Patch SHA-256: <code>1fbbd2ecc2821721bea05158300085be7110941e8568cff529948b1009a66e13</code></div>
+          <div>Receipt Digest: <code>1e9f21ed6332f8de9648b8a19daa4a2020e93ab0067ffe34f210ad89d6652358</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +13 / -3 (16 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/7" target="_blank" rel="noopener noreferrer">solnikhil/umami #7 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.1537 (2 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/params.ts | 16 +++++++++++++---
+ 1 file changed, 13 insertions(+), 3 deletions(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-params-parsepropertyfilters-14c3acf5" data-head-commit="d28bfa3d418710c31e7e7fde30f5640bebf10ea1" data-run-id="crew-s8786-params-parsepropertyfilters-14c3acf5">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-params-parsepropertyfilters-14c3acf5">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-params-parsepropertyfilters-14c3acf5" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-params-parsepropertyfilters-14c3acf5" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #7 (https://github.com/solnikhil/umami/pull/7)</strong> · Head SHA <code>d28bfa3d41</code> · Receipt <code>rcpt_67943e00c1926da6</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>d28bfa3d41</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-params-parsepropertyfilters-14c3acf5" data-head="d28bfa3d418710c31e7e7fde30f5640bebf10ea1">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-params-parsepropertyfilters-14c3acf5">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-share-excludesharefilterpa-74947e63">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#12</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-share-excludesharefilterpa-74947e63</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/share.ts:17</code> · <code>excludeShareFilterParam</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsoovgEq35w5fd7G&amp;open=AaKZUsoovgEq35w5fd7G" target="_blank" rel="noopener noreferrer">AaKZUsoovgEq35w5fd7G ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3515</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3514</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (16 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Unconfirmed · lines 17</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 13s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>ff8187ae0b</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 14s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_8f39d7dde5f04a</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>26 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/share.test.ts</code>, <code>src/permissions/share.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  2 passed (2) | Tests  26 passed (26) | Start at  22:15:22 | Duration  6.37s (environment 70%, setup 25%, transform 4%, tests 1%, import 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>ff8187ae0b</code> vs <code>ff8187ae0b</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_dff829698966aa76</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>ff8187ae0b</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-9ac5d99b4a5a16e5</code></div>
+          <div>Evidence SHA-256: <code>70121cbe4afaf26541fb1839599c43c6cfe679d31f0fb949acbdda2eaf70a817</code></div>
+          <div>Patch SHA-256: <code>5022c33c89e648e63e717beda047dd0aa869ee906e4d04bd36505664c01c0959</code></div>
+          <div>Receipt Digest: <code>39084dd64e36e7851359e7e6933cd013349cb8a4a5990a11825b7c82d7090515</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +12 / -1 (13 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/6" target="_blank" rel="noopener noreferrer">solnikhil/umami #6 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0255 (2 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/share.ts | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-share-excludesharefilterpa-74947e63" data-head-commit="ff8187ae0bb35d024dc7028641f52ed155f00606" data-run-id="crew-s8786-share-excludesharefilterpa-74947e63">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-share-excludesharefilterpa-74947e63">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-share-excludesharefilterpa-74947e63" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-share-excludesharefilterpa-74947e63" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #6 (https://github.com/solnikhil/umami/pull/6)</strong> · Head SHA <code>ff8187ae0b</code> · Receipt <code>rcpt_dff829698966aa76</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>ff8187ae0b</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-share-excludesharefilterpa-74947e63" data-head="ff8187ae0bb35d024dc7028641f52ed155f00606">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-share-excludesharefilterpa-74947e63">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-params-filtersobjecttoarray-f016ed8f">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#13</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-params-filtersobjecttoarray-f016ed8f</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/params.ts:79</code> · <code>filtersObjectToArray</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsn-vgEq35w5fd7B&amp;open=AaKZUsn-vgEq35w5fd7B" target="_blank" rel="noopener noreferrer">AaKZUsn-vgEq35w5fd7B ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3992</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3991</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (15 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Confirmed · lines 79</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 13s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>f1d139eb03</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 13s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_5ece0e0f26d74d</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>25 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/params.test.ts</code>, <code>src/components/hooks/useFilters.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  2 passed (2) | Tests  25 passed (25) | Start at  22:09:34 | Duration  6.42s (environment 70%, setup 24%, transform 4%, tests 1%, import 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>f1d139eb03</code> vs <code>f1d139eb03</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_97f29d5e395d9dda</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>f1d139eb03</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-9136b42bd048db41</code></div>
+          <div>Evidence SHA-256: <code>3359c1a7191a2b991801b1ee5814692ad36af3cece1a0807dcb97eac539afd9d</code></div>
+          <div>Patch SHA-256: <code>6d664754b95348eae0143bc7b1d2cd12bf5dbd8e58d400b580a79270afd5d1f8</code></div>
+          <div>Receipt Digest: <code>b07a30c9505927acc67ff970790d51d326ae82a43b92182f72fd04559efc7208</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +5 / -1 (6 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/5" target="_blank" rel="noopener noreferrer">solnikhil/umami #5 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0417 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/params.ts | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-params-filtersobjecttoarray-f016ed8f" data-head-commit="f1d139eb0373960bb4c3d06cd0353a398339b83c" data-run-id="crew-s8786-params-filtersobjecttoarray-f016ed8f">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-params-filtersobjecttoarray-f016ed8f">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-params-filtersobjecttoarray-f016ed8f" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-params-filtersobjecttoarray-f016ed8f" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #5 (https://github.com/solnikhil/umami/pull/5)</strong> · Head SHA <code>f1d139eb03</code> · Receipt <code>rcpt_97f29d5e395d9dda</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>f1d139eb03</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-params-filtersobjecttoarray-f016ed8f" data-head="f1d139eb0373960bb4c3d06cd0353a398339b83c">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-params-filtersobjecttoarray-f016ed8f">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-match-configured-pat-normalizebasepath-a1308c20">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#14</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-match-configured-pat-normalizebasepath-a1308c20</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/match-configured-path.ts:14</code> · <code>normalizeBasePath</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsoovgEq35w5fd7H&amp;open=AaKZUsoovgEq35w5fd7H" target="_blank" rel="noopener noreferrer">AaKZUsoovgEq35w5fd7H ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3911</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3910</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (15 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Confirmed · lines 14</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 13s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>1de043d9ec</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 14s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_5657244344624e</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>4 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/match-configured-path.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  1 passed (1) | Tests  4 passed (4) | Start at  22:07:03 | Duration  6.31s (environment 73%, setup 23%, transform 3%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>1de043d9ec</code> vs <code>1de043d9ec</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_b1f5d9d5ee8ecc53</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>1de043d9ec</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-5c87ce4e56b97e04</code></div>
+          <div>Evidence SHA-256: <code>b6bc66417c0ff39070a77759c224ea77ee9a8fe7dd05e3bcb56b716d47999e98</code></div>
+          <div>Patch SHA-256: <code>63d47650e782b401a3291564869fa828a5931ee89782259df2c112602ecc8e24</code></div>
+          <div>Receipt Digest: <code>d2b93551fc9cd3a278c92cd535c1c35b967560d67b732c0095f4257f62b984bd</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +12 / -1 (13 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/4" target="_blank" rel="noopener noreferrer">solnikhil/umami #4 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0484 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/match-configured-path.ts | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-match-configured-pat-normalizebasepath-a1308c20" data-head-commit="1de043d9ec4bff2c5cc37b127d504367152c735a" data-run-id="crew-s8786-match-configured-pat-normalizebasepath-a1308c20">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-match-configured-pat-normalizebasepath-a1308c20">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-match-configured-pat-normalizebasepath-a1308c20" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-match-configured-pat-normalizebasepath-a1308c20" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #4 (https://github.com/solnikhil/umami/pull/4)</strong> · Head SHA <code>1de043d9ec</code> · Receipt <code>rcpt_b1f5d9d5ee8ecc53</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>1de043d9ec</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-match-configured-pat-normalizebasepath-a1308c20" data-head="1de043d9ec4bff2c5cc37b127d504367152c735a">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-match-configured-pat-normalizebasepath-a1308c20">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-charts-renderdatelabels-428a8f5a">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#15</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-charts-renderdatelabels-428a8f5a</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/charts.ts:17</code> · <code>renderDateLabels</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsnjvgEq35w5fd6-&amp;open=AaKZUsnjvgEq35w5fd6-" target="_blank" rel="noopener noreferrer">AaKZUsnjvgEq35w5fd6- ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">2343</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">2342</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (16 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Unconfirmed · lines 17</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 23s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>6b3b24863c</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 22s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_bdd2ba0a03d34e</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>9 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/charts.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  1 passed (1) | Tests  9 passed (9) | Start at  22:04:14 | Duration  15.24s (import 59%, environment 28%, setup 10%, transform 2%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>6b3b24863c</code> vs <code>6b3b24863c</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_eb7cfb86dec10c88</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>6b3b24863c</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-44c93638bb6f0cae</code></div>
+          <div>Evidence SHA-256: <code>df1acb56448f1f632ee9a936b07ce01e6e2d5e0702f11c8603abe89bc6763af1</code></div>
+          <div>Patch SHA-256: <code>c334ebc4fe5b59de844d429acede7f885c58ccb99e9d504b1851e55b1857ae33</code></div>
+          <div>Receipt Digest: <code>428aac06415e2adc49288e23686adc5d4fd1a182386684bde827efc56413538f</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +22 / -1 (23 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/3" target="_blank" rel="noopener noreferrer">solnikhil/umami #3 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0774 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/charts.ts | 23 ++++++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-charts-renderdatelabels-428a8f5a" data-head-commit="6b3b24863c224b265327b4ff44140b85995d2bac" data-run-id="crew-s8786-charts-renderdatelabels-428a8f5a">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-charts-renderdatelabels-428a8f5a">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-charts-renderdatelabels-428a8f5a" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-charts-renderdatelabels-428a8f5a" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #3 (https://github.com/solnikhil/umami/pull/3)</strong> · Head SHA <code>6b3b24863c</code> · Receipt <code>rcpt_eb7cfb86dec10c88</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>6b3b24863c</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-charts-renderdatelabels-428a8f5a" data-head="6b3b24863c224b265327b4ff44140b85995d2bac">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-charts-renderdatelabels-428a8f5a">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="action_needed" data-candidate-key="crew-s8786-api-url-trimtrailingslash-ab6d22a6">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#16</span>
+          <span class="pill badge-action">Action Needed</span>
+          
+          <span class="mini-pill">run: <code>crew-s8786-api-url-trimtrailingslash-ab6d22a6</code></span>
+          <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+        </div>
+        <h2 class="card-title">Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</h2>
+        <div class="subline">Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S8786</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/api-url.ts:9</code> · <code>trimTrailingSlash</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUspcvgEq35w5fd7J&amp;open=AaKZUspcvgEq35w5fd7J" target="_blank" rel="noopener noreferrer">AaKZUspcvgEq35w5fd7J ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">3265</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">3264</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_string_length (16 evals)</span></div>
+        <div><span class="kv-k">Path Hit</span><span>Unconfirmed · lines 9</span></div>
+      </div>
+    </div>
+  </div>
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 13s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>bc0e5c3d5a</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 13s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_3ea7df9d4c4a4a</code> · verdict <strong>fixed</strong> · 1 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>5 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/api-url.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  1 passed (1) | Tests  5 passed (5) | Start at  22:00:48 | Duration  6.33s (environment 70%, setup 25%, transform 3%, tests 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>bc0e5c3d5a</code> vs <code>bc0e5c3d5a</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_149dc0d871f24a43</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>bc0e5c3d5a</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-a5816ebde6047abf</code></div>
+          <div>Evidence SHA-256: <code>7cc13d7e74e94a08faea5be5e1fb2ccb922888f109e8a365a3888653503c0c8c</code></div>
+          <div>Patch SHA-256: <code>914b1eb218ee74fa7123ecbf9670e4bba1425c825c1a212ce22f6a6b736a1d71</code></div>
+          <div>Receipt Digest: <code>5109a00c5c5cbe23c151c011b56f2146d16b5b4b45b98b0c64b307936a3e18ba</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +5 / -1 (6 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/2" target="_blank" rel="noopener noreferrer">solnikhil/umami #2 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.0502 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/api-url.ts | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="crew-s8786-api-url-trimtrailingslash-ab6d22a6" data-head-commit="bc0e5c3d5a6712937bb7e262ec5add2bfb9052e3" data-run-id="crew-s8786-api-url-trimtrailingslash-ab6d22a6">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="crew-s8786-api-url-trimtrailingslash-ab6d22a6">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="crew-s8786-api-url-trimtrailingslash-ab6d22a6" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="crew-s8786-api-url-trimtrailingslash-ab6d22a6" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #2 (https://github.com/solnikhil/umami/pull/2)</strong> · Head SHA <code>bc0e5c3d5a</code> · Receipt <code>rcpt_149dc0d871f24a43</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>bc0e5c3d5a</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="crew-s8786-api-url-trimtrailingslash-ab6d22a6" data-head="bc0e5c3d5a6712937bb7e262ec5add2bfb9052e3">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="crew-s8786-api-url-trimtrailingslash-ab6d22a6">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+    </section>
+
+    
+  <section class="panel" aria-label="Failure and Rejection Events">
+    <div class="section-head">
+      <div>
+        <h2>Failure &amp; Rejection Events (6)</h2>
+        <div class="subline">Per-event failures and rejections across runs (includes intermediate or recovered failures on runs that later verified, terminal run failures, and human rejections).</div>
+      </div>
+    </div>
+    <div class="rejected-list">
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Repair Attempt Failed</span>
+            <span class="mini-pill">run: <code>crew-s8786-usefilters-usefilters-09c1dbbf</code></span>
+            <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_typescript_s8786__src_components_hooks_usefilter</code></span>
+          </div>
+          <div class="muted small">
+            $0.0577 · 
+            4 steps · 
+            2026-12-21 22:43:26 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Independent evidence verification failed after attempt 1: {
+  &quot;findingId&quot;: &quot;sonar_typescript_s8786__src_components_hooks_usefilter&quot;,
+  &quot;ruleId&quot;: &quot;typescript:S8786&quot;,
+  &quot;source&quot;: &quot;sonarcloud&quot;,
+  &quot;total&quot;: 2,
+  &quot;passed&quot;: 1,
+  &quot;failed&quot;: 1,
+  &quot;results&quot;: [
+    {
+      &quot;name&quot;: &quot;typescript:S8786 static rule check at finding location&quot;,
+      &quot;kind&quot;: &quot;defect&quot;,
+      &quot;passed&quot;: false,
+      &quot;error&quot;: &quot;Super-linear regex literal /\\d+$/ still present (count=1, base=1) in src/components/hooks/useFilters.ts&quot;
+    },
+    {
+      &quot;name&quot;: &quot;module imports and loads without errors&quot;,
+      &quot;kind&quot;: &quot;regression&quot;,
+      &quot;passed&quot;: true
+    }
+  ]
+}</div>
+        <div class="muted small">Session: <code>sess_c7d1a76bc5d17961</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Differential Replay Rejected</span>
+            <span class="mini-pill">run: <code>crew-s8786-stdio-trimslashes-c7dadd5e</code></span>
+            <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+            
+            <span class="mini-pill">finding: <code>sonar_typescript_s8786__packages_mcp_src_stdio_ts__tri</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-21 22:41:58 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Replay rpl_7cc112134ec649 on head b754bb6c7bfd returned verdict &quot;not_reproduced_on_base&quot; (base reproduced=true, head fixed=true, public tests=false).</div>
+        <div class="muted small">Head: <code>b754bb6c7b</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Differential Replay Rejected</span>
+            <span class="mini-pill">run: <code>crew-s8786-http-trimslashes-460234d5</code></span>
+            <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+            
+            <span class="mini-pill">finding: <code>sonar_typescript_s8786__packages_api_client_src_http_t</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-21 22:37:31 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Replay rpl_bfffe74e15ff4d on head 5bfda9ca7f51 returned verdict &quot;not_reproduced_on_base&quot; (base reproduced=true, head fixed=true, public tests=false).</div>
+        <div class="muted small">Head: <code>5bfda9ca7f</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Differential Replay Rejected</span>
+            <span class="mini-pill">run: <code>crew-s8786-prisma-parsefilters-6a569025</code></span>
+            <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+            
+            <span class="mini-pill">finding: <code>sonar_typescript_s8786__src_lib_prisma_ts__parsefilter</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-21 22:27:40 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Replay rpl_f59babcb464047 on head 527175eaaf85 returned verdict &quot;not_reproduced_on_base&quot; (base reproduced=true, head fixed=true, public tests=false).</div>
+        <div class="muted small">Head: <code>527175eaaf</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Interrupted / Crash Before Completion</span>
+            <span class="mini-pill">run: <code>crew-s8786-share-excludesharefilterpa-74947e63</code></span>
+            <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_typescript_s8786__src_lib_share_ts__excludeshare</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-21 22:13:16 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Spend reservation res_21d829d09a254cc9 ($0.35) was never settled because the run was interrupted or crashed mid-attempt.</div>
+        
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Repair Attempt Failed</span>
+            <span class="mini-pill">run: <code>crew-s8786-params-parsepropertyfilters-14c3acf5</code></span>
+            <span class="mini-pill">state: nightwatch-trial-20261222-1h</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_typescript_s8786__src_lib_params_ts__parseproper</code></span>
+          </div>
+          <div class="muted small">
+            $0.0977 · 
+            9 steps · 
+            2026-12-21 22:12:58 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Independent evidence verification failed after attempt 1: {
+  &quot;findingId&quot;: &quot;sonar_typescript_s8786__src_lib_params_ts__parseproper&quot;,
+  &quot;ruleId&quot;: &quot;typescript:S8786&quot;,
+  &quot;source&quot;: &quot;sonarcloud&quot;,
+  &quot;total&quot;: 2,
+  &quot;passed&quot;: 1,
+  &quot;failed&quot;: 1,
+  &quot;results&quot;: [
+    {
+      &quot;name&quot;: &quot;typescript:S8786 static rule check at finding location&quot;,
+      &quot;kind&quot;: &quot;defect&quot;,
+      &quot;passed&quot;: false,
+      &quot;error&quot;: &quot;Super-linear regex literal /\\d+$/ still present (count=2, base=2) in src/lib/params.ts&quot;
+    },
+    {
+      &quot;name&quot;: &quot;module imports and loads without errors&quot;,
+      &quot;kind&quot;: &quot;regression&quot;,
+      &quot;passed&quot;: true
+    }
+  ]
+}</div>
+        <div class="muted small">Session: <code>sess_9561fee74f8dcaf7</code></div>
+      </div></div>
+  </section>
+  </div>
+  <script>
+  (function () {
+    const mode = "static";
+    const csrfMeta = document.querySelector('meta[name="nightwatch-csrf"]');
+    const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') || '' : '';
+
+    const filterBtns = Array.from(document.querySelectorAll('.js-filter-btn'));
+    const cards = Array.from(document.querySelectorAll('.candidate-card'));
+    for (const btn of filterBtns) {
+      btn.addEventListener('click', function () {
+        const target = btn.getAttribute('data-filter') || 'all';
+        for (const b of filterBtns) b.classList.toggle('is-active', b === btn);
+        for (const c of cards) {
+          const bucket = c.getAttribute('data-bucket') || '';
+          c.hidden = target !== 'all' && bucket !== target;
+        }
+      });
+    }
+
+    function showStatus(actionsEl, message, isError) {
+      const box = actionsEl.querySelector('.js-action-status');
+      if (!box) return;
+      box.hidden = false;
+      box.className = 'action-status js-action-status ' + (isError ? 'status-err' : 'status-ok');
+      box.textContent = message;
+    }
+
+    async function postAction(url, bodyObj) {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Nightwatch-CSRF': csrfToken,
+        },
+        body: JSON.stringify(bodyObj),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || ('HTTP ' + resp.status));
+      }
+      return data;
+    }
+
+    for (const actionsEl of Array.from(document.querySelectorAll('.card-actions'))) {
+      const approveDrawer = actionsEl.querySelector('.js-approve-drawer');
+      const rejectDrawer = actionsEl.querySelector('.js-reject-drawer');
+      const replayBtn = actionsEl.querySelector('.js-replay-btn');
+      const approveToggle = actionsEl.querySelector('.js-approve-toggle');
+      const rejectToggle = actionsEl.querySelector('.js-reject-toggle');
+      const approveSubmit = actionsEl.querySelector('.js-approve-submit');
+      const rejectSubmit = actionsEl.querySelector('.js-reject-submit');
+
+      for (const cancelBtn of Array.from(actionsEl.querySelectorAll('.js-drawer-cancel'))) {
+        cancelBtn.addEventListener('click', function () {
+          if (approveDrawer) approveDrawer.hidden = true;
+          if (rejectDrawer) rejectDrawer.hidden = true;
+        });
+      }
+
+      if (approveToggle && approveDrawer) {
+        approveToggle.addEventListener('click', function () {
+          if (rejectDrawer) rejectDrawer.hidden = true;
+          approveDrawer.hidden = !approveDrawer.hidden;
+        });
+      }
+
+      if (rejectToggle && rejectDrawer) {
+        rejectToggle.addEventListener('click', function () {
+          if (approveDrawer) approveDrawer.hidden = true;
+          rejectDrawer.hidden = !rejectDrawer.hidden;
+        });
+      }
+
+      if (replayBtn) {
+        replayBtn.addEventListener('click', async function () {
+          const key = replayBtn.getAttribute('data-key') || '';
+          const runId = actionsEl.getAttribute('data-run-id') || key;
+          if (mode === 'static' || window.location.protocol === 'file:') {
+            showStatus(
+              actionsEl,
+              'Offline static report. Run locally: npx tsx src/cli.ts replay --state-dir <stateDir> --run-id ' + runId,
+              false,
+            );
+            return;
+          }
+          replayBtn.disabled = true;
+          showStatus(actionsEl, 'Running live differential replay on frozen evidence bundle...', false);
+          try {
+            const data = await postAction('/api/morning/replay/' + encodeURIComponent(key), {});
+            const r = data.replay;
+            const summary =
+              'Replay ' + r.replayId +
+              ' complete · verdict: ' + r.differentialVerdict +
+              ' · receipt valid: ' + String(data.receiptVerification.valid) +
+              ' · base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
+              ' · head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
+              ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL');
+            showStatus(actionsEl, summary, r.differentialVerdict !== 'fixed');
+          } catch (err) {
+            showStatus(actionsEl, 'Replay failed: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            replayBtn.disabled = false;
+          }
+        });
+      }
+
+      if (approveSubmit) {
+        approveSubmit.addEventListener('click', async function () {
+          const check = actionsEl.querySelector('.js-approve-check');
+          const noteInput = actionsEl.querySelector('.js-approve-note');
+          if (!check || !check.checked) {
+            showStatus(actionsEl, 'Please tick the confirmation checkbox before marking the PR ready.', true);
+            return;
+          }
+          const key = approveSubmit.getAttribute('data-key') || '';
+          const head = approveSubmit.getAttribute('data-head') || '';
+          approveSubmit.disabled = true;
+          showStatus(actionsEl, 'Verifying live PR head SHA against receipt and marking draft PR ready...', false);
+          try {
+            const data = await postAction('/api/morning/approve/' + encodeURIComponent(key), {
+              confirm: true,
+              expectedHeadCommit: head,
+              note: noteInput ? noteInput.value : '',
+            });
+            showStatus(
+              actionsEl,
+              'Approved: PR #' + data.prNumber + ' marked ready for review (never merged). Audit ID: ' + data.decision.decisionId,
+              false,
+            );
+            if (approveDrawer) approveDrawer.hidden = true;
+            setTimeout(function () { window.location.reload(); }, 900);
+          } catch (err) {
+            showStatus(actionsEl, 'Approve refused: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            approveSubmit.disabled = false;
+          }
+        });
+      }
+
+      if (rejectSubmit) {
+        rejectSubmit.addEventListener('click', async function () {
+          const reasonEl = actionsEl.querySelector('.js-reject-reason');
+          const reason = reasonEl ? String(reasonEl.value || '').trim() : '';
+          if (!reason) {
+            showStatus(actionsEl, 'Please enter a rejection reason.', true);
+            return;
+          }
+          const key = rejectSubmit.getAttribute('data-key') || '';
+          rejectSubmit.disabled = true;
+          showStatus(actionsEl, 'Recording rejection in SQLite audit ledger...', false);
+          try {
+            const data = await postAction('/api/morning/reject/' + encodeURIComponent(key), {
+              reason: reason,
+            });
+            showStatus(
+              actionsEl,
+              'Rejected (PR stays ' + data.prState + '). Audit ID: ' + data.decision.decisionId,
+              false,
+            );
+            if (rejectDrawer) rejectDrawer.hidden = true;
+            setTimeout(function () { window.location.reload(); }, 900);
+          } catch (err) {
+            showStatus(actionsEl, 'Reject failed: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            rejectSubmit.disabled = false;
+          }
+        });
+      }
+    }
+  })();
+  </script>
+</body>
+</html>

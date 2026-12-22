@@ -2,8 +2,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { JsonObject } from '@future-agi/omega-core';
-import { freezeIndependentEvidence } from './evidence-freezer.js';
-import { publishOrReconcileGitHubDraftPr, promoteGitHubDraftPrIfReady } from './github-publisher.js';
+import { freezeIndependentEvidence, inferLegacyEvidenceKind } from './evidence-freezer.js';
+import {
+  promoteGitHubDraftPrIfReady,
+  publishOrReconcileGitHubDraftPr,
+  updateGitHubPrBody,
+} from './github-publisher.js';
 import { minimizeIndependentInput } from './input-minimizer.js';
 import { scoutSonarRepository } from './sonar-scout.js';
 import { sha256String } from './isolation.js';
@@ -16,6 +20,7 @@ import { executeBoundedRepair } from './tirion-runner.js';
 import type {
   AnalysisResult,
   CommitBoundReceipt,
+  ControllerLockHandle,
   DifferentialReplayResult,
   FrozenEvidenceBundle,
   PipelineConfig,
@@ -55,17 +60,30 @@ export function buildPrBodyMarkdown(params: {
   readonly prState: 'draft' | 'ready';
 }): string {
   const f = params.analysis.selectedFinding;
+  const evidenceKind = inferLegacyEvidenceKind({
+    evidenceKind: params.replay.evidenceKind ?? params.evidence.evidenceKind,
+    ruleId: f.ruleId,
+    findingId: f.findingId,
+    replayOutput: params.replay.base.independentEvidenceOutput,
+  });
+
+  const verificationLine =
+    evidenceKind === 'behavioral_replay'
+      ? `- **Differential Replay Verdict:** \`${params.replay.differentialVerdict}\` (base reproduced defect: ${!params.replay.base.independentEvidencePassed}, head fixed: ${params.replay.head.independentEvidencePassed}, public protected tests passed: ${params.replay.head.publicTestsPassed})`
+      : `- **Verification Result:** static re-check: ${params.replay.differentialVerdict === 'fixed' ? 'flagged construct removed' : `verdict ${params.replay.differentialVerdict}`}; public tests ${params.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${params.sonar.status === 'passed' ? 'OK' : params.sonar.status}`;
+
   const lines: string[] = [
     `## Nightwatch Replay Candidate (${params.prState.toUpperCase()})`,
     ``,
     `- **Run ID:** \`${params.runId}\``,
+    `- **Evidence Kind:** \`${evidenceKind}\``,
     `- **Finding:** \`${f.findingId}\` — ${f.title}`,
     `- **File / Symbol:** \`${f.file}:${f.line}\` (\`${f.symbol}\`)`,
     `- **Commits:** \`${params.analysis.baseCommit.slice(0, 12)}\` -> \`${(params.repair.headCommit ?? '').slice(0, 12)}\``,
     `- **Frozen Evidence SHA-256:** \`${params.evidence.evidenceSha256}\``,
-    `- **Differential Replay Verdict:** \`${params.replay.differentialVerdict}\` (base reproduced defect: ${!params.replay.base.independentEvidencePassed}, head fixed: ${params.replay.head.independentEvidencePassed}, public protected tests passed: ${params.replay.head.publicTestsPassed})`,
+    verificationLine,
     `- **Protected Tests Preserved:** ${params.replay.protectedTestsAudit.passed} (+${params.replay.protectedTestsAudit.additiveTestFiles.length} additive)`,
-    `- **Sonar PR Candidate Gate:** \`${params.sonar.status}\` — ${params.sonar.reason}`,
+    `- **Sonar PR Candidate Gate:** \`${params.sonar.status}\`${params.sonar.commitBound && params.sonar.analyzedCommitSha ? ` (SHA-bound to \`${params.sonar.analyzedCommitSha.slice(0, 12)}\`)` : ''} — ${params.sonar.reason}`,
   ];
   if (f.source === 'sonarcloud') {
     lines.push('', '### SonarCloud Metadata');
@@ -89,11 +107,26 @@ export function buildPrBodyMarkdown(params: {
   if (params.evidence.minimization) {
     const m = params.evidence.minimization;
     lines.push('', '### Automatic Input Minimization');
-    lines.push(`- **Strategy:** \`${m.strategy}\``);
-    lines.push(`- **Seed \u2192 Minimal:** \`${m.seedInput}\` \u2192 \`${m.minimalInput}\``);
-    if (m.minimalBoundaryNeighbor !== null) lines.push(`- **Boundary Neighbor:** \`${m.minimalBoundaryNeighbor}\``);
-    lines.push(`- **Evaluations:** ${m.evaluationsCount}`);
-    lines.push(`- **Path Lines Hit:** ${m.pathLinesHit.join(', ')}`);
+    if (m.status === 'not_applicable' || m.strategy === 'not_applicable') {
+      lines.push('- **Status:** `not_applicable`');
+      lines.push(`- **Reason:** ${m.notApplicableReason ?? m.oracleDescription}`);
+    } else if (m.strategy === 's8786_superlinear_growth' && m.s8786Growth) {
+      const g = m.s8786Growth;
+      lines.push(`- **Strategy:** \`${m.strategy}\` (probe mode: \`${g.probeMode}\`)`);
+      lines.push(`- **Target:** \`${g.targetLabel}\` (regex \`${g.regexLiteral}\`)`);
+      lines.push(`- **Adversarial Input Template:** \`${g.inputTemplate}\``);
+      lines.push(
+        `- **Measured Timing Ladder (5-run medians):** ${g.measurements.map((pt) => `n=${pt.inputLength}: ${pt.medianMs.toFixed(2)}ms`).join(', ')}`,
+      );
+      lines.push(`- **Median Growth Ratio:** ${g.medianGrowthRatio}x (ratios: [${g.growthRatios.map((r) => `${r}x`).join(', ')}])`);
+      lines.push(`- **Evaluations:** ${m.evaluationsCount}`);
+    } else {
+      lines.push(`- **Strategy:** \`${m.strategy}\``);
+      lines.push(`- **Seed \u2192 Minimal:** \`${m.seedInput}\` \u2192 \`${m.minimalInput}\``);
+      if (m.minimalBoundaryNeighbor !== null) lines.push(`- **Boundary Neighbor:** \`${m.minimalBoundaryNeighbor}\``);
+      lines.push(`- **Evaluations:** ${m.evaluationsCount}`);
+      lines.push(`- **Path Lines Hit:** ${m.pathLinesHit.join(', ')}`);
+    }
   }
   if (params.analysis.timezoneAudit) {
     lines.push('', '### Independent Timezone Audit Note', params.analysis.timezoneAudit.rationale);
@@ -112,6 +145,34 @@ import { DatabaseSync } from 'node:sqlite';
 
 // Local OS-backed exclusion only. No workflow state lives in the lock database.
 // A forced process exit releases SQLite's writer lock without a PID timeout.
+export function acquireControllerLock(stateDir: string): ControllerLockHandle {
+  const resolvedDir = path.resolve(stateDir);
+  fs.mkdirSync(resolvedDir, { recursive: true });
+  const lockPath = path.resolve(resolvedDir, 'controller-lock.sqlite');
+  const lock = new DatabaseSync(lockPath);
+  let closed = false;
+  try {
+    lock.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
+  } catch (cause) {
+    lock.close();
+    throw new Error('Cannot acquire exclusive controller lock', { cause });
+  }
+  return {
+    stateDir: resolvedDir,
+    lockPath,
+    close(): void {
+      if (closed) return;
+      closed = true;
+      try {
+        lock.exec('ROLLBACK');
+      } catch {
+        // ignore rollback error on close
+      }
+      lock.close();
+    },
+  };
+}
+
 export async function runNightwatchPipeline(config: PipelineConfig): Promise<PipelineRunSummary> {
   if (config.repairDriver === 'deterministic_test_patch' && process.env.VITEST !== 'true') {
     throw new Error('Fixture repairs are available only in the test suite');
@@ -119,14 +180,15 @@ export async function runNightwatchPipeline(config: PipelineConfig): Promise<Pip
   if (config.runId !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(config.runId)) {
     throw new Error('Invalid run identifier');
   }
-  fs.mkdirSync(config.stateDir, {recursive:true});
-  const lock = new DatabaseSync(path.resolve(config.stateDir, 'controller-lock.sqlite'));
+  const resolvedState = path.resolve(config.stateDir);
+  if (
+    config.existingControllerLock &&
+    path.resolve(config.existingControllerLock.stateDir) === resolvedState
+  ) {
+    return await runExclusivePipeline(config);
+  }
+  const lock = acquireControllerLock(resolvedState);
   try {
-    try {
-      lock.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE');
-    } catch (cause) {
-      throw new Error('Cannot acquire exclusive controller lock', {cause});
-    }
     return await runExclusivePipeline(config);
   } finally {
     lock.close();
@@ -148,13 +210,29 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
   const tirionModel = config.tirionModel ?? 'claude-haiku-4-5-20251001';
   const repairDriver = config.repairDriver ?? 'tirion';
 
-  const processRegistry = new ProcessTreeRegistry();
-  const uninstallCleanup = installShutdownCleanup(processRegistry);
+  const processRegistry = new ProcessTreeRegistry({
+    onRegister: config.onProcessRegistered,
+    onUnregister: config.onProcessUnregistered,
+  });
+  const uninstallCleanup =
+    config.manageProcessSignals === false
+      ? () => {}
+      : installShutdownCleanup(processRegistry);
+  const onAbortSignal = () => {
+    void processRegistry.terminateAll('pipeline-abort-signal');
+  };
+  config.abortSignal?.addEventListener('abort', onAbortSignal, { once: true });
   const ledger = new NightwatchLedgerStore(path.join(stateDir, 'nightwatch-ledger.sqlite'));
   const omega = await OmegaCheckpointEngine.open(stateDir);
 
   let omegaRunId = '';
   let claimedStartedAt: string | undefined;
+
+  const assertNotAborted = () => {
+    if (config.abortSignal?.aborted) {
+      throw new Error('Pipeline aborted by shift timeout or stop signal.');
+    }
+  };
 
   const maybeDelay = async (stage: PipelineStage) => {
     const ms = config.stageDelayMs?.[stage];
@@ -224,34 +302,43 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
     if (state.stagePayloads.analyzed) {
       analysis = state.stagePayloads.analyzed as unknown as AnalysisResult;
     } else {
+      assertNotAborted();
       await maybeDelay('analyzed');
-      const useSonarScout = config.findingSource === 'sonarcloud' || (config.findingSource === undefined && Boolean(config.sonarProjectKey));
       let baseAnalysis: AnalysisResult;
-      if (useSonarScout) {
-        baseAnalysis = await scoutSonarRepository({
-          repoRoot,
-          hostUrl: config.sonarHostUrl,
-          projectKey: config.sonarProjectKey,
-          branch: config.sonarBranch,
-          token: config.sonarToken,
-          preferredRule: config.preferredSonarRule,
-          preferredFile: config.preferredTargetFile,
-          fetchImpl: config.fetchImpl,
-        });
+      if (config.preselectedAnalysis) {
+        baseAnalysis = config.preselectedAnalysis;
       } else {
-        baseAnalysis = analyzeUmamiRepository(repoRoot);
+        const useSonarScout = config.findingSource === 'sonarcloud' || (config.findingSource === undefined && Boolean(config.sonarProjectKey));
+        if (useSonarScout) {
+          baseAnalysis = await scoutSonarRepository({
+            repoRoot,
+            hostUrl: config.sonarHostUrl,
+            projectKey: config.sonarProjectKey,
+            branch: config.sonarBranch,
+            token: config.sonarToken,
+            preferredRule: config.preferredSonarRule,
+            preferredFile: config.preferredTargetFile,
+            fetchImpl: config.fetchImpl,
+          });
+        } else {
+          baseAnalysis = analyzeUmamiRepository(repoRoot);
+        }
       }
-      const coverageDir = path.join(stateDir, 'v8-coverage', runId);
-      const primaryTest = baseAnalysis.selectedFinding.targetTestFile ?? baseAnalysis.publicTestCoverage[0]?.testFile ?? 'src/lib/date.test.ts';
-      const liveV8Coverage = await captureLiveV8Coverage({
-        worktreeDir: repoRoot,
-        reportsDirectory: coverageDir,
-        testFile: primaryTest,
-        targetFile: baseAnalysis.selectedFinding.file,
-        findingLine: baseAnalysis.selectedFinding.line,
-        processRegistry,
-      });
-      analysis = { ...baseAnalysis, liveV8Coverage };
+      if (baseAnalysis.liveV8Coverage) {
+        analysis = baseAnalysis;
+      } else {
+        const coverageDir = path.join(stateDir, 'v8-coverage', runId);
+        const primaryTest = baseAnalysis.selectedFinding.targetTestFile ?? baseAnalysis.publicTestCoverage[0]?.testFile ?? 'src/lib/date.test.ts';
+        const liveV8Coverage = await captureLiveV8Coverage({
+          worktreeDir: repoRoot,
+          reportsDirectory: coverageDir,
+          testFile: primaryTest,
+          targetFile: baseAnalysis.selectedFinding.file,
+          findingLine: baseAnalysis.selectedFinding.line,
+          processRegistry,
+        });
+        analysis = { ...baseAnalysis, liveV8Coverage };
+      }
       if (await checkpointAndCheckStop('analyzed', asJson(analysis))) {
         return {
           runId,
@@ -331,6 +418,7 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
     if (state.stagePayloads.repaired) {
       repair = state.stagePayloads.repaired as unknown as RepairOutcome;
     } else {
+      assertNotAborted();
       await maybeDelay('repaired');
       repair = await executeBoundedRepair({
         runId,
@@ -344,12 +432,14 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
         processRegistry,
         maxBudgetUsd,
         perAttemptReserveUsd,
+        shiftBudgetCapUsd: config.shiftBudgetCapUsd,
         maxAttempts,
         maxModelRequests,
         attemptTimeoutSec,
         tirionProviderProfile,
         tirionModel,
         repairDriver,
+        abortSignal: config.abortSignal,
         quickVerify: async (wtDir) => {
           const r = await runIndependentEvidenceCheck({
             worktreeDir: wtDir,
@@ -560,6 +650,8 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
         expectedHeadCommit: repair.headCommit ?? undefined,
         pollAttempts: config.sonarPollAttempts,
         pollIntervalMs: config.sonarPollIntervalMs,
+        initialDelayMs: config.sonarInitialDelayMs,
+        signal: config.abortSignal,
         fetchImpl: config.fetchImpl,
       });
       const readiness = evaluateCandidateReadiness({
@@ -576,6 +668,23 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
         promoteGitHubDraftPrIfReady({ repoFullName: prCandidate.repoFullName, prNumber: prCandidate.prNumber, readiness });
       }
       const finalBody = buildPrBodyMarkdown({ runId, analysis, evidence, repair, replay, sonar, prState: finalPrState });
+      if (
+        prCandidate.publishMode === 'github_draft_pr' &&
+        prCandidate.prNumber &&
+        prCandidate.repoFullName &&
+        config.githubReconcileOnly !== true
+      ) {
+        try {
+          updateGitHubPrBody({
+            repoFullName: prCandidate.repoFullName,
+            prNumber: prCandidate.prNumber,
+            bodyMarkdown: finalBody,
+            cwd: repair.worktreeDir,
+          });
+        } catch {
+          // Non-fatal: PR body refresh failure must not lose the verified receipt
+        }
+      }
       ledger.updatePrCandidateEvaluation(prCandidate.idempotencyKey, { prState: finalPrState, sonarStatus: sonar.status, bodyMarkdown: finalBody });
       prCandidate = { ...prCandidate, prState: finalPrState, sonarStatus: sonar.status, bodyMarkdown: finalBody };
       if (await checkpointAndCheckStop('sonar_evaluated', asJson(sonar))) {
@@ -703,6 +812,7 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
     }
     throw err;
   } finally {
+    config.abortSignal?.removeEventListener('abort', onAbortSignal);
     await processRegistry.terminateAll('pipeline-finalize');
     uninstallCleanup();
     ledger.close();

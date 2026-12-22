@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { resolveExecutable } from './executable-resolver.js';
+import { fetchWithRateLimitBackoff, interruptibleSleep } from './rate-limit.js';
 import { mapPublicTestCoverage } from './umami-analyzer.js';
 import type {
   AnalysisResult,
@@ -103,10 +104,14 @@ export async function fetchSonarOpenIssues(options: {
   branch?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+  pageDelayMs?: number;
+  onRateLimitWait?: (waitMs: number, reason: string) => void | Promise<void>;
 }): Promise<{ issues: SonarRawIssue[]; total: number; analyzedBranchSha: string | null; branch: string }> {
   const hostUrl = (options.hostUrl ?? 'https://sonarcloud.io').replace(/\/$/, '');
   const { projectKey, token, branch, fetchImpl = fetch } = options;
   const timeoutMs = options.timeoutMs ?? 30000;
+  const pageDelayMs = options.pageDelayMs ?? (options.fetchImpl ? 0 : 250);
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -116,14 +121,19 @@ export async function fetchSonarOpenIssues(options: {
   }
 
   const fetchWithTimeout = async (url: string): Promise<Response> => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetchImpl(url, { headers, signal: controller.signal });
-      return res;
-    } finally {
-      clearTimeout(timer);
-    }
+    return fetchWithRateLimitBackoff(
+      url,
+      { headers },
+      {
+        fetchImpl,
+        timeoutMs,
+        maxRetries: 3,
+        baseDelayMs: options.fetchImpl ? 50 : 2_000,
+        maxDelayMs: 60_000,
+        signal: options.signal,
+        onRateLimitWait: options.onRateLimitWait,
+      },
+    );
   };
 
   // Fetch branch list to get analyzedBranchSha
@@ -158,6 +168,10 @@ export async function fetchSonarOpenIssues(options: {
   const maxPages = 10;
 
   for (let page = 1; page <= maxPages; page++) {
+    if (page > 1 && pageDelayMs > 0) {
+      const slept = await interruptibleSleep(pageDelayMs, { signal: options.signal });
+      if (!slept.completed) break;
+    }
     const branchParam = resolvedBranch ? `&branch=${encodeURIComponent(resolvedBranch)}` : '';
     const issuesUrl = `${hostUrl}/api/issues/search?componentKeys=${encodeURIComponent(projectKey)}&resolved=false&ps=${pageSize}&p=${page}${branchParam}`;
     const res = await fetchWithTimeout(issuesUrl);
