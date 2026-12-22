@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { redactSecrets } from './isolation.js';
+import { writeAtomic } from './crew/atomic.js';
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -51,7 +52,7 @@ export function exportRunsDir(input: RunsExportInput): string[] {
   const written: string[] = [];
   const put = (name: string, content: string) => {
     const p = path.join(dir, name);
-    fs.writeFileSync(p, redactForExport(content), 'utf8');
+    writeAtomic(p, redactForExport(content));
     written.push(p);
   };
   const log = fs.existsSync(input.shiftLogPath) ? fs.readFileSync(input.shiftLogPath, 'utf8') : '';

@@ -163,7 +163,7 @@ type PollContext = Context & {
   readonly send: (out: readonly Outgoing[]) => Promise<void>;
 };
 
-interface TerminalDecision {
+export interface TerminalDecision {
   readonly pr: number;
   readonly commit: string;
   readonly sonar: SonarWaitOutcome;

@@ -166,6 +166,7 @@ describe('real crew tools', () => {
       }),
     );
     expect(fs.readFileSync(result.reportPath, 'utf8')).toContain('publishing blocked: developer_agent_authored');
+    expect(fs.readFileSync(result.morningHtmlPath, 'utf8')).toContain('Incomplete recorded provenance');
     expect(fs.existsSync(path.join(stateDir, 'crew-tools', 'local-candidate'))).toBe(false);
   });
 

@@ -14,6 +14,7 @@ import { CrewMailbox, type CrewRole } from './mailbox.js';
 import type { CrewMessage } from './messages.js';
 import * as fixer from './roles/fixer.js';
 import * as publisher from './roles/publisher.js';
+import { crewReportPaths, writeCrewReports } from './roles/reporter.js';
 import type { Outgoing, RoleContext } from './roles/role.js';
 import * as scout from './roles/scout.js';
 import * as verifier from './roles/verifier.js';
@@ -41,7 +42,10 @@ export interface CrewConfig extends Omit<ControllerConfig, 'log' | 'owner'> {
 
 export interface CrewRunResult extends ControllerResult {
   readonly reportPath: string;
+  readonly morningHtmlPath: string;
+  readonly morningJsonPath: string;
   readonly logPath: string;
+  readonly exportedPaths?: readonly string[];
 }
 
 type Role = 'scout' | 'fixer' | 'verifier' | 'publisher';
@@ -88,11 +92,9 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     const { service, notBefore, reason } = pauses.pause(error, now());
     log.write(role, jobId, 'paused', `${service} limited, not before ${new Date(notBefore).toISOString()}: ${reason}`);
   };
-  const reportPath = file('crew-report.md');
-
   const send = async (from: CrewRole, out: readonly Outgoing[]): Promise<void> => {
     for (const { to, message, why } of out) {
-      const { created } = await mailbox.send(from, to, message);
+      const { created } = await mailbox.send(from, to, message, why);
       const commit = message.commit ? ` ${message.commit.slice(0, 10)}` : '';
       if (created) log.write(from, message.jobId, 'handoff', `${from} -> ${to}: ${message.kind}${commit} because ${why}`);
     }
@@ -205,21 +207,13 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
         await mailbox.escalateDeadLetters();
         await watcher.sendDriftAlarms();
         watcher.finish();
-        const outcomes = (await mailbox.deliveries())
-          .filter((d) => d.message.to.id === 'reporter' || d.message.to.id === 'watcher')
-          .map((d) => `- ${String(d.message.content)}${/"draft":true/.test(String(d.message.content)) ? ' (ready for review, left as draft)' : ''}`);
-        const waiting = Object.entries(waits.all()).map(([jobId, w]) => `- ${jobId}: PR #${w.pr} still waiting for SonarQube`);
-        fs.writeFileSync(reportPath, [
-          `# Crew run ${config.runId}`,
-          `ended: ${reason}`,
-          ...pauses.history().map((p) => `- ${p.service} paused until ${new Date(p.notBefore).toISOString()}: ${p.reason}`),
-          ...outcomes,
-          ...waiting,
-          '',
-        ].join('\n'));
+        await writeCrewReports({
+          stateDir: config.stateDir, runId: config.runId, startedAtMs, deadlineMs: config.deadlineMs, ended: reason,
+          capUsd: config.nightCapUsd, mailbox, journal, budget, pauses, waits,
+        });
       },
     },
     lease,
   );
-  return { ...result, reportPath, logPath: log.logPath };
+  return { ...result, ...crewReportPaths(config.stateDir), logPath: log.logPath };
 }
