@@ -21,18 +21,28 @@ export function isLegacyNotRunSummary(summary: string | undefined): boolean {
 const ENVIRONMENT_FAILURE =
   /spawn error|timed out after|\[nightwatch\] command timed out|Vitest CLI not available|ENOENT|EPERM|EACCES/i;
 const NO_TESTS = /no test files found|no tests found|no test suite found/i;
-const SOME_PASSED = /Tests\s+(?:\d+ failed \| )?[1-9]\d* passed/i;
+/** Vitest's own summary line, e.g. "      Tests  1 failed | 2 passed (3)". Anchored so test output cannot pose as it. */
+const SUMMARY = /^[ \t]*(Test Files|Tests)[ \t]+(\d+ [a-z]+(?: \| \d+ [a-z]+)*)[ \t]*\(\d+\)/gm;
+
+function reportedCounts(text: string): { failed: number; passed: number } {
+  const lines: Record<string, string> = {};
+  for (const match of text.matchAll(SUMMARY)) lines[match[1]!] = match[2]!; // the last summary wins
+  const count = (line: string, word: string) => Number(new RegExp(`(\\d+) ${word}`).exec(lines[line] ?? '')?.[1] ?? 0);
+  return { failed: count('Tests', 'failed'), passed: count('Tests', 'passed') };
+}
 
 /** Classifies one vitest invocation. exit 0 with no collected test is not_run, never pass. */
 export function classifyVitestRun(run: { exitCode: number; output: string }): TestRun {
   const text = run.output ?? '';
+  // Test results first: a failed or passing test that merely prints ENOENT is still a result.
+  const { failed, passed } = reportedCounts(text);
+  if (failed > 0) return { outcome: 'fail' };
+  if (passed > 0) return run.exitCode === 0 ? { outcome: 'pass' } : { outcome: 'fail' };
   if (ENVIRONMENT_FAILURE.test(text) || run.exitCode === -1 || run.exitCode === 127) {
     return notRun(`test environment problem (exit ${run.exitCode}): ${text.trim().slice(-160)}`);
   }
   if (NO_TESTS.test(text)) return notRun('vitest found no tests to run');
-  if (run.exitCode === 0) {
-    return SOME_PASSED.test(text) ? { outcome: 'pass' } : notRun('vitest exited 0 but reported no passing tests');
-  }
+  if (run.exitCode === 0) return notRun('vitest exited 0 but reported no passing tests');
   return { outcome: 'fail' };
 }
 

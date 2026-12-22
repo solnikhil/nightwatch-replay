@@ -66,6 +66,13 @@ describe('classifyVitestRun', () => {
     expect(classifyVitestRun({ exitCode: 1, output: '[nightwatch] command timed out after 90000ms' }).outcome).toBe('not_run');
     expect(classifyVitestRun({ exitCode: 127, output: 'Vitest CLI not available' }).outcome).toBe('not_run');
   });
+  it('reads the test summary before looking for environment errors', () => {
+    const failed = ' stderr | a.test.ts\nENOENT: no such file\n      Tests  1 failed (1)';
+    expect(classifyVitestRun({ exitCode: 1, output: failed }).outcome).toBe('fail');
+    const passed = 'EPERM: operation not permitted\n      Tests  2 skipped | 3 passed (5)';
+    expect(classifyVitestRun({ exitCode: 0, output: passed }).outcome).toBe('pass');
+    expect(classifyVitestRun({ exitCode: 1, output: 'Error: ENOENT\n      Tests  no tests' }).outcome).toBe('not_run');
+  });
   it('maps a real assertion failure to fail', () => {
     expect(classifyVitestRun({ exitCode: 1, output: ' FAIL  a.test.ts\n      Tests  1 failed | 2 passed (3)' }).outcome).toBe('fail');
   });
