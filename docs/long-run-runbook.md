@@ -1,6 +1,8 @@
 # Nightwatch Replay — Approved 6-Hour Unattended Shift Runbook (Windows, No Docker)
 
-> **Status:** Approved by Nikhil (**6h**, **`$8.00` total hard cap**, **`$0.35` per session**, **`--publish github`** draft PRs only, automatic random process-tree kill via **`recovery-proof run`**). **Prepared and preflight-verified — do NOT start until Astra reviews and launches.**
+> **Status:** Approved by Nikhil (**6h**, **`$8.00` total hard cap**, **`$0.35` per session**, **`--publish github`** draft PRs only, two cryptographically randomized process-tree kills between **30 and 300 minutes** via **`recovery-proof run --kills 2`**). **Prepared and preflight-verified — do NOT start until Astra reviews and launches.**
+
+> **Pre-Launch Evidence Integrity Correction:** Prior to launch, `docs/evidence/lanes-smoke-20261222/CORRECTION.md` corrected the earlier smoke provenance (`S2871` relabeled `developer_agent_authored` by Gemini Neon and downgraded to `static_recheck`), removed all finding-specific pre-written tests/tables from the shift path, blocked timing assertions from ever landing in PR diffs, and updated the kill schedule to 2 random kills across `30–300` minutes. Re-verified in `docs/evidence/lanes-smoke-fix-20261222/`.
 
 ---
 
@@ -13,15 +15,21 @@
 - **Publish Mode:** `--publish github --github-repo solnikhil/umami --github-base master` (draft PRs only; reuses existing open PRs via `gh pr list --head`; never merges, closes, or promotes)
 - **Work Lanes (`--lanes sonar,lane-a,lane-b --lane-schedule interleaved`):**
   1. **Sonar Public-Test Lane (`sonar_public_test`):** 27 eligible open SonarCloud candidates total (17 already have open draft PRs `#1`–`#17` reused at `$0.00` spend, 3 previously quarantined, ~7 remaining).
-  2. **Lane A (`lane_a_additive_test`):** **21 new candidates** ranked from SonarCloud `missing_public_test` issues (10 standalone non-UI/non-DB TypeScript modules ranked first, plus 11 UI/DB-coupled modules). Isolated additive test authoring counts toward the `$8.00` shift cap; pre-freeze validation enforces no source-text reading, passing negative control, base assertion failure, and V8 flagged-line coverage before freezing outside the worktree. Diff policy: **production <= 150 lines; additive regression test lines counted separately (<= 300 lines)**.
+  2. **Lane A (`lane_a_additive_test`):** **21 candidates** ranked from SonarCloud `missing_public_test` issues after removing all finding-specific pre-written tests and per-finding tables:
+     - **1 `template_generated`** (`s8786_exported_string_fn_timing@1.0.0`, `$0` authoring spend, timing-based check kept strictly as frozen controller evidence only — never committed to PR diff): `src/tracker/error-utils.ts#scrubErrorText`.
+     - **8 `typescript:S2871` auto-downgraded to `static_recheck`** (`$0` authoring spend; 1 Tirion repair session each; 6 standalone OpenAPI helpers + 2 framework-coupled): ordering preference with no recorded independent consumer/doc source in Umami.
+     - **12 `tirion_authored`** (require an isolated Tirion authoring session with spend counted against the `$8.00` cap + 1 Tirion repair session): **3 standalone** (`src/lib/errors/normalize.ts#normalizeError`, `src/openapi/coverage.ts#getExpectedPathParameters`, `src/openapi/infer.ts#getPathParameters`) and **9 framework/UI/DB-coupled** (4 `S7767` `.tsx` components, 4 `S8786` React/hook helpers, 1 `S8786` SQL query — expected to downgrade honestly to `static_recheck` if standalone validation fails).
+     - **Provenance & PR Test Policy:** Real shifts allow only `template_generated` (with template ID + version), `tirion_authored` (with session ID + cost), or explicit human-supplied `human_authored` (with named human author). `developer_agent_authored` is refused fail-closed under `--publish github`. No wall-clock / `performance.now()` test is ever committed to a PR diff. Diff policy: **production <= 150 lines; additive regression test lines counted separately (<= 300 lines)**.
   3. **Lane B (`lane_b_flaky_test`):** **6 default Umami suites** (`src/tracker/index.test.ts`, `src/tracker/popstate.test.ts`, `src/tracker/popstate-hash.test.ts`, `src/lib/date.test.ts`, `src/lib/two-factor/rate-limit.test.ts`, `src/lib/two-factor/totp.test.ts`) rerun `N=20` times each under `TZ=UTC` + timezone variants + shuffle-seed order checks. Existing test files are NEVER modified; test-file root causes emit diagnosis-only (`rerun_statistics`, no code PR), while source/setup root causes may be repaired and verified by `M=20` candidate reruns with `0` failures.
-- **Pull-the-Plug Durability:** Launched via `node dist/cli.js recovery-proof run` so one cryptographically randomized `taskkill /T /F` + clean resume + 5-invariant proof executes automatically during the shift.
+- **Pull-the-Plug Durability:** Launched via `node dist/cli.js recovery-proof run --min-kill-delay-min 30 --max-kill-delay-min 300 --kills 2` so **two** cryptographically randomized, stratified `taskkill /T /F` kills + clean resumes + 5-invariant proofs execute automatically across the 6-hour shift.
 
-### Observed Baseline from the 1-Hour Live Trial (`trial-20261222-1h`)
-- **Measured duration:** `59m 50.5s` (`21:59:15Z -> 22:59:06Z`, including 1 real `taskkill /T /F` crash + restart).
-- **Settled Tirion spend:** **`$1.0835`** across 21 attempts (~`$0.0516`/attempt with `claude-haiku-4-5-20251001`).
-- **Committed spend including unsettled crash reservation:** `$1.4335`.
-- **Queue vs 6h capacity:** Combining ~7 remaining Sonar public-test candidates + 21 Lane A candidates (each requiring authoring + validation + repair) + 6 Lane B suites (120+ isolated Vitest reruns plus TZ/order checks) provides **~34 active work items** (~3–6 hours of real wall-clock work under even spend pacing, comfortably inside the `$8.00` hard cap).
+### Honest Re-Estimate of Queue & Spend Capacity (6h @ `$8.00`, `$0.35`/session)
+- **Observed baseline from `trial-20261222-1h`:** `59m 50.5s`, `$1.0835` settled across 21 attempts (`~$0.0516`/attempt with `claude-haiku-4-5-20251001`; `$1.4335` committed including 1 unsettled crash reservation).
+- **Estimated sessions across all 3 lanes:**
+  - Sonar Public-Test lane (~7–10 active remaining candidates, 17 existing PRs reused at `$0.00`): **~10–14** Tirion repair sessions.
+  - Lane A (21 candidates): **12** Tirion authoring sessions (`tirion_authored`) + **0** authoring sessions for the 1 `template_generated` and 8 `S2871` auto-downgrades + **~21–28** Tirion repair sessions = **~33–40** Tirion sessions.
+  - Lane B (6 suites × `N=20` reruns + TZ/shuffle checks): **120+ isolated Vitest runs** (~25–40 min wall clock, `$0.00` Tirion spend unless a source/setup root cause triggers 1–2 repair sessions).
+- **Total active work & budget fit:** **~34–37 active items (~43–56 Tirion sessions)**. At `$0.05–$0.10`/session average, expected settled spend is **`~$2.50–$5.50`** (`~$3.20–$6.20` committed including up to 2 unsettled `$0.35` crash reservations), safely inside the **`$8.00`** hard cap. Under even spend pacing (`$1.33/hr`) plus SonarCloud PR gate polling (~1–2 min/PR), Lane B reruns, and 2 kill/resume cycles, the queue provides **~3.5–5.5 hours** of genuine work (cleanly exiting `stopped_queue_exhausted` if all candidates finish before the 6h deadline). Most Lane A candidates (all 8 `S2871` + most of the 9 React/DB-coupled items) will honestly report as `static_recheck` rather than `behavioral_replay`.
 
 ---
 
@@ -82,8 +90,9 @@ node dist/cli.js recovery-proof run `
   --tirion-model claude-haiku-4-5-20251001 `
   --sonar-poll-attempts 10 `
   --sonar-poll-interval-ms 12000 `
-  --min-kill-delay-sec 15 `
-  --max-kill-delay-sec 60
+  --min-kill-delay-min 30 `
+  --max-kill-delay-min 300 `
+  --kills 2
 ```
 
 > **Dry/Local-only alternative (zero GitHub pushes or PRs):** replace `--publish github --github-repo solnikhil/umami` with `--publish local`.
@@ -134,9 +143,14 @@ node dist/cli.js recovery-proof run `
   --sonar-branch master `
   --github-repo solnikhil/umami `
   --github-base master `
+  --lanes sonar,lane-a,lane-b `
+  --lane-schedule interleaved `
+  --flaky-runs 20 `
+  --flaky-candidate-runs 20 `
   --tirion-model claude-haiku-4-5-20251001 `
-  --min-kill-delay-sec 10 `
-  --max-kill-delay-sec 45
+  --min-kill-delay-min 30 `
+  --max-kill-delay-min 300 `
+  --kills 2
 ```
 
 ### Mode B: Real Machine Reboot / Physical Power-Loss Proof (Operator-Driven)
