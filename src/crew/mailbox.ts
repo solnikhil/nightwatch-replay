@@ -147,37 +147,28 @@ export class CrewMailbox {
    * closed. In that order a kill can only leave a duplicate, which the roles' recorded results absorb.
    */
   async giveBack(claim: ClaimedMessage, role: CrewRole, reason: string): Promise<void> {
-    const { from, content } = claim.delivery.message;
-    const [base = claim.deliveryId] = claim.deliveryId.split('~');
-    const copies = (await this.deliveries()).filter((d) => d.id.startsWith(`${base}~`)).length;
-    await this.store.appendDelivery(
-      {
-        id: `${base}~${copies + 1}`,
-        sessionId: this.sessionId,
-        requiresAck: true,
-        message: { from: ep(from.id), to: ep(role), intent: 'handoff', content, metadata: claim.delivery.message.metadata },
-      },
-      { caller: ep(from.id) },
-    );
-    await this.ack(claim.deliveryId, role, 'declined', `given back: ${reason}`);
+    await this.requeue(claim.delivery, role, `given back: ${reason}`, false);
   }
 
-  /** Only the controller lease holder may call this, before it starts dispatching work. */
-  async recoverClaims(): Promise<AgentMailboxDelivery[]> {
-    const all = await this.deliveries();
-    const byParent = new Map(all.filter((d) => d.parentDeliveryId).map((d) => [d.parentDeliveryId, d]));
-    for (const d of all.filter((d) => d.status === 'claimed')) {
-      if (!byParent.has(d.id)) {
-        const id = `${d.id}.resume`;
-        await this.store.appendDelivery({
-          id, sessionId: d.sessionId, message: d.message, requiresAck: d.requiresAck,
-          parentDeliveryId: d.id, threadId: id, attempts: Math.max(0, d.attempts - 1),
-          metadata: { ...d.metadata, recoveryRedeliveredFrom: d.id },
-        }, { caller: d.message.from });
-      }
-      await this.ack(d.id, d.message.to.id as CrewRole, 'declined', 'requeued after controller restart');
+  /** Only the lease holder may call this, at startup or after it has stopped dispatching. */
+  async recoverClaims(reason = 'controller restart'): Promise<AgentMailboxDelivery[]> {
+    for (const d of (await this.deliveries()).filter((d) => d.status === 'claimed')) {
+      await this.requeue(d, d.message.to.id as CrewRole, `requeued: ${reason}`, true);
     }
-    return (await this.deliveries()).filter((d) => d.status === 'queued' && d.metadata?.['recoveryRedeliveredFrom']);
+    return (await this.deliveries()).filter((d) => d.status === 'queued' && d.metadata?.['resumeFirst'] === true)
+      .sort((a, b) => String(b.metadata?.['interruptedAt']).localeCompare(String(a.metadata?.['interruptedAt'])));
+  }
+
+  private async requeue(d: AgentMailboxDelivery, role: CrewRole, why: string, resumeFirst: boolean): Promise<void> {
+    const id = `${d.id}.resume`;
+    if (!await this.store.getDelivery(id)) {
+      await this.store.appendDelivery({
+        id, sessionId: d.sessionId, message: d.message, requiresAck: d.requiresAck,
+        parentDeliveryId: d.id, threadId: id, attempts: Math.max(0, d.attempts - 1),
+        metadata: { ...d.metadata, recoveryRedeliveredFrom: d.id, resumeFirst, interruptedAt: d.claimedAt ?? d.updatedAt },
+      }, { caller: d.message.from });
+    }
+    await this.ack(d.id, role, 'declined', why);
   }
 
   /** Extends a claim while its role is still working. A dead process stops renewing and the claim lapses. */

@@ -58,7 +58,7 @@ describe('real process-tree kill of the crew in each role', () => {
         const box = await CrewMailbox.open(path.join(state, 'mailbox.json'), 'kill');
         await box.send('watcher', 'scout', { kind: 'tick', jobId: 'competing-tick', attempt: 1, reason: 'refresh' });
       }
-      const second = start([dir]);
+      const second = start(point === 'fixer-after-commit' ? [dir, '', 'grace'] : [dir]);
       const code = await Promise.race([second.exited, sleep(45_000).then(() => 'timeout' as const)]);
       if (code === 'timeout') killTree(second.child.pid!);
       expect(code).toBe(0);

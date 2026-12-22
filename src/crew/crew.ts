@@ -103,12 +103,12 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     }
   };
 
-  const dispatch = (role: Role, message: CrewMessage, context: RoleContext, report: (summary: string) => void): Promise<Outgoing[]> => {
+  const dispatch = (role: Role, message: CrewMessage, context: RoleContext, report: (summary: string) => void, replayOnly: boolean): Promise<Outgoing[]> => {
     if (role === 'scout') {
       const note = (jobId: string, text: string) => log.write('scout', jobId, 'skipped', text);
       return scout.handle(message, { ...context, tools: tools.scout, runId: config.runId, maxJobs: config.maxJobs, note, report });
     }
-    if (role === 'fixer') return fixer.handle(message, { ...context, tools: tools.fixer });
+    if (role === 'fixer') return fixer.handle(message, { ...context, tools: tools.fixer, replayOnly });
     if (role === 'verifier') return verifier.handle(message, { ...context, tools: tools.verifier });
     return publisher.handle(message, { ...context, tools: tools.publisher, waits });
   };
@@ -139,6 +139,7 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
   });
 
   const poll = async (context: RoleContext): Promise<boolean> => {
+    context.signal.throwIfAborted();
     const due = waits.due(now());
     if (!due || pauses.blocked(NEEDS.publisher, now())) return false;
     try {
@@ -161,8 +162,18 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
   };
 
   const deliver = async (role: Role, context: RoleContext, acceptNewFixerJobs: boolean, threadId?: string): Promise<boolean> => {
-    if (role === 'fixer' && (!acceptNewFixerJobs || budget.mustWait())) return false;
-    if (pauses.blocked(NEEDS[role], now())) return false;
+    context.signal.throwIfAborted();
+    let replayOnly = false;
+    if (role === 'fixer' && (!acceptNewFixerJobs || budget.mustWait() || pauses.blocked(NEEDS.fixer, now()))) {
+      // Pacing/grace constrain paid launches, not handing off a commit made before the kill.
+      if (!threadId) return false;
+      const interrupted = recovery.find((d) => d.threadId === threadId);
+      if (!interrupted) return false;
+      const { jobId, attempt } = validateMessage(interrupted.message.content);
+      if (await journal.result(jobId, `fix-a${attempt}`) === undefined && !await tools.fixer.findCommit(jobId, attempt)) return false;
+      replayOnly = true;
+    }
+    if (!replayOnly && pauses.blocked(NEEDS[role], now())) return false;
     const claim = await mailbox.claimNext(role, config.claimLeaseMs, new Date(now()).toISOString(), threadId);
     if (!claim) return false;
     context.signal.throwIfAborted();
@@ -173,7 +184,7 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
       const label = message.kind === 'tick' ? `Scout tick (${message.reason})`
         : message.kind === 'flaky_detected' ? `Flaky diagnosis for ${message.detection.suiteFile}` : message.kind;
       const work = () => guarded(role, message.jobId, () => log.measure(role, message.jobId, label, async (report) => {
-        const out = await dispatch(role, message, context, report);
+        const out = await dispatch(role, message, context, report, replayOnly);
         context.signal.throwIfAborted();
         await send(role, out);
         context.signal.throwIfAborted();
@@ -200,7 +211,6 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     const interrupted = recovery[0];
     if (interrupted) {
       const role = interrupted.message.to.id as Role;
-      if (role === 'fixer' && !ctx.acceptNewFixerJobs) return false;
       if (!await deliver(role, context, ctx.acceptNewFixerJobs, interrupted.threadId)) {
         // An invalid delivery may have been closed rather than dispatched.
         if ((await mailbox.deliveries()).some((d) => d.id === interrupted.id && d.status === 'queued')) {
@@ -247,7 +257,7 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
       step,
       trackIdle: (wait) => watcher.time('idle', wait),
       async onStop(reason) {
-        if (reason !== 'lease_lost' && lease.held()) await mailbox.recoverClaims();
+        if (reason !== 'lease_lost' && lease.held()) await mailbox.recoverClaims(reason);
       },
       async onStepError(failure) {
         if (!failure.giveUp || failure.jobId === '-') return;

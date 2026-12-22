@@ -38,7 +38,7 @@ export interface FixerTools {
   repair(input: FixInput): Promise<(Commit | FixCheck) & { readonly spendUsd: number }>;
 }
 
-export async function handle(message: CrewMessage, context: RoleContext & { readonly tools: FixerTools }): Promise<Outgoing[]> {
+export async function handle(message: CrewMessage, context: RoleContext & { readonly tools: FixerTools; readonly replayOnly?: boolean }): Promise<Outgoing[]> {
   if (message.kind !== 'fix_job' && message.kind !== 'retry_job') return [];
   const { jobId, attempt } = message;
   const failed = (reason: string): Outgoing[] => [
@@ -72,6 +72,7 @@ export async function handle(message: CrewMessage, context: RoleContext & { read
     return candidate(done, 'commit found from an interrupted run, no new session');
   }
 
+  if (context.replayOnly) throw new Error('interrupted Fixer result disappeared before replay; no new session started');
   const sessions = context.budget.sessions(jobId, attempt);
   if (sessions >= MAX_SESSIONS) return failed(`${sessions} sessions ended without a result; not spending again`);
   const job = await jobRecord(context, jobId);

@@ -121,6 +121,21 @@ describe('journal', () => {
     expect(await j.result('a', 's')).toBeUndefined();
   });
 
+  it('lets a restarted controller take over an orphaned journal step immediately', async () => {
+    const file = path.join(tmp(), 'j.jsonl');
+    const first = CrewJournal.open(file, 60_000);
+    await first.step('orphan', 'finished', () => 1);
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    // The old driver has no result, as if killed immediately after acquiring its step claim.
+    void first.step('orphan', 'open', () => { entered(); return new Promise<number>(() => {}); });
+    await started;
+    const second = CrewJournal.open(file, 60_000);
+    await second.recoverClaims();
+    expect(await second.step('orphan', 'open', () => 2)).toEqual({ result: 2, replayed: false });
+    expect(await second.step('orphan', 'finished', () => 3)).toEqual({ result: 1, replayed: true });
+  });
+
   it('refuses a step another driver left started until its lease passes', async () => {
     const file = path.join(tmp(), 'j.jsonl');
     const first = CrewJournal.open(file, 400);
