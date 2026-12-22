@@ -209,7 +209,7 @@ describe('budget', () => {
 });
 
 describe('lease', () => {
-  it('refuses to replace a live local process even after its heartbeat expires', () => {
+  it('refuses a live local holder until its lease expires, even if the PID is still in use', () => {
     const file = path.join(tmp(), 'lease.json');
     let now = 1_000;
     const a = RunLease.acquire(file, 'a', 1000, () => now);
@@ -217,8 +217,11 @@ describe('lease', () => {
     expect(a.renew()).toBe(true);
     now += 1500;
     expect(a.renew()).toBe(false);
-    expect(() => RunLease.acquire(file, 'b', 1000, () => now)).toThrow(LeaseHeldError);
+    // The saved PID is this live process, standing in for a recycled one.
+    const b = RunLease.acquire(file, 'b', 1000, () => now);
     a.release();
+    expect(b.held()).toBe(true);
+    b.release();
     expect(fs.existsSync(file)).toBe(false);
   });
 

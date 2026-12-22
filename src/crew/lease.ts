@@ -1,6 +1,6 @@
 /**
- * One-controller lease. A stale local PID can be taken over immediately, while remote and older leases
- * use their expiry. File changes are serialized by a process-scoped SQLite write lock.
+ * One-controller lease. An expired lease, or one whose local PID is dead, can be taken over immediately;
+ * remote and older leases last until they expire. File changes are serialized by a process-scoped SQLite write lock.
  * Omega's `claimWaitingWorkflowRun` is not used: it only claims a *waiting workflow run* (see docs/omega-crew-plan.md 0a).
  */
 import crypto from 'node:crypto';
@@ -44,10 +44,12 @@ const HOST = os.hostname();
 
 function liveHolder(current: LeaseFile, now: number): boolean {
   const { host, pid } = current;
+  // Expiry first: a crashed controller's PID can be recycled after a reboot, and an expired owner stops itself.
+  if (current.expiresAtMs <= now) return false;
   if (host === HOST && typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 0) {
     return pid === process.pid || isProcessAlive(pid);
   }
-  return current.expiresAtMs > now;
+  return true;
 }
 
 /** Serializes check-and-rename across processes without leaving a held lock when one is killed. */
