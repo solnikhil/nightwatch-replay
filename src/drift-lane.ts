@@ -702,63 +702,140 @@ export async function runDriftLane(params: {
   /** Stop after this many upstream steps (each step finishes every PR before the next begins). */
   readonly maxSteps?: number;
 }): Promise<DriftRunSummary> {
-  const gitDir = path.resolve(params.env.gitDir);
+  const stepper = new DriftStepper({
+    env: params.env,
+    ledger: params.ledger,
+    upstreamRef: params.upstreamRef,
+    onRecorded: params.onRecorded,
+  });
+  stepper.addSubjects(params.subjects);
+  const allSteps = stepper.pendingSteps();
+  const steps =
+    params.maxSteps === undefined ? allSteps : allSteps.slice(0, Math.max(0, Math.floor(params.maxSteps)));
   const outcomes: DriftOutcomeRecord[] = [];
   let checked = 0;
   let skipped = 0;
-
-  interface PrState {
-    readonly subject: DriftSubject;
-    readonly commits: Set<string>;
-    carry: CarryContext;
-  }
-  const states: PrState[] = [];
-  for (const subject of params.subjects) {
-    const cursor = params.ledger.getDriftCursor(subject.prId, subject.headCommit);
-    const start = cursor?.lastCommit ?? subject.baseCommit;
-    const commits = listUpstreamCommits({ gitDir, ref: params.upstreamRef, cursor: start });
-    let carry: CarryContext | undefined;
-    const prev = cursor ? params.ledger.getDriftOutcome(subject.prId, subject.headCommit, cursor.lastCommit) : null;
-    if (prev) {
-      carry = {
-        lastChecked: prev.upstreamCommit,
-        lastOutcome: prev.outcome === 'carried_forward' ? prev.carriedFromOutcome : prev.outcome,
-        lastExecutedCommit:
-          prev.outcome === 'carried_forward' ? (prev.carriedFromCommit ?? prev.upstreamCommit) : prev.upstreamCommit,
-        lastInconclusiveKind: prev.inconclusiveKind ?? null,
-      };
-    } else {
-      carry = { lastChecked: subject.baseCommit, lastOutcome: null, lastExecutedCommit: subject.baseCommit };
-    }
-
-    states.push({ subject, commits: new Set(commits), carry });
-  }
-
-  // Upstream order: every PR finishes one upstream step before any PR starts the next.
-  const chain = lines(gitOk(gitDir, ['rev-list', '--first-parent', '--reverse', params.upstreamRef]));
-  const rank = new Map(chain.map((c, i) => [c, i] as const));
-  const allSteps = [...new Set(states.flatMap((s) => [...s.commits]))].sort(
-    (a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0),
-  );
-  const steps =
-    params.maxSteps === undefined ? allSteps : allSteps.slice(0, Math.max(0, Math.floor(params.maxSteps)));
-
   for (const commit of steps) {
-    for (const state of states) {
+    const res = await stepper.runStep(commit);
+    checked += res.checked;
+    skipped += res.skippedAlreadyRecorded;
+    outcomes.push(...res.outcomes);
+  }
+  return { checked, skippedAlreadyRecorded: skipped, outcomes, stepsProcessed: steps.length };
+}
+
+/**
+ * Incremental form of the drift lane: PRs can be added at any time, the upstream ref can move, and one
+ * upstream step (every PR for one commit) runs per call. The shift loop and the drift command share it.
+ */
+export class DriftStepper {
+  private readonly gitDir: string;
+  private readonly states: Array<{
+    readonly subject: DriftSubject;
+    commits: Set<string>;
+    carry: CarryContext;
+  }> = [];
+
+  constructor(
+    private readonly params: {
+      readonly env: DriftEnvironment;
+      readonly ledger: NightwatchLedgerStore;
+      readonly upstreamRef: string;
+      readonly onRecorded?: (record: DriftOutcomeRecord) => void;
+    },
+  ) {
+    this.gitDir = path.resolve(params.env.gitDir);
+  }
+
+  /** Adds PRs not yet tracked (same PR id and head are ignored). Returns how many were new. */
+  addSubjects(subjects: readonly DriftSubject[]): number {
+    let added = 0;
+    for (const subject of subjects) {
+      if (this.states.some((s) => s.subject.prId === subject.prId && s.subject.headCommit === subject.headCommit)) {
+        continue;
+      }
+      const { ledger } = this.params;
+      const cursor = ledger.getDriftCursor(subject.prId, subject.headCommit);
+      const prev = cursor ? ledger.getDriftOutcome(subject.prId, subject.headCommit, cursor.lastCommit) : null;
+      const carry: CarryContext = prev
+        ? {
+            lastChecked: prev.upstreamCommit,
+            lastOutcome: prev.outcome === 'carried_forward' ? prev.carriedFromOutcome : prev.outcome,
+            lastExecutedCommit:
+              prev.outcome === 'carried_forward' ? (prev.carriedFromCommit ?? prev.upstreamCommit) : prev.upstreamCommit,
+            lastInconclusiveKind: prev.inconclusiveKind ?? null,
+          }
+        : { lastChecked: subject.baseCommit, lastOutcome: null, lastExecutedCommit: subject.baseCommit };
+      const commits = listUpstreamCommits({
+        gitDir: this.gitDir,
+        ref: this.params.upstreamRef,
+        cursor: cursor?.lastCommit ?? subject.baseCommit,
+      });
+      this.states.push({ subject, commits: new Set(commits), carry });
+      added += 1;
+    }
+    return added;
+  }
+
+  get subjectCount(): number {
+    return this.states.length;
+  }
+
+  /** Picks up commits that arrived on the upstream ref since the last call. Returns the new ones. */
+  refreshUpstream(): string[] {
+    const before = new Set(this.pendingSteps());
+    for (const state of this.states) {
+      for (const c of listUpstreamCommits({
+        gitDir: this.gitDir,
+        ref: this.params.upstreamRef,
+        cursor: state.carry.lastChecked,
+      })) {
+        state.commits.add(c);
+      }
+    }
+    return this.pendingSteps().filter((c) => !before.has(c));
+  }
+
+  /** Upstream commits still to process, oldest first (every PR finishes one step before the next begins). */
+  pendingSteps(): string[] {
+    if (this.states.length === 0) return [];
+    const chain = lines(gitOk(this.gitDir, ['rev-list', '--first-parent', '--reverse', this.params.upstreamRef]));
+    const rank = new Map(chain.map((c, i) => [c, i] as const));
+    return [...new Set(this.states.flatMap((s) => [...s.commits]))].sort(
+      (a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0),
+    );
+  }
+
+  async runStep(commit: string): Promise<{
+    checked: number;
+    skippedAlreadyRecorded: number;
+    outcomes: DriftOutcomeRecord[];
+  }> {
+    const outcomes: DriftOutcomeRecord[] = [];
+    let checked = 0;
+    let skipped = 0;
+    const { ledger } = this.params;
+    for (const state of this.states) {
       if (!state.commits.has(commit)) continue;
       const { subject } = state;
-      const existing = params.ledger.getDriftOutcome(subject.prId, subject.headCommit, commit);
+      const existing = ledger.getDriftOutcome(subject.prId, subject.headCommit, commit);
       let rec: DriftOutcomeRecord;
       if (existing) {
         skipped += 1;
         rec = existing;
       } else {
-        const fresh = await checkDrift({ env: params.env, subject, upstreamCommit: commit, carry: state.carry });
-        rec = params.ledger.recordDriftOutcome(fresh).record;
+        const fresh = await checkDrift({
+          env: this.params.env,
+          subject,
+          upstreamCommit: commit,
+          carry: state.carry,
+        });
+        rec = ledger.recordDriftOutcome(fresh).record;
         checked += 1;
         outcomes.push(rec);
-        params.onRecorded?.(rec);
+        this.params.onRecorded?.(rec);
       }
+      state.commits.delete(commit);
       state.carry = {
         lastChecked: rec.upstreamCommit,
         lastOutcome: rec.outcome === 'carried_forward' ? rec.carriedFromOutcome : rec.outcome,
@@ -767,6 +844,6 @@ export async function runDriftLane(params: {
         lastInconclusiveKind: rec.inconclusiveKind ?? null,
       };
     }
+    return { checked, skippedAlreadyRecorded: skipped, outcomes };
   }
-  return { checked, skippedAlreadyRecorded: skipped, outcomes, stepsProcessed: steps.length };
 }

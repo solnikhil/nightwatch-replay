@@ -767,6 +767,7 @@ export type ShiftPhase =
   | 'pacing_wait'
   | 'rate_limit_wait'
   | 'backoff_wait'
+  | 'watch_idle'
   | 'reporting'
   | 'completed'
   | 'stopped';
