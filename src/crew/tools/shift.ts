@@ -77,7 +77,7 @@ async function runLeasedShift(
   let watchState: ToolState | undefined;
   try {
     lease.verify(stateDir);
-    const run = openRun(stateDir, options.shiftId, durationMs);
+    const run = openRun(stateDir, options.shiftId, durationMs, options.budgetUsd);
     const { deadlineMs, startedAtMs } = run;
     const drift = Boolean(options.driftReceiptDirs?.length && options.driftUpstreamUrl && options.driftUpstreamRef);
     const extrasState = options.watch || drift ? new ToolState(stateDir) : undefined;

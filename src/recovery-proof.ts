@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveExecutable } from './executable-resolver.js';
 import { listOpenGitHubPrs, type OpenGitHubPrInfo } from './github-publisher.js';
+import { CREW_LEASE_RUN_ID, readCrewSnapshot } from './crew/recovery-snapshot.js';
 import { redactSecrets } from './isolation.js';
 import { scopedTirionPids } from './scoped-tirion.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
@@ -369,6 +370,15 @@ export async function captureRecoverySnapshot(params: {
     }
   }
 
+  const crew = await readCrewSnapshot(stateDir);
+  if (crew) {
+    shiftRun = crew.shiftRun;
+    spendReservations = [...spendReservations, ...crew.spendReservations];
+    omegaRuns.push(...crew.work);
+    ledgerPrCandidates = [...ledgerPrCandidates, ...crew.prCandidates];
+    activeWorkerLeases = [...activeWorkerLeases, ...crew.leases];
+  }
+
   const inspectTree = params.processTreeInspector ?? inspectLiveProcessTree;
   const inspectTirion = params.liveTirionInspector ?? listLiveTirionPids;
 
@@ -621,6 +631,11 @@ export function renderRecoveryProofMarkdown(proof: RecoveryProofVerification): s
     `- **Randomized Kill Delay:** ${formatDelayLabel(proof.killDelayMs)}`,
   ];
 
+  const executed = proof.executedKills ?? 0;
+  if (proof.plannedKills !== undefined && executed < proof.plannedKills) {
+    lines.push(`- **Kills:** ${executed}/${proof.plannedKills} planned kills executed — FAIL`);
+  }
+
   if (proof.plannedKills !== undefined && proof.plannedKills > 1) {
     const winLabel = proof.killWindowMin
       ? `[${proof.killWindowMin.min}m, ${proof.killWindowMin.max}m]`
@@ -774,7 +789,7 @@ async function waitForInFlightOrDelay(params: {
     );
     const hasInFlight =
       hasNewUnsettled ||
-      snap.activeWorkerLeases.length > 0 ||
+      snap.activeWorkerLeases.some((l) => l.runId !== CREW_LEASE_RUN_ID) ||
       snap.omegaRuns.some((r) => r.status === 'running');
     if (hasInFlight) {
       activeObserved = true;
@@ -1016,7 +1031,7 @@ export async function runAutomatedRecoveryProof(
 
   const verification: RecoveryProofVerification = {
     verifiedAt: new Date().toISOString(),
-    passed: cycles.length > 0 && cycles.every((c) => c.passed),
+    passed: cycles.length === resolved.kills && cycles.every((c) => c.passed),
     mode: 'automated_taskkill',
     killDelayMs: finalCycle?.plannedDelayMs ?? plannedKillDelaysMs[0] ?? null,
     killedPid: finalCycle?.killedPid ?? null,
