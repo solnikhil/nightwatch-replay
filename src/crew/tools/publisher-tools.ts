@@ -14,8 +14,8 @@ import {
 } from '../../github-publisher.js';
 import { evaluateCandidateReadiness } from '../../receipt.js';
 import { evaluateSonarPrCandidateGate } from '../../sonar-gate.js';
-import type { SonarGateResult } from '../../types.js';
 import { limitedSync, limitFrom } from '../limits.js';
+import { SonarGateStore } from '../sonar-gates.js';
 import { crewMarker, type PublisherTools } from '../roles/publisher.js';
 import { publishBranch, publishesToGitHub, type CrewToolsConfig, type ToolState } from './shared.js';
 import type { Verification } from './verifier-tools.js';
@@ -35,11 +35,12 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
       execFileSync(resolveExecutable('gh'), args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 }));
   const gh = (args: string[], cwd: string): string => limitedSync('github', () => raw(args, cwd));
   const cwd = state.mirrorDir;
-  const gates = new Map<string, SonarGateResult>();
+  const gates = new SonarGateStore(state.stateDir);
 
   const view = (pr: number) =>
-    JSON.parse(gh(['pr', 'view', String(pr), '--repo', repo, '--json', 'body,headRefOid,headRefName'], cwd)) as {
+    JSON.parse(gh(['pr', 'view', String(pr), '--repo', repo, '--json', 'body,headRefOid,headRefName,isDraft'], cwd)) as {
       body: string;
+      isDraft: boolean;
       headRefOid: string;
       headRefName: string;
     };
@@ -89,22 +90,27 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
       return { pr: result.prNumber };
     },
 
-    async updateBody(pr, body) {
-      ours(pr);
-      updateGitHubPrBody({ repoFullName: repo, prNumber: pr, bodyMarkdown: body, cwd, ghRunner: gh });
+    async updateBody(pr, body, commit) {
+      const found = ours(pr);
+      if (commit !== undefined && found.headRefOid !== commit) throw new Error(`PR #${pr} no longer points at ${commit}`);
+      if (found.body !== body) updateGitHubPrBody({ repoFullName: repo, prNumber: pr, bodyMarkdown: body, cwd, ghRunner: gh });
     },
 
     async markReady(pr, commit) {
       const found = ours(pr);
+      if (found.headRefOid !== commit) throw new Error(`PR #${pr} no longer points at ${commit}`);
       const { replay } = verified(found.jobId, commit);
-      const sonar = gates.get(`${pr}:${commit}`);
-      if (!sonar) throw new Error(`no SonarQube result for PR #${pr} at ${commit}`);
+      const sonar = gates.latest(pr, commit)?.result;
+      if (sonar?.expectedHeadCommit !== commit || sonar.pullRequestKey !== String(pr)) {
+        throw new Error(`no SonarQube result for PR #${pr} at ${commit}`);
+      }
       const readiness = evaluateCandidateReadiness({
         replay,
         sonar,
         baseCommit: replay.baseCommit,
         headCommit: found.headRefOid,
       });
+      if (readiness.ready && found.isDraft === false) return; // A previous attempt already promoted it.
       const promoted = promoteGitHubDraftPrIfReady({ repoFullName: repo, prNumber: pr, readiness, cwd, ghRunner: gh });
       if (!promoted.promoted) throw new Error(`not ready: ${promoted.reason}`);
     },
@@ -119,12 +125,15 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
         fetchImpl: config.fetchImpl,
         signal,
       });
-      const limit = result.status === 'unavailable' ? limitFrom('sonarqube', result.reason ?? '') : undefined;
-      if (limit) throw limit;
-      gates.set(`${pr}:${commit}`, result);
-      // A pass for some other commit is not a pass.
+      // A pass for some other commit is not a pass, including in the persisted history.
       const bound = result.commitBound && result.analyzedCommitSha === commit;
-      return result.status === 'passed' && !bound ? { ...result, status: 'unavailable' } : result;
+      const gate = result.status === 'passed' && !bound
+        ? { ...result, status: 'unavailable' as const, recommendedPrState: 'draft' as const }
+        : result;
+      const { sequence } = gates.append(pr, commit, gate);
+      const limit = gate.status === 'unavailable' ? limitFrom('sonarqube', gate.reason) : undefined;
+      if (limit) throw limit;
+      return { ...gate, evaluationSequence: sequence };
     },
   };
 }
