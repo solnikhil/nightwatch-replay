@@ -112,7 +112,12 @@ describe('old rows are read, not rewritten', () => {
     expect(publicOutcome({ publicTestsPassed: true, publicTestsSummary: 'Tests 3 passed' })).toBe('pass');
     expect(publicOutcome({ publicTestsPassed: false })).toBe('fail');
     expect(publicOutcome({ publicTestsPassed: false, publicTestsOutcome: 'not_run' })).toBe('not_run');
-    expect(receiptPublicOutcome({ headPublicTestsPassed: true })).toBe('pass');
+    const receipt = { headPublicTestsPassed: true, headCommit: 'abc' };
+    expect(receiptPublicOutcome(receipt)).toBe('unknown');
+    const head = { commit: 'abc', publicTestsPassed: true, publicTestsSummary: 'No test files specified.' };
+    expect(receiptPublicOutcome(receipt, { head })).toBe('not_run');
+    expect(receiptPublicOutcome(receipt, { head: { ...head, publicTestsSummary: 'Tests 3 passed' } })).toBe('pass');
+    expect(receiptPublicOutcome(receipt, { head: { ...head, commit: 'other' } })).toBe('unknown');
     expect(receiptPublicOutcome({ headPublicTestsPassed: false, headPublicTestsOutcome: 'not_run' })).toBe('not_run');
   });
   it('treats an empty additive list that "passed" as not_run', () => {

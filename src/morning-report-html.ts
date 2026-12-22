@@ -455,6 +455,10 @@ function renderReplayAndTests(card: MorningCandidateCard): string {
     pubPillClass = 'badge-warn';
     pubPillText = 'NOT RUN';
     pubCountText = 'Not run';
+  } else if (pt.outcome === 'unknown') {
+    pubPillClass = 'badge-warn';
+    pubPillText = 'UNKNOWN';
+    pubCountText = 'Unknown (old receipt)';
   } else if (pt.passed === true) {
     pubPillClass = 'badge-pass';
     pubPillText = 'PASS';
@@ -466,7 +470,7 @@ function renderReplayAndTests(card: MorningCandidateCard): string {
   const sonarSummary = card.sonarGate.status === 'passed' ? 'OK' : (card.sonarGate.status ?? 'unavailable');
   const verdictFooter = isBehavioral
     ? `Replay <code>${safeText(r.replayId ?? 'Missing')}</code> · verdict <strong>${safeText(r.verdict ?? 'Missing')}</strong> · ${r.historyCount} total runs`
-    : `static re-check: flagged construct ${r.headEvidencePassed ? 'removed' : 'still present'}; public tests ${pt.outcome === 'not_run' ? 'not run' : pt.passed ? 'pass' : 'fail'}; Sonar gate ${safeText(sonarSummary)} · check <code>${safeText(r.replayId ?? 'Missing')}</code>`;
+    : `static re-check: flagged construct ${r.headEvidencePassed ? 'removed' : 'still present'}; public tests ${pt.outcome === 'not_run' ? 'not run' : pt.outcome === 'unknown' ? 'unknown (old receipt)' : pt.passed ? 'pass' : 'fail'}; Sonar gate ${safeText(sonarSummary)} · check <code>${safeText(r.replayId ?? 'Missing')}</code>`;
 
   return `
   <div class="detail-grid">
