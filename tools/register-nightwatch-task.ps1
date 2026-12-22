@@ -111,7 +111,6 @@ $cliArgs = @(
     '--per-session-cap-usd', ($PerSessionCapUsd.ToString([System.Globalization.CultureInfo]::InvariantCulture))
     '--publish', 'github'
     '--lanes', $Lanes
-    '--source', 'sonarcloud'
     '--sonar-project', $SonarProject
     '--sonar-branch', $SonarBranch
     '--github-repo', $GitHubRepo

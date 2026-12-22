@@ -1,7 +1,9 @@
 import fs from 'node:fs';
+import { renderCrewActivity } from './crew/report-html.js';
 import path from 'node:path';
 import { redactSecrets } from './isolation.js';
 import type { FlakyDiagnosisRecord } from './types.js';
+import { CLIENT_PUBLIC_WORD } from './crew/honest.js';
 import type { MorningDriftEntry, MorningDriftSection, MorningTimeAccounting, MorningWatchFlaky } from './morning-drift.js';
 import {
   buildMorningReport,
@@ -361,6 +363,11 @@ function renderLaneAAuthorDetailHtml(prov: NonNullable<MorningCandidateCard['add
 function renderLaneAProvenanceBox(card: MorningCandidateCard): string {
   const prov = card.additiveTestProvenance;
   if (!prov) return '';
+  if (!Array.isArray(prov.expectedBehaviorSources) || typeof prov.frozenTestSha256 !== 'string' ||
+      typeof prov.validation?.negativeControlPassed !== 'boolean' || typeof prov.authoringCostUsd !== 'number') {
+    return `<div class="detail-box"><h3>Lane A — Additive Regression Test Provenance</h3>
+      <p>${safeText(prov.authoringMethod)} · Incomplete recorded provenance; check details are unavailable.</p></div>`;
+  }
   const prFileRow = prov.commitToPr === false
     ? `<div><span class="kv-k">PR Additive File</span><span>None committed (frozen controller evidence only · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>) — ${safeText(prov.prTestOmittedReason ?? 'timing check kept controller-only')}</span></div>`
     : `<div><span class="kv-k">Additive File</span><code>${safeText(prov.proposedPrTestPath)}</code> (${prov.testLineCount} lines · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>)</div>`;
@@ -450,7 +457,15 @@ function renderReplayAndTests(card: MorningCandidateCard): string {
 
   let pubPillClass = 'badge-neutral';
   let pubPillText = 'Missing';
-  if (pt.passed === true) {
+  if (pt.outcome === 'not_run') {
+    pubPillClass = 'badge-warn';
+    pubPillText = 'NOT RUN';
+    pubCountText = 'Not run';
+  } else if (pt.outcome === 'unknown') {
+    pubPillClass = 'badge-warn';
+    pubPillText = 'UNKNOWN';
+    pubCountText = 'Unknown (old receipt)';
+  } else if (pt.passed === true) {
     pubPillClass = 'badge-pass';
     pubPillText = 'PASS';
   } else if (pt.passed === false) {
@@ -461,7 +476,7 @@ function renderReplayAndTests(card: MorningCandidateCard): string {
   const sonarSummary = card.sonarGate.status === 'passed' ? 'OK' : (card.sonarGate.status ?? 'unavailable');
   const verdictFooter = isBehavioral
     ? `Replay <code>${safeText(r.replayId ?? 'Missing')}</code> · verdict <strong>${safeText(r.verdict ?? 'Missing')}</strong> · ${r.historyCount} total runs`
-    : `static re-check: flagged construct ${r.headEvidencePassed ? 'removed' : 'still present'}; public tests ${pt.passed ? 'pass' : 'fail'}; Sonar gate ${safeText(sonarSummary)} · check <code>${safeText(r.replayId ?? 'Missing')}</code>`;
+    : `static re-check: flagged construct ${r.headEvidencePassed ? 'removed' : 'still present'}; public tests ${pt.outcome === 'not_run' ? 'not run' : pt.outcome === 'unknown' ? 'unknown (old receipt)' : pt.passed ? 'pass' : 'fail'}; Sonar gate ${safeText(sonarSummary)} · check <code>${safeText(r.replayId ?? 'Missing')}</code>`;
 
   return `
   <div class="detail-grid">
@@ -985,11 +1000,11 @@ function renderClientScript(mode: 'live' | 'static'): string {
                 ' · receipt valid: ' + String(data.receiptVerification.valid) +
                 ' · base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
                 ' · head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
-                ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL')
+                ' · public tests: ' + ${CLIENT_PUBLIC_WORD}
               : 'Static re-check ' + r.replayId +
                 ' complete · flagged construct ' + (r.head.independentEvidencePassed ? 'removed' : 'still present') +
                 ' · receipt valid: ' + String(data.receiptVerification.valid) +
-                ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL');
+                ' · public tests: ' + ${CLIENT_PUBLIC_WORD};
             showStatus(actionsEl, summary, r.differentialVerdict !== 'fixed');
           } catch (err) {
             showStatus(actionsEl, 'Replay failed: ' + (err instanceof Error ? err.message : String(err)), true);
@@ -1311,6 +1326,8 @@ export function renderMorningReportHtml(
         <button type="button" class="filter-btn js-filter-btn" data-filter-kind="rerun_statistics">Rerun Statistics (${counts.rerunStatisticsCandidates})</button>
       </nav>
     </header>
+
+    ${data.crewActivity ? renderCrewActivity(data.crewActivity, safeText) : ''}
 
     ${(data.drift?.needsHuman.length ?? 0) > 0 ? renderDriftSection(data.drift) : ''}
 

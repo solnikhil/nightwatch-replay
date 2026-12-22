@@ -8,6 +8,8 @@ import {
   type GitHubPrHeadState,
 } from './github-publisher.js';
 import { redactSecrets } from './isolation.js';
+import { outcomeWord, publicOutcome, receiptPublicOutcome } from './crew/honest.js';
+import type { CrewActivity } from './crew/roles/reporter.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { verifyCommitBoundReceipt } from './receipt.js';
@@ -48,6 +50,8 @@ export interface MorningReportBuildOptions {
   readonly scoutRankingPath?: string;
   readonly shiftBudgetCapUsd?: number;
   readonly generatedAt?: string;
+  /** Crew reports use persisted receipts, without inspecting Git or opening the legacy workflow stores for writing. */
+  readonly recordedOnly?: boolean;
 }
 
 export interface RecoveryEventSummary {
@@ -223,6 +227,8 @@ export interface MorningCandidateCard {
   readonly publicTests: {
     readonly available: boolean;
     readonly passed: boolean | null;
+    /** Tri-state; `passed` is true only for `pass`. Absent on cards built from old data. */
+    readonly outcome?: 'pass' | 'fail' | 'not_run' | 'unknown' | null;
     readonly testFiles: readonly string[];
     readonly summaryExcerpt: string | null;
     readonly parsedPassedCount: number | null;
@@ -254,7 +260,7 @@ export interface MorningCandidateCard {
     readonly receiptDigest: string;
     readonly issuedAt: string;
     readonly digestValid: boolean;
-    readonly commitsPresent: boolean;
+    readonly commitsPresent: boolean | null;
     readonly valid: boolean;
     readonly issues: readonly string[];
     readonly headMatchesSonar: boolean | null;
@@ -329,6 +335,7 @@ export interface MorningReportData {
   /** Present only when the shift recorded its time accounting. */
   readonly timeAccounting?: MorningTimeAccounting;
   readonly watchFlaky?: MorningWatchFlaky;
+  readonly crewActivity?: CrewActivity;
 }
 
 interface StateDirSnapshot {
@@ -420,7 +427,7 @@ function loadReportsByRunId(stateDir: string): Map<string, NineAmReportData> {
   return reports;
 }
 
-async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot> {
+async function loadStateDirSnapshot(stateDir: string, recordedOnly: boolean): Promise<StateDirSnapshot> {
   const resolved = path.resolve(stateDir);
   const label = safeStateLabel(resolved);
   const ledgerPath = path.join(resolved, 'nightwatch-ledger.sqlite');
@@ -439,7 +446,7 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
   let taskStates: TaskStateRecord[] = [];
 
   if (fs.existsSync(ledgerPath)) {
-    const ledger = new NightwatchLedgerStore(ledgerPath);
+    const ledger = new NightwatchLedgerStore(ledgerPath, { readOnly: recordedOnly });
     try {
       receipts = ledger.listReceipts();
       prCandidates = ledger.listPrCandidates();
@@ -458,7 +465,7 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
   }
 
   let omegaRuns: DurableRunRecord[] = [];
-  if (fs.existsSync(omegaPath)) {
+  if (!recordedOnly && fs.existsSync(omegaPath)) {
     const omega = await OmegaCheckpointEngine.open(resolved);
     try {
       omegaRuns = await omega.listRuns();
@@ -1016,8 +1023,8 @@ function collectFailedReplayEntries(
       categoryLabel: isBehavioral ? 'Differential Replay Rejected' : 'Static Re-check Rejected',
       status: rpl.differentialVerdict,
       rootCause: isBehavioral
-        ? `Replay ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base reproduced=${!rpl.base.independentEvidencePassed}, head fixed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`
-        : `Static re-check ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base construct present=${!rpl.base.independentEvidencePassed}, head construct removed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`,
+        ? `Replay ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base reproduced=${!rpl.base.independentEvidencePassed}, head fixed=${rpl.head.independentEvidencePassed}, public tests=${outcomeWord(publicOutcome(rpl.head))}).`
+        : `Static re-check ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base construct present=${!rpl.base.independentEvidencePassed}, head construct removed=${rpl.head.independentEvidencePassed}, public tests=${outcomeWord(publicOutcome(rpl.head))}).`,
       costUsd: null,
       timestamp: rpl.executedAt,
       tirionSessionId: null,
@@ -1115,6 +1122,7 @@ function evaluateApprovalEligibility(params: {
   readonly receiptIssues: readonly string[];
   readonly prCandidate: PrCandidateRecord | null;
   readonly latestDecision: HumanDecisionAuditRecord | null;
+  readonly replay?: DifferentialReplayResult | null;
 }): { readonly canApprove: boolean; readonly blockers: readonly string[] } {
   const blockers: string[] = [];
 
@@ -1142,7 +1150,12 @@ function evaluateApprovalEligibility(params: {
   if (!params.receipt.protectedTestsPreserved) {
     blockers.push('Protected tests were modified or deleted.');
   }
-  if (!params.receipt.headPublicTestsPassed) {
+  const publicResult = receiptPublicOutcome(params.receipt, params.replay);
+  if (publicResult === 'not_run') {
+    blockers.push('Public tests were not run on candidate head (not evidence of a pass).');
+  } else if (publicResult === 'unknown') {
+    blockers.push('Public test result is unknown (old receipt).');
+  } else if (publicResult === 'fail') {
     blockers.push('Public tests did not pass on candidate head.');
   }
   if (params.receipt.sonarGate.status !== 'passed' || !params.receipt.sonarGate.graphAvailable) {
@@ -1306,13 +1319,14 @@ function buildCandidateCard(params: {
   readonly snap: StateDirSnapshot;
   readonly receipt: CommitBoundReceipt;
   readonly useQualifiedKey: boolean;
+  readonly recordedOnly: boolean;
 }): MorningCandidateCard {
   const { snap, receipt } = params;
   const report = snap.reportsByRunId.get(receipt.runId);
   const mirrorDir = path.join(snap.stateDir, 'mirror.git');
   const verification = verifyCommitBoundReceipt(
     receipt,
-    fs.existsSync(mirrorDir) ? mirrorDir : undefined,
+    !params.recordedOnly && fs.existsSync(mirrorDir) ? mirrorDir : undefined,
   );
 
   const prCandidate =
@@ -1345,6 +1359,7 @@ function buildCandidateCard(params: {
   );
 
   const approvalEligibility = evaluateApprovalEligibility({
+    replay: latestReplay,
     receipt,
     receiptValid: verification.valid,
     receiptIssues: verification.issues,
@@ -1446,7 +1461,8 @@ function buildCandidateCard(params: {
     },
     publicTests: {
       available: latestReplay !== null,
-      passed: latestReplay ? latestReplay.head.publicTestsPassed : receipt.headPublicTestsPassed,
+      passed: (latestReplay ? publicOutcome(latestReplay.head) : receiptPublicOutcome(receipt)) === 'pass',
+      outcome: latestReplay ? publicOutcome(latestReplay.head) : receiptPublicOutcome(receipt),
       testFiles,
       summaryExcerpt: parsedPub.excerpt,
       parsedPassedCount: parsedPub.passedCount,
@@ -1479,7 +1495,7 @@ function buildCandidateCard(params: {
       receiptDigest: receipt.receiptDigest,
       issuedAt: receipt.issuedAt,
       digestValid: verification.digestValid,
-      commitsPresent: verification.commitsPresent,
+      commitsPresent: params.recordedOnly ? null : verification.commitsPresent,
       valid: verification.valid,
       issues: verification.issues,
       headMatchesSonar,
@@ -1579,7 +1595,8 @@ export async function buildMorningReport(
     new Set([path.resolve(options.stateDir), ...(options.extraStateDirs ?? []).map((d) => path.resolve(d))]),
   );
 
-  const snapshots = await Promise.all(uniqueDirs.map((d) => loadStateDirSnapshot(d)));
+  const recordedOnly = options.recordedOnly === true;
+  const snapshots = await Promise.all(uniqueDirs.map((d) => loadStateDirSnapshot(d, recordedOnly)));
 
   // Determine whether any runId appears in multiple state dirs
   const runIdCounts = new Map<string, number>();
@@ -1598,6 +1615,7 @@ export async function buildMorningReport(
           snap,
           receipt,
           useQualifiedKey: duplicate,
+          recordedOnly,
         }),
       );
     }
@@ -1705,6 +1723,7 @@ function collectApprovePrecheckBlockers(params: {
   readonly receipt: CommitBoundReceipt;
   readonly prCandidate: PrCandidateRecord | null;
   readonly expectedHeadCommit?: string;
+  readonly replay?: DifferentialReplayResult | null;
 }): string[] {
   const mirrorDir = path.join(params.resolvedState, 'mirror.git');
   const verification = verifyCommitBoundReceipt(
@@ -1727,8 +1746,15 @@ function collectApprovePrecheckBlockers(params: {
       `${isBehavioral ? 'Behavioral replay' : 'Static re-check'} verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`,
     );
   }
-  if (!params.receipt.protectedTestsPreserved || !params.receipt.headPublicTestsPassed) {
-    blockers.push('Protected tests or public tests did not pass.');
+  const publicResult = receiptPublicOutcome(params.receipt, params.replay);
+  if (!params.receipt.protectedTestsPreserved || publicResult !== 'pass') {
+    blockers.push(
+      publicResult === 'not_run'
+        ? 'Public tests were not run.'
+        : publicResult === 'unknown'
+          ? 'Public test result is unknown (old receipt).'
+        : 'Protected tests or public tests did not pass.',
+    );
   }
   const sonar = params.receipt.sonarGate;
   if (
@@ -1820,6 +1846,7 @@ export function approveMorningCandidate(params: ApproveCandidateParams): Approve
       receipt,
       prCandidate,
       expectedHeadCommit: params.expectedHeadCommit,
+      replay: ledger.listReplays(params.runId)[0] ?? null,
     });
     if (blockers.length > 0) {
       return refuse(blockers.join(' '), blockers);
@@ -1986,7 +2013,9 @@ export function sanitizeMorningReportForExport(data: MorningReportData): Morning
       additiveTestProvenance: c.additiveTestProvenance
         ? {
             ...c.additiveTestProvenance,
-            frozenTestPath: path.basename(c.additiveTestProvenance.frozenTestPath),
+            frozenTestPath: typeof c.additiveTestProvenance.frozenTestPath === 'string'
+              ? path.basename(c.additiveTestProvenance.frozenTestPath)
+              : '',
           }
         : c.additiveTestProvenance,
     })),

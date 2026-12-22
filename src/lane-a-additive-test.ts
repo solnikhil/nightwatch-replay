@@ -29,6 +29,7 @@ import {
 } from './isolation.js';
 export { validatePrAdditiveTestNoTimingAssertions, type TimingAssertionCheckResult };
 import type { NightwatchLedgerStore } from './ledger-store.js';
+import { classifyProviderLimitError } from './rate-limit.js';
 import { parseTirionUsage } from './tirion-runner.js';
 import type {
   AdditiveTestAuthoringMethod,
@@ -966,6 +967,8 @@ export function buildAdditiveTestAuthoringPrompt(
 
 export async function authorAdditiveTestWithTirion(params: {
   readonly runId: string;
+  /** Crew-managed authoring ID; the crew also handles provider-limit retries. */
+  readonly authorRunId?: string;
   readonly repoRoot: string;
   readonly baseCommit: string;
   readonly stateDir: string;
@@ -982,7 +985,7 @@ export async function authorAdditiveTestWithTirion(params: {
   readonly commandOverride?: { readonly file: string; readonly prefixArgs?: readonly string[] };
 }): Promise<AuthoredAdditiveTestDraft | null> {
   const proposedPrTestPath = deriveProposedAdditiveTestPath(params.finding);
-  const authorRunId = `${params.runId}_lane_a_author`;
+  const authorRunId = params.authorRunId ?? `${params.runId}_lane_a_author`;
   const reservation = params.ledger.reservePrelaunchSpend({
     runId: authorRunId,
     attemptIndex: 1,
@@ -1114,8 +1117,11 @@ export async function authorAdditiveTestWithTirion(params: {
       ? parsed.session_id.trim()
       : null;
 
-    if (!fs.existsSync(createdPath) || !sessionId) {
+    const workerError = typeof parsed?.error === 'string' ? parsed.error : '';
+    const limited = params.authorRunId !== undefined && classifyProviderLimitError(workerError).isProviderLimit;
+    if (limited || !fs.existsSync(createdPath) || !sessionId) {
       params.ledger.settleSpendReservation(reservation.reservationId, settledUsd, 'failed');
+      if (limited) throw new Error(redactSecrets(workerError));
       return null;
     }
 

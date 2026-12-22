@@ -102,6 +102,11 @@ export function writeWatchState(stateDir: string, state: WatchStateFile): void {
   fs.renameSync(tmp, file);
 }
 
+export function addWatchTime(state: WatchStateFile, bucket: TimeBucket, elapsedMs: number): WatchStateFile {
+  const key = `${bucket}Ms` as const;
+  return { ...state, accounting: { ...state.accounting, [key]: state.accounting[key] + Math.max(0, Math.round(elapsedMs)) } };
+}
+
 export function flakyKey(suite: string, commit: string, tz: string): string {
   return `${suite}|${commit}|${tz}`;
 }
@@ -268,17 +273,7 @@ export class ShiftExtras {
   }
 
   addTime(bucket: TimeBucket, ms: number): void {
-    const add = Math.max(0, Math.round(ms));
-    const a = this.state.accounting;
-    this.state = {
-      ...this.state,
-      accounting: {
-        repairMs: a.repairMs + (bucket === 'repair' ? add : 0),
-        driftMs: a.driftMs + (bucket === 'drift' ? add : 0),
-        flakyMs: a.flakyMs + (bucket === 'flaky' ? add : 0),
-        idleMs: a.idleMs + (bucket === 'idle' ? add : 0),
-      },
-    };
+    this.state = addWatchTime(this.state, bucket, ms);
     this.save();
   }
 
@@ -377,6 +372,10 @@ export class ShiftExtras {
   private isBacklog(commit: string): boolean {
     const head = this.state.drift.initialUpstreamHead;
     return head === null ? true : gitHeadsAncestor(this.driftGitDir, commit, head);
+  }
+
+  driftOutcomes(): ReturnType<NightwatchLedgerStore['listDriftOutcomes']> {
+    return this.driftEnabled ? this.o.ledger.listDriftOutcomes() : [];
   }
 
   /** Runs exactly one upstream step for every PR. Returns false when there was nothing to do. */

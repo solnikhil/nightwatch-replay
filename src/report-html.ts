@@ -11,6 +11,14 @@ import type {
   RepairOutcome,
   SonarGateResult,
 } from './types.js';
+import {
+  additiveOutcome,
+  CLIENT_PUBLIC_WORD,
+  outcomeBadge,
+  outcomeBadgeClass,
+  outcomeWord,
+  publicOutcome,
+} from './crew/honest.js';
 
 export interface NineAmReportData {
   readonly runId: string;
@@ -62,7 +70,7 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
   const rerunStats = data.receipt.rerunStatistics ?? data.replay.rerunStatistics ?? data.evidence.rerunStatistics;
   let verificationCardTitle = 'Static Re-check Verification';
   let verificationVerdictLabel: string = verdictOk ? 'static re-check OK' : data.replay.differentialVerdict;
-  let verificationSubline = `Evidence kind: static_recheck · ${data.replay.head.independentEvidencePassed ? 'flagged construct removed' : 'flagged construct still present'}; public tests ${data.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${data.sonar.status === 'passed' ? 'OK' : data.sonar.status}`;
+  let verificationSubline = `Evidence kind: static_recheck · ${data.replay.head.independentEvidencePassed ? 'flagged construct removed' : 'flagged construct still present'}; public tests ${outcomeWord(publicOutcome(data.replay.head))}; Sonar gate ${data.sonar.status === 'passed' ? 'OK' : data.sonar.status}`;
   if (isBehavioral) {
     verificationCardTitle = 'Behavioral Differential Replay';
     verificationVerdictLabel = data.replay.differentialVerdict;
@@ -147,7 +155,7 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
         <td><code>${esc(shortSha(r.baseCommit))}</code> -> <code>${esc(shortSha(r.headCommit))}</code></td>
         <td>${isBehavioral ? (r.base.independentEvidencePassed ? 'PASS (unexpected)' : 'FAIL (reproduced)') : (r.base.independentEvidencePassed ? 'NOT FOUND' : 'FLAGGED CONSTRUCT PRESENT')}</td>
         <td>${isBehavioral ? (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') : (r.head.independentEvidencePassed ? 'CONSTRUCT REMOVED' : 'STILL PRESENT')}</td>
-        <td>${r.head.publicTestsPassed ? 'PASS' : 'FAIL'}</td>
+        <td>${outcomeBadge(publicOutcome(r.head))}</td>
         <td><span class="pill ${r.differentialVerdict === 'fixed' ? 'badge-pass' : 'badge-fail'}">${esc(isBehavioral ? r.differentialVerdict : (r.differentialVerdict === 'fixed' ? 'static_recheck_ok' : r.differentialVerdict))}</span></td>
       </tr>`,
     )
@@ -384,7 +392,7 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
             <td><code>${esc(shortSha(data.replay.baseCommit))}</code></td>
             <td><strong>BASE</strong></td>
             <td><span class="pill ${baseBadgeCls}">${esc(baseCellLabel)}</span></td>
-            <td><span class="pill ${data.replay.base.publicTestsPassed ? 'badge-pass' : 'badge-fail'}">${data.replay.base.publicTestsPassed ? 'PASS' : 'FAIL'}</span></td>
+            <td><span class="pill ${outcomeBadgeClass(publicOutcome(data.replay.base))}">${outcomeBadge(publicOutcome(data.replay.base))}</span></td>
             <td>n/a</td>
             <td>${data.replay.base.durationMs} ms</td>
           </tr>
@@ -392,8 +400,8 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
             <td><code>${esc(shortSha(data.replay.headCommit))}</code></td>
             <td><strong>HEAD</strong></td>
             <td><span class="pill ${data.replay.head.independentEvidencePassed ? 'badge-pass' : 'badge-fail'}">${esc(headCellLabel)}</span></td>
-            <td><span class="pill ${data.replay.head.publicTestsPassed ? 'badge-pass' : 'badge-fail'}">${data.replay.head.publicTestsPassed ? 'PASS' : 'FAIL'}</span></td>
-            <td><span class="pill ${data.replay.head.additiveTestsPassed ? 'badge-pass' : 'badge-fail'}">${data.replay.head.additiveTestsRun.length} (${data.replay.head.additiveTestsPassed ? 'PASS' : 'FAIL'})</span></td>
+            <td><span class="pill ${outcomeBadgeClass(publicOutcome(data.replay.head))}">${outcomeBadge(publicOutcome(data.replay.head))}</span></td>
+            <td><span class="pill ${outcomeBadgeClass(additiveOutcome(data.replay.head))}">${data.replay.head.additiveTestsRun.length} (${outcomeBadge(additiveOutcome(data.replay.head))})</span></td>
             <td>${data.replay.head.durationMs} ms</td>
           </tr>
         </tbody>
@@ -539,7 +547,7 @@ ${esc(data.replay.head.independentEvidenceOutput)}</pre>
               ' | Receipt Valid: ' + String(data.receiptVerification.valid) +
               ' | Base: ' + (isBeh ? (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') : (r.base.independentEvidencePassed ? 'NOT FOUND' : 'FLAGGED CONSTRUCT PRESENT')) +
               ' | Head: ' + (isBeh ? (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') : (r.head.independentEvidencePassed ? 'CONSTRUCT REMOVED' : 'STILL PRESENT')) +
-              ' | Public Tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL');
+              ' | Public Tests: ' + ${CLIENT_PUBLIC_WORD};
             liveOutput.textContent = JSON.stringify({
               replayId: r.replayId,
               evidenceKind: r.evidenceKind || ${JSON.stringify(evidenceKind)},
@@ -559,7 +567,7 @@ ${esc(data.replay.head.independentEvidenceOutput)}</pre>
                 '<td><code>' + r.baseCommit.slice(0, 12) + '</code> -&gt; <code>' + r.headCommit.slice(0, 12) + '</code></td>' +
                 '<td>' + (isBeh ? (r.base.independentEvidencePassed ? 'PASS (unexpected)' : 'FAIL (reproduced)') : (r.base.independentEvidencePassed ? 'NOT FOUND' : 'FLAGGED CONSTRUCT PRESENT')) + '</td>' +
                 '<td>' + (isBeh ? (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') : (r.head.independentEvidencePassed ? 'CONSTRUCT REMOVED' : 'STILL PRESENT')) + '</td>' +
-                '<td>' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL') + '</td>' +
+                '<td>' + ${CLIENT_PUBLIC_WORD} + '</td>' +
                 '<td><span class="pill ' + (r.differentialVerdict === 'fixed' ? 'badge-pass' : 'badge-fail') + '">' + (isBeh ? r.differentialVerdict : (r.differentialVerdict === 'fixed' ? 'static_recheck_ok' : r.differentialVerdict)) + '</span></td>';
               historyBody.prepend(tr);
             }

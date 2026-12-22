@@ -1,3 +1,21 @@
+*.log
+# Only reviewed, redacted exports may be committed from runs/ or runs/<run-id>/.
+runs/*
+!runs/*/
+runs/*/*
+!runs/*.log
+!runs/*.txt
+!runs/*.md
+!runs/*.html
+!runs/*.json
+!runs/*/*.log
+!runs/*/*.txt
+!runs/*/*.md
+!runs/*/*.html
+!runs/*/*.json
+runs/*/*/**
+
+# Sensitive and live state exclusions also apply inside runs/.
 .env
 .env.*
 *.pem
@@ -9,7 +27,6 @@ dist/
 build/
 coverage/
 *.tsbuildinfo
-*.log
 *.sqlite*
 *.db
 *.db-*
@@ -18,8 +35,7 @@ coverage/
 .scannerwork/
 sonar-ci-report.json
 artifacts/
-runs/
 .tirion/
-.nightwatch-*/
+.nightwatch-*
 *.sqlite-journal
 .agents/

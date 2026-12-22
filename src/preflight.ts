@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveExecutable } from './executable-resolver.js';
 import { redactSecrets } from './isolation.js';
-import { acquireControllerLock } from './pipeline.js';
+import { checkCrewState } from './crew/preflight-state.js';
+import { scopedTirionPids } from './scoped-tirion.js';
 import { parseDurationMs } from './spend-pacing.js';
 import type { PublishTargetMode } from './types.js';
 
@@ -30,6 +31,7 @@ export interface WindowsPowerSettingReport {
 }
 
 export interface PreflightOptions {
+  readonly stopFilePath?: string;
   readonly repoRoot: string;
   readonly stateDir: string;
   readonly duration?: string | number;
@@ -433,7 +435,7 @@ function checkTargetBaseline(
   }
 }
 
-function checkStateDirAndLock(opts: PreflightOptions): PreflightCheckItem[] {
+function checkStateDirFresh(opts: PreflightOptions): PreflightCheckItem {
   const stateDir = path.resolve(opts.stateDir);
   const exists = fs.existsSync(stateDir);
   const entries = exists ? fs.readdirSync(stateDir) : [];
@@ -465,37 +467,7 @@ function checkStateDirAndLock(opts: PreflightOptions): PreflightCheckItem[] {
     };
   }
 
-  const lockFile = path.join(stateDir, 'controller-lock.sqlite');
-  let lockCheck: PreflightCheckItem;
-  if (!fs.existsSync(lockFile)) {
-    lockCheck = {
-      id: 'controller_lock',
-      label: 'Controller Lock',
-      status: 'pass',
-      summary: 'No controller-lock.sqlite present.',
-    };
-  } else {
-    try {
-      const handle = acquireControllerLock(stateDir);
-      handle.close();
-      lockCheck = {
-        id: 'controller_lock',
-        label: 'Controller Lock',
-        status: opts.allowExistingStateDir ? 'warn' : 'fail',
-        summary:
-          'controller-lock.sqlite exists on disk (not actively held, likely from a previous run or crash).',
-      };
-    } catch {
-      lockCheck = {
-        id: 'controller_lock',
-        label: 'Controller Lock',
-        status: 'fail',
-        summary: 'controller-lock.sqlite is actively held by another running Nightwatch controller.',
-      };
-    }
-  }
-
-  return [stateCheck, lockCheck];
+  return stateCheck;
 }
 
 export function parseWindowsTasklistPids(csvOutput: string): number[] {
@@ -517,6 +489,7 @@ export function parseWindowsTasklistPids(csvOutput: string): number[] {
 function checkOrphanedTirionProcesses(
   platform: NodeJS.Platform,
   execFn: (file: string, args: readonly string[], cwd?: string) => string,
+  stateDir: string,
 ): PreflightCheckItem {
   if (platform === 'win32') {
     try {
@@ -527,20 +500,20 @@ function checkOrphanedTirionProcesses(
         'CSV',
         '/NH',
       ]);
-      const pids = parseWindowsTasklistPids(out);
+      const pids = scopedTirionPids(stateDir, parseWindowsTasklistPids(out));
       if (pids.length > 0) {
         return {
           id: 'orphan_tirion',
           label: 'Orphaned Tirion Processes',
           status: 'fail',
-          summary: `Found ${pids.length} running tirion.exe process(es): PID ${pids.join(', ')}.`,
+          summary: `Found ${pids.length} running tirion.exe process(es) from this run: PID ${pids.join(', ')}.`,
         };
       }
       return {
         id: 'orphan_tirion',
         label: 'Orphaned Tirion Processes',
         status: 'pass',
-        summary: '0 running tirion.exe processes detected.',
+        summary: '0 running tirion.exe processes from this run detected.',
       };
     } catch (err) {
       return {
@@ -554,7 +527,7 @@ function checkOrphanedTirionProcesses(
 
   try {
     const out = execFn('/usr/bin/pgrep', ['-x', 'tirion']).trim();
-    const pids = out.split(/\r?\n/).filter((s) => /^\d+$/.test(s.trim()));
+    const pids = scopedTirionPids(stateDir, out.split(/\r?\n/).filter((s) => /^\d+$/.test(s.trim())).map(Number));
     if (pids.length > 0) {
       return {
         id: 'orphan_tirion',
@@ -829,8 +802,9 @@ export async function runPreflightChecks(options: PreflightOptions): Promise<Pre
     await checkSonarApiAccess(options, fetchFn),
     checkDiskSpace(options, statfsFn),
     checkTargetBaseline(options, execFn, resolveFn),
-    ...checkStateDirAndLock(options),
-    checkOrphanedTirionProcesses(platform, execFn),
+    checkStateDirFresh(options),
+    ...(await checkCrewState(options.stateDir, options.stopFilePath)),
+    checkOrphanedTirionProcesses(platform, execFn, options.stateDir),
     checkBudgetConfig(options),
     ...checkDriftWatchConfig(options),
   ];
