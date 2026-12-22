@@ -43,6 +43,17 @@ export interface StepOutcome<T extends JsonValue> {
 }
 
 export class CrewJournal {
+  private readonly orphaned = new Map<string, Set<string>>();
+
+  /** Authorize one takeover per orphaned step, only after acquiring the controller lease. */
+  async recoverClaims(): Promise<void> {
+    for (const r of await this.store.list({ epochId: EPOCH_ID, status: 'started' })) {
+      const steps = this.orphaned.get(r.taskId) ?? new Set<string>();
+      steps.add(r.stepId);
+      this.orphaned.set(r.taskId, steps);
+    }
+  }
+
   constructor(
     private readonly store: OmegaDurableTaskJournalStore,
     private readonly leaseMs: number = DEFAULT_STEP_LEASE_MS,
@@ -67,6 +78,7 @@ export class CrewJournal {
       epochId: EPOCH_ID,
       journal: this.store,
       claimLeaseMs: this.leaseMs,
+      ...(this.orphaned.get(jobId)?.delete(stepId) ? { takeOverStepIds: [stepId] } : {}),
       steps: [
         {
           stepId,

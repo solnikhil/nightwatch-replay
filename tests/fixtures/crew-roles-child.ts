@@ -15,7 +15,7 @@ await runCrew(
     stopWhenIdle: true,
     leaseMs: 1500,
     heartbeatMs: 300,
-    claimLeaseMs: 1500,
+    claimLeaseMs: 60_000,
     nightCapUsd: 10,
     allowPromoteReady: true,
     perJobCapUsd: 2,

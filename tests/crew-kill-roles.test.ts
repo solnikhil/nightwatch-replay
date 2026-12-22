@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CrewMailbox } from '../src/crew/mailbox.js';
+import { readRunLogEvents } from '../src/crew/runlog.js';
 import { readWorld } from './crew-fakes.js';
 
 const TSX = path.resolve('node_modules/tsx/dist/cli.mjs');
@@ -48,14 +50,27 @@ describe('real process-tree kill of the crew in each role', () => {
         killTree(first.child.pid!);
       }
       await first.exited;
-      await sleep(1700); // the dead controller's lease and claim lapse
-
+      const state = path.join(dir, 'state');
+      const log = path.join(state, 'runs', 'kill.jsonl');
+      const before = readRunLogEvents(log).events;
+      const firstStep = point === 'fixer-after-commit' || point === 'verifier';
+      if (firstStep) {
+        const box = await CrewMailbox.open(path.join(state, 'mailbox.json'), 'kill');
+        await box.send('watcher', 'scout', { kind: 'tick', jobId: 'competing-tick', attempt: 1, reason: 'refresh' });
+      }
       const second = start([dir]);
       const code = await Promise.race([second.exited, sleep(45_000).then(() => 'timeout' as const)]);
       if (code === 'timeout') killTree(second.child.pid!);
       expect(code).toBe(0);
       const world = readWorld(dir);
       expect(world.calls).toMatchObject(calls);
+      if (firstStep) {
+        const interrupted = before.findLast((e) => e.event === 'step_start')!;
+        const after = readRunLogEvents(log).events.slice(before.length);
+        expect(after.find((e) => e.event === 'step_start')).toMatchObject({ role: interrupted.role, jobId: interrupted.jobId });
+        expect(after.find((e) => e.event === 'resuming')?.detail).toMatch(/last finished: .*skip recorded results.*resume/);
+        expect(fs.readFileSync(path.join(state, 'budget.jsonl'), 'utf8').match(/"t":"reserve"/g)).toHaveLength(1);
+      }
       expect(Object.values(world.prs).map((p) => p.ready)).toEqual([true]);
     },
     90_000,

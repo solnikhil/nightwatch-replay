@@ -11,7 +11,7 @@ import { CrewJournal } from './journal.js';
 import { RunLease } from './lease.js';
 import { PauseStore, ServiceLimitError, type Service } from './limits.js';
 import { CrewMailbox, type CrewRole } from './mailbox.js';
-import type { CrewMessage } from './messages.js';
+import { validateMessage, type CrewMessage } from './messages.js';
 import * as fixer from './roles/fixer.js';
 import * as publisher from './roles/publisher.js';
 import { crewReportPaths, writeCrewReports } from './roles/reporter.js';
@@ -76,6 +76,8 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
   const log = new RunLog(file('runs'), config.runId, () => new Date(now()));
   const mailbox = await CrewMailbox.open(file('mailbox.json'), config.runId);
   const journal = CrewJournal.open(file('journal.json'));
+  await journal.recoverClaims();
+  const recovery = await mailbox.recoverClaims();
   const waits = new publisher.WaitStore(file('sonar-waits.json'));
   // Pacing is measured from the first start, so a restart does not count as a new shift.
   if (!fs.existsSync(file('shift-start'))) fs.writeFileSync(file('shift-start'), String(now()));
@@ -157,10 +159,10 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     return true;
   };
 
-  const deliver = async (role: Role, context: RoleContext, acceptNewFixerJobs: boolean): Promise<boolean> => {
+  const deliver = async (role: Role, context: RoleContext, acceptNewFixerJobs: boolean, threadId?: string): Promise<boolean> => {
     if (role === 'fixer' && (!acceptNewFixerJobs || budget.mustWait())) return false;
     if (pauses.blocked(NEEDS[role], now())) return false;
-    const claim = await mailbox.claimNext(role, config.claimLeaseMs, new Date(now()).toISOString());
+    const claim = await mailbox.claimNext(role, config.claimLeaseMs, new Date(now()).toISOString(), threadId);
     if (!claim) return false;
     const stopRenewing = mailbox.keepAlive(claim.deliveryId, config.claimLeaseMs);
     try {
@@ -187,8 +189,22 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
   const turns = new Turns();
   const foreground = new Turns();
   const step = async (ctx: StepContext): Promise<boolean | 'waiting'> => {
-    await watcher.onSchedule(); // only queues/coalesces work; cannot take a worker turn
     const context: RoleContext = { journal, budget, now, signal: ctx.signal };
+    const interrupted = recovery[0];
+    if (interrupted) {
+      const role = interrupted.message.to.id as Role;
+      if (role === 'fixer' && !ctx.acceptNewFixerJobs) return false;
+      if (!await deliver(role, context, ctx.acceptNewFixerJobs, interrupted.threadId)) {
+        // An invalid delivery may have been closed rather than dispatched.
+        if ((await mailbox.deliveries()).some((d) => d.id === interrupted.id && d.status === 'queued')) {
+          await ctx.sleep(config.idleMs ?? 2_000);
+          return 'waiting';
+        }
+      }
+      recovery.shift();
+      return true;
+    }
+    await watcher.onSchedule(); // only queues/coalesces work; cannot take a worker turn
     const ready = (role: Role) => () => deliver(role, context, ctx.acceptNewFixerJobs);
     if (await turns.run([
       () => foreground.run([() => poll(context), ...ORDER.map(ready)]),
@@ -207,9 +223,20 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
   const result = await runController(
     { ...config, owner: lease.owner, log },
     {
-      onStart: () => send('controller', [
-        { to: 'scout', message: { kind: 'tick', jobId: config.runId, attempt: 1, reason: 'run start' }, why: 'run start' },
-      ]),
+      async onStart() {
+        const records = await journal.records();
+        for (const delivery of recovery) {
+          let message: CrewMessage;
+          try { message = validateMessage(delivery.message.content); } catch { continue; }
+          const done = records.filter((r) => r.jobId === message.jobId && r.status === 'succeeded')
+            .sort((a, b) => a.at.localeCompare(b.at));
+          log.write(delivery.message.to.id, message.jobId, 'resuming',
+            `last finished: ${done.at(-1)?.stepId ?? 'none'}; skip recorded results (${done.map((r) => r.stepId).join(', ') || 'none'}); resume ${message.kind}, rerun unfinished steps only`);
+        }
+        await send('controller', [
+          { to: 'scout', message: { kind: 'tick', jobId: config.runId, attempt: 1, reason: 'run start' }, why: 'run start' },
+        ]);
+      },
       step,
       trackIdle: (wait) => watcher.time('idle', wait),
       async onStepError(failure) {

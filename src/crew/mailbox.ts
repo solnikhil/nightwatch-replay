@@ -113,8 +113,8 @@ export class CrewMailbox {
    * Claims the next delivery for `role` under a lease, or returns undefined. A body that is not a valid crew
    * message is acknowledged as failed and skipped, so one bad message cannot block the queue.
    */
-  async claimNext(role: CrewRole, leaseMs = DEFAULT_CLAIM_LEASE_MS, now?: string): Promise<ClaimedMessage | undefined> {
-    const claimed = await this.claimValid(role, leaseMs, now);
+  async claimNext(role: CrewRole, leaseMs = DEFAULT_CLAIM_LEASE_MS, now?: string, threadId?: string): Promise<ClaimedMessage | undefined> {
+    const claimed = await this.claimValid(role, leaseMs, now, threadId);
     await this.escalateDeadLetters();
     return claimed;
   }
@@ -162,6 +162,24 @@ export class CrewMailbox {
     await this.ack(claim.deliveryId, role, 'declined', `given back: ${reason}`);
   }
 
+  /** Only the controller lease holder may call this, before it starts dispatching work. */
+  async recoverClaims(): Promise<AgentMailboxDelivery[]> {
+    const all = await this.deliveries();
+    const byParent = new Map(all.filter((d) => d.parentDeliveryId).map((d) => [d.parentDeliveryId, d]));
+    for (const d of all.filter((d) => d.status === 'claimed')) {
+      if (!byParent.has(d.id)) {
+        const id = `${d.id}.resume`;
+        await this.store.appendDelivery({
+          id, sessionId: d.sessionId, message: d.message, requiresAck: d.requiresAck,
+          parentDeliveryId: d.id, threadId: id, attempts: Math.max(0, d.attempts - 1),
+          metadata: { ...d.metadata, recoveryRedeliveredFrom: d.id },
+        }, { caller: d.message.from });
+      }
+      await this.ack(d.id, d.message.to.id as CrewRole, 'declined', 'requeued after controller restart');
+    }
+    return (await this.deliveries()).filter((d) => d.status === 'queued' && d.metadata?.['recoveryRedeliveredFrom']);
+  }
+
   /** Extends a claim while its role is still working. A dead process stops renewing and the claim lapses. */
   renew(deliveryId: string, leaseMs = DEFAULT_CLAIM_LEASE_MS, now?: string): void {
     const at = now ? Date.parse(now) : Date.now();
@@ -190,7 +208,7 @@ export class CrewMailbox {
     fs.renameSync(tmp, this.renewalsFile);
   }
 
-  private async claimValid(role: CrewRole, leaseMs: number, now?: string): Promise<ClaimedMessage | undefined> {
+  private async claimValid(role: CrewRole, leaseMs: number, now?: string, threadId?: string): Promise<ClaimedMessage | undefined> {
     const at = now ? Date.parse(now) : Date.now();
     const renewals = this.renewals();
     const held = (await this.deliveries()).some(
@@ -200,7 +218,7 @@ export class CrewMailbox {
     if (held) return undefined;
     for (let guard = 0; guard < 50; guard++) {
       const delivery = await this.store.claimNextDelivery(
-        { sessionId: this.sessionId, toId: role },
+        { sessionId: this.sessionId, toId: role, ...(threadId ? { threadId } : {}) },
         ep(role),
         { leaseMs, caller: ep(role), ...(now ? { now } : {}) },
       );
