@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import { mkdtempSync, appendFileSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const log = (m) => console.log(`${Date.now() % 100000} ${m}`);
@@ -15,7 +15,18 @@ const { FileAgentMailboxStore, createAgentMailboxSession } = await import(
 const ep = (id) => ({ id, kind: 'agent' });
 
 if (process.argv[2] === 'child') {
-  const [, , , file, ackFile] = process.argv;
+  const dirName = process.argv[3];
+  if (!dirName || !/^mbox-[A-Za-z0-9_-]+$/.test(dirName)) {
+    throw new Error('Invalid mailbox temp directory name');
+  }
+  const tempRoot = resolve(tmpdir());
+  const safeDir = resolve(tempRoot, dirName);
+  const tempPrefix = tempRoot.endsWith(sep) ? tempRoot : tempRoot + sep;
+  if (!safeDir.startsWith(tempPrefix) || safeDir === tempRoot) {
+    throw new Error('Mailbox directory must be inside the temp directory');
+  }
+  const file = join(safeDir, 'mailbox.json');
+  const ackFile = join(safeDir, 'acks.txt');
   const store = new FileAgentMailboxStore(file);
   if (!(await store.getSession('s1'))) {
     await store.saveSession(createAgentMailboxSession({
@@ -36,7 +47,7 @@ if (process.argv[2] === 'child') {
   const ackFile = join(dir, 'acks.txt');
   appendFileSync(ackFile, '');
   for (let round = 0; round < 3; round++) {
-    const child = spawn(process.execPath, [process.argv[1], 'child', file, ackFile], { stdio: 'inherit' });
+    const child = spawn(process.execPath, [process.argv[1], 'child', basename(dir)], { stdio: 'inherit' });
     await new Promise((r) => setTimeout(r, 1500));
     child.kill('SIGKILL');
     await new Promise((r) => child.once('exit', r));
