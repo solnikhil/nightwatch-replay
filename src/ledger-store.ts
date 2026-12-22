@@ -80,10 +80,12 @@ export class NightwatchLedgerStore {
     this.dbPath = path.resolve(dbPath);
     fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
     this.db = new DatabaseSync(this.dbPath);
+    // Set busy_timeout FIRST so concurrent readers/writers (e.g. recovery-proof polling)
+    // wait cleanly instead of failing immediately with SQLITE_BUSY during WAL initialization.
+    this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
-      PRAGMA busy_timeout = 5000;
       PRAGMA foreign_keys = ON;
     `);
     this.initSchema();
