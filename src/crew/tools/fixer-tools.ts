@@ -9,6 +9,7 @@ import { executeBoundedRepair } from '../../tirion-runner.js';
 import type { PipelineConfig, RepairOutcome } from '../../types.js';
 import { runIndependentEvidenceCheck } from '../../verifier.js';
 import { prepareCleanLocalWorktree } from '../../worktree-manager.js';
+import { limitFrom } from '../limits.js';
 import type { FixerTools, FixInput } from '../roles/fixer.js';
 import {
   abortable,
@@ -45,7 +46,9 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
   async function freeze(input: FixInput): Promise<{ prepared: Prepared; spendUsd: number } | { failed: string }> {
     const stored = state.read<Prepared>('prepared', input.jobId);
     if (stored) return { prepared: stored, spendUsd: 0 };
-    const authorRun = `${input.jobId}_lane_a_author`;
+    // An authoring run cut off by a limit is not an interrupted one: the next try gets its own run id.
+    const cutOff = state.read<number>('author-limited', input.jobId) ?? 0;
+    const authorRun = `${input.jobId}_lane_a_author${cutOff ? `_${cutOff}` : ''}`;
     if (state.ledger.getSpendSummary(authorRun).attemptsUsed > 0) {
       return { failed: 'additive test authoring was interrupted; not spending on it again' };
     }
@@ -75,7 +78,12 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
         ledger: state.ledger,
         processRegistry,
       }),
-    );
+    ).catch((error: unknown) => {
+      const limit = limitFrom('claude', error instanceof Error ? error.message : String(error), spent(authorRun));
+      if (!limit) throw error;
+      state.write('author-limited', input.jobId, cutOff + 1);
+      throw limit;
+    });
     input.signal.throwIfAborted();
     state.write('prepared', input.jobId, prepared);
     return { prepared, spendUsd: spent(authorRun) };
@@ -161,6 +169,8 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
         authoringUsd + (unrecorded ? capUsd : sessions.reduce((sum, a) => sum + (a.usage?.estimatedUsd ?? capUsd), 0));
       if (!outcome.succeeded || !outcome.headCommit) {
         const failed = sessions.at(-1)?.errorSummary ?? 'the repair produced no commit';
+        const limit = limitFrom('claude', failed, spendUsd);
+        if (limit) throw limit;
         return { failed, spendUsd };
       }
       return { commit: outcome.headCommit, worktree: outcome.worktreeDir, spendUsd };

@@ -3,6 +3,7 @@
  * A commit that already exists is handed on without a new session; a session killed before committing stays
  * charged in full and gets one more run.
  */
+import { ServiceLimitError } from '../limits.js';
 import type { CrewMessage } from '../messages.js';
 import { jobRecord, record, recorded, type JobRecord, type Outgoing, type RoleContext } from './role.js';
 
@@ -50,20 +51,26 @@ export async function handle(message: CrewMessage, context: RoleContext & { read
     return candidate(done, 'commit found from an interrupted run, no new session');
   }
 
-  const sessions = context.budget.rows().filter((r) => r.t === 'reserve' && r.jobId === jobId && r.attempt === attempt);
-  if (sessions.length >= MAX_SESSIONS) return failed(`${sessions.length} sessions ended without a result; not spending again`);
+  const sessions = context.budget.sessions(jobId, attempt);
+  if (sessions >= MAX_SESSIONS) return failed(`${sessions} sessions ended without a result; not spending again`);
   const job = await jobRecord(context, jobId);
   const reserved = context.budget.reserve(jobId, attempt);
   if (!reserved.ok) return failed(`no budget: ${reserved.reason}`);
 
-  const result = await context.tools.repair({
-    ...job,
-    jobId,
-    attempt,
-    capUsd: reserved.usd,
-    ...(message.kind === 'retry_job' ? { rejection: message.reason } : {}),
-    signal: context.signal,
-  });
+  let result: Awaited<ReturnType<FixerTools['repair']>>;
+  try {
+    result = await context.tools.repair({
+      ...job,
+      jobId,
+      attempt,
+      capUsd: reserved.usd,
+      ...(message.kind === 'retry_job' ? { rejection: message.reason } : {}),
+      signal: context.signal,
+    });
+  } catch (error) {
+    if (error instanceof ServiceLimitError) context.budget.settle(reserved.id, error.spendUsd, true);
+    throw error;
+  }
   // A stopped session has no trustworthy cost, so it keeps its full reservation.
   context.signal.throwIfAborted();
   context.budget.settle(reserved.id, result.spendUsd);

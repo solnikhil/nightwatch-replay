@@ -134,6 +134,26 @@ export class CrewMailbox {
     }
   }
 
+  /**
+   * Gives a claimed delivery back without costing it anything: a fresh copy is queued, then the claimed one is
+   * closed. In that order a kill can only leave a duplicate, which the roles' recorded results absorb.
+   */
+  async giveBack(claim: ClaimedMessage, role: CrewRole, reason: string): Promise<void> {
+    const { from, content } = claim.delivery.message;
+    const [base = claim.deliveryId] = claim.deliveryId.split('~');
+    const copies = (await this.deliveries()).filter((d) => d.id.startsWith(`${base}~`)).length;
+    await this.store.appendDelivery(
+      {
+        id: `${base}~${copies + 1}`,
+        sessionId: this.sessionId,
+        requiresAck: true,
+        message: { from: ep(from.id), to: ep(role), intent: 'handoff', content },
+      },
+      { caller: ep(from.id) },
+    );
+    await this.ack(claim.deliveryId, role, 'declined', `given back: ${reason}`);
+  }
+
   /** Extends a claim while its role is still working. A dead process stops renewing and the claim lapses. */
   renew(deliveryId: string, leaseMs = DEFAULT_CLAIM_LEASE_MS, now?: string): void {
     const at = now ? Date.parse(now) : Date.now();
