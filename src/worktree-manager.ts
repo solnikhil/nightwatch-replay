@@ -176,7 +176,15 @@ export function removeWorktree(mirrorDir: string, worktreeDir: string): void {
   if (!fs.existsSync(worktreeDir)) return;
   assertOwnedCheckout(mirrorDir, worktreeDir);
   unlinkNodeModulesJunction(worktreeDir);
-  runGit(['--git-dir', mirrorDir, 'worktree', 'remove', worktreeDir]);
+  const lockFile = path.join(mirrorDir, 'worktrees', path.basename(worktreeDir), 'locked');
+  if (fs.existsSync(lockFile)) {
+    try {
+      runGit(['--git-dir', mirrorDir, 'worktree', 'unlock', worktreeDir]);
+    } catch {
+      // best-effort unlock
+    }
+  }
+  runGit(['--git-dir', mirrorDir, 'worktree', 'remove', '--force', worktreeDir]);
 }
 
 export function getWorktreeChangedFiles(worktreeDir: string): string[] {
@@ -195,14 +203,38 @@ export function resetWorktreeHard(worktreeDir: string, commit: string): void {
   runGit(['-C', worktreeDir, 'clean', '-fd', '-e', 'node_modules']);
 }
 
+export const DIFF_POLICY_MAX_PRODUCTION_LINES = 150;
+export const DIFF_POLICY_MAX_ADDITIVE_TEST_LINES = 300;
+export const DIFF_POLICY_MAX_FILES = 4;
+
 /**
- * Commits local repair changes inside the isolated worktree ONLY (never pushes, never touches upstream).
+ * Validates repair scope inside the isolated worktree.
+ * Diff policy rule:
+ * - Production source changes: at most 150 changed lines (insertions + deletions).
+ * - Additive regression test files (new files not present in baseCommit): counted separately,
+ *   at most 300 changed lines across new test files.
+ * - Pre-existing test/spec files may NEVER be modified or deleted.
  */
-export function validateRepairScope(params: { worktreeDir: string; baseCommit: string; targetFile?: string }): void {
-  assertOwnedCheckout(path.resolve(params.worktreeDir,'../../mirror.git'), params.worktreeDir);
-  if (runGit(['-C',params.worktreeDir,'rev-parse','HEAD']) !== params.baseCommit) throw Error('Worker moved HEAD');
-  const allowedTarget = (params.targetFile ?? 'src/lib/date.ts').replace(/\\/g, '/');
-  const allowedDir = path.posix.dirname(allowedTarget);
+export function validateRepairScope(params: {
+  worktreeDir: string;
+  baseCommit: string;
+  targetFile?: string;
+  allowedTargetFiles?: readonly string[];
+  allowedAdditiveTestPath?: string;
+}): { readonly productionLines: number; readonly additiveTestLines: number; readonly totalFiles: number } {
+  assertOwnedCheckout(path.resolve(params.worktreeDir, '../../mirror.git'), params.worktreeDir);
+  if (runGit(['-C', params.worktreeDir, 'rev-parse', 'HEAD']) !== params.baseCommit) {
+    throw new Error('Worker moved HEAD');
+  }
+  const allowedTargets = new Set<string>(
+    (params.allowedTargetFiles && params.allowedTargetFiles.length > 0
+      ? params.allowedTargetFiles
+      : [params.targetFile ?? 'src/lib/date.ts']
+    ).map((f) => f.replaceAll('\\', '/')),
+  );
+  const allowedDirs = new Set(Array.from(allowedTargets).map((f) => path.posix.dirname(f)));
+  const explicitAdditive = params.allowedAdditiveTestPath?.replaceAll('\\', '/') ?? null;
+
   // Stage tracked & untracked source/test changes, explicitly excluding node_modules
   runGit(['-C', params.worktreeDir, 'check-ignore', '-q', '--', 'node_modules']);
   runGit(['-C', params.worktreeDir, 'add', '--all', '--', '.']);
@@ -211,25 +243,72 @@ export function validateRepairScope(params: { worktreeDir: string; baseCommit: s
   if (!stagedNames) {
     throw new Error('No staged changes to commit in isolated repair worktree.');
   }
-  const stats = runGit(['-C', params.worktreeDir, 'diff','--cached','--no-renames','--numstat',params.baseCommit]).split(/\r?\n/);
-  let changed = 0;
+  const stats = runGit([
+    '-C',
+    params.worktreeDir,
+    'diff',
+    '--cached',
+    '--no-renames',
+    '--numstat',
+    params.baseCommit,
+  ])
+    .split(/\r?\n/)
+    .filter(Boolean);
+
+  let productionLines = 0;
+  let additiveTestLines = 0;
   for (const row of stats) {
     const [added, deleted, file] = row.split('\t');
     if (!file) continue;
-    changed += Number(added) + Number(deleted);
-    const normFile = file.replace(/\\/g, '/');
+    const lineDelta = Number(added) + Number(deleted);
+    if (!Number.isFinite(lineDelta)) {
+      throw new Error(`Repair exceeds diff policy: non-text diff in ${file}`);
+    }
+    const normFile = file.replaceAll('\\', '/');
     const lstat = fs.lstatSync(path.join(params.worktreeDir, file));
-    if (lstat.isSymbolicLink() || !lstat.isFile()) throw Error('Expected regular non-symlink file');
-    if (normFile === allowedTarget) continue;
-    // Allow additive test files (new, not in base tree) directly inside allowedDir
-    const isInAllowedDir = normFile.startsWith(allowedDir + '/') && !normFile.slice(allowedDir.length + 1).includes('/');
-    if (isInAllowedDir && /\.(test|spec)\.(ts|tsx)$/.test(normFile) &&
-        !runGit(['-C',params.worktreeDir,'ls-tree',params.baseCommit,'--',file])) {
+    if (lstat.isSymbolicLink() || !lstat.isFile()) {
+      throw new Error('Expected regular non-symlink file');
+    }
+
+    const isTestFile = /\.(test|spec)\.(ts|tsx|js|jsx|mts|mjs)$/.test(normFile);
+    const existsInBase = Boolean(
+      runGit(['-C', params.worktreeDir, 'ls-tree', params.baseCommit, '--', file]),
+    );
+
+    if (isTestFile && existsInBase) {
+      throw new Error(`Protected or out-of-scope path: ${file}`);
+    }
+
+    if (allowedTargets.has(normFile) && !isTestFile) {
+      productionLines += lineDelta;
       continue;
     }
-    throw Error('Protected or out-of-scope path: '+file);
+
+    // Allow additive test files (new, not in base tree) directly inside an allowedDir or at explicitAdditive
+    const inAllowedDir = Array.from(allowedDirs).some(
+      (dir) =>
+        normFile.startsWith(`${dir}/`) && !normFile.slice(dir.length + 1).includes('/'),
+    );
+    const matchesExplicitAdditive = explicitAdditive !== null && normFile === explicitAdditive;
+    if (isTestFile && !existsInBase && (inAllowedDir || matchesExplicitAdditive)) {
+      additiveTestLines += lineDelta;
+      continue;
+    }
+
+    throw new Error(`Protected or out-of-scope path: ${file}`);
   }
-  if (!Number.isFinite(changed) || changed > 150 || stats.length > 4) throw Error('Repair exceeds diff policy');
+
+  if (
+    productionLines > DIFF_POLICY_MAX_PRODUCTION_LINES ||
+    additiveTestLines > DIFF_POLICY_MAX_ADDITIVE_TEST_LINES ||
+    stats.length > DIFF_POLICY_MAX_FILES
+  ) {
+    throw new Error(
+      `Repair exceeds diff policy (production=${productionLines}/${DIFF_POLICY_MAX_PRODUCTION_LINES}, additiveTests=${additiveTestLines}/${DIFF_POLICY_MAX_ADDITIVE_TEST_LINES}, files=${stats.length}/${DIFF_POLICY_MAX_FILES})`,
+    );
+  }
+
+  return { productionLines, additiveTestLines, totalFiles: stats.length };
 }
 
 export function commitLocalRepair(params: {
@@ -237,13 +316,23 @@ export function commitLocalRepair(params: {
   readonly baseCommit: string;
   readonly message: string;
   readonly targetFile?: string;
+  readonly allowedTargetFiles?: readonly string[];
+  readonly allowedAdditiveTestPath?: string;
 }): {
   readonly headCommit: string;
   readonly patchSha256: string;
   readonly diffStat: string;
   readonly changedFiles: string[];
+  readonly productionLines: number;
+  readonly additiveTestLines: number;
 } {
-  validateRepairScope({ worktreeDir: params.worktreeDir, baseCommit: params.baseCommit, targetFile: params.targetFile });
+  const scope = validateRepairScope({
+    worktreeDir: params.worktreeDir,
+    baseCommit: params.baseCommit,
+    targetFile: params.targetFile,
+    allowedTargetFiles: params.allowedTargetFiles,
+    allowedAdditiveTestPath: params.allowedAdditiveTestPath,
+  });
   runGit(['-C', params.worktreeDir, 'commit', '-m', params.message]);
 
   const headCommit = runGit(['-C', params.worktreeDir, 'rev-parse', 'HEAD']);
@@ -252,13 +341,15 @@ export function commitLocalRepair(params: {
   const changedFiles = runGit(['-C', params.worktreeDir, 'diff', '--name-only', params.baseCommit, headCommit])
     .split(/\r?\n/)
     .filter(Boolean)
-    .map((f) => f.replace(/\\/g, '/'));
+    .map((f) => f.replaceAll('\\', '/'));
 
   return {
     headCommit,
     patchSha256: sha256String(patchText),
     diffStat,
     changedFiles,
+    productionLines: scope.productionLines,
+    additiveTestLines: scope.additiveTestLines,
   };
 }
 

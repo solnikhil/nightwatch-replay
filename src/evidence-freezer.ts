@@ -31,6 +31,14 @@ export function determineEvidenceKind(
   minimization?: MinimizationProvenance,
 ): EvidenceKind {
   const f = analysis.selectedFinding;
+  if (f.workLane === 'lane_b_flaky_test' || f.flakyDiagnosis) {
+    return 'rerun_statistics';
+  }
+  if (f.workLane === 'lane_a_additive_test') {
+    return f.additiveTestProvenance?.validation.passed === true
+      ? 'behavioral_replay'
+      : 'static_recheck';
+  }
   if (
     f.ruleId === 'typescript:S7767' ||
     f.findingId === 'UMAMI-DATE-001' ||
@@ -53,6 +61,7 @@ export function determineEvidenceKind(
 /**
  * Classifies legacy v0.1.0 records that lacked an explicit `evidenceKind` field.
  * Fails closed to `static_recheck` unless behavioral execution is confirmed.
+ * Never reclassifies `rerun_statistics` as `behavioral_replay`.
  */
 export function inferLegacyEvidenceKind(params: {
   readonly evidenceKind?: EvidenceKind | null;
@@ -60,10 +69,20 @@ export function inferLegacyEvidenceKind(params: {
   readonly findingId?: string | null;
   readonly replayOutput?: string | null;
 }): EvidenceKind {
-  if (params.evidenceKind === 'behavioral_replay' || params.evidenceKind === 'static_recheck') {
+  if (
+    params.evidenceKind === 'behavioral_replay' ||
+    params.evidenceKind === 'static_recheck' ||
+    params.evidenceKind === 'rerun_statistics'
+  ) {
     return params.evidenceKind;
   }
   const out = params.replayOutput ?? '';
+  if (
+    out.includes('"evidenceKind":"rerun_statistics"') ||
+    out.includes('"evidenceKind": "rerun_statistics"')
+  ) {
+    return 'rerun_statistics';
+  }
   if (out.includes('"evidenceKind":"static_recheck"') || out.includes('"evidenceKind": "static_recheck"')) {
     return 'static_recheck';
   }
