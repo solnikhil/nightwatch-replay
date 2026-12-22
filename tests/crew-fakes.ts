@@ -94,6 +94,7 @@ export function fakeTools(dir: string, options: FakeOptions = {}): CrewTools {
     },
     publisher: {
       findPr: async (jobId) => readWorld(dir).prs[jobId] ?? null,
+      recordReused: async () => {},
       async publish({ jobId, commit, body }) {
         await hold('publisher-before-push');
         count('push');

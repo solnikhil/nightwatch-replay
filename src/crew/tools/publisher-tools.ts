@@ -66,13 +66,47 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
   const onBranch = (jobId: string) =>
     listOpenGitHubPrs({ repoFullName: repo, cwd, ghRunner: gh }).find((p) => p.headRefName === publishBranch(jobId));
 
+  /** `drift` finds its subjects through the ledger's PR candidates. */
+  const recordCandidate = (
+    { jobId, job, commit, title, body }: Parameters<PublisherTools['publish']>[0],
+    pr: { prNumber: number; prUrl: string; isDraft: boolean; reconciled: boolean; repoFullName: string },
+  ): void => {
+    state.ledger.stagePrCandidateIdempotent({
+      idempotencyKey: sha256String(`${repo}|${jobId}|${commit}`),
+      runId: jobId,
+      findingId: job.finding.findingId,
+      baseCommit: job.repoBase,
+      headCommit: commit,
+      branchName: publishBranch(jobId),
+      prState: pr.isDraft ? 'draft' : 'ready',
+      sonarStatus: 'unavailable',
+      title,
+      bodyMarkdown: body,
+      publishMode: 'github_draft_pr',
+      prNumber: pr.prNumber,
+      prUrl: pr.prUrl,
+      repoFullName: pr.repoFullName,
+      reconciled: pr.reconciled,
+    });
+  };
+
   return {
     async findPr(jobId) {
       const found = onBranch(jobId);
       return found ? { pr: found.number, body: found.body, headCommit: found.headRefOid } : null;
     },
 
-    async publish({ jobId, job, commit, title, body }) {
+    async recordReused(input) {
+      verified(input.jobId, input.commit);
+      const open = onBranch(input.jobId);
+      if (!open?.body.includes(crewMarker(input.jobId)) || open.headRefOid !== input.commit) {
+        throw new Error(`no crew PR at ${input.commit} on ${publishBranch(input.jobId)}`);
+      }
+      recordCandidate(input, { prNumber: open.number, prUrl: open.url, isDraft: open.isDraft, reconciled: true, repoFullName: repo });
+    },
+
+    async publish(input) {
+      const { jobId, job, commit, title, body } = input;
       verified(jobId, commit);
       const open = onBranch(jobId);
       if (open && !open.body.includes(crewMarker(jobId))) throw new Error(`PR #${open.number} is not the crew's`);
@@ -88,24 +122,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
         ghRunner: gh,
         gitRunner: deps.gitRunner,
       });
-      // `drift` finds its subjects through the ledger's PR candidates.
-      state.ledger.stagePrCandidateIdempotent({
-        idempotencyKey: sha256String(`${repo}|${jobId}|${commit}`),
-        runId: jobId,
-        findingId: job.finding.findingId,
-        baseCommit: job.repoBase,
-        headCommit: commit,
-        branchName: publishBranch(jobId),
-        prState: result.isDraft ? 'draft' : 'ready',
-        sonarStatus: 'unavailable',
-        title,
-        bodyMarkdown: body,
-        publishMode: 'github_draft_pr',
-        prNumber: result.prNumber,
-        prUrl: result.prUrl,
-        repoFullName: result.repoFullName,
-        reconciled: result.reconciled,
-      });
+      recordCandidate(input, result);
       return { pr: result.prNumber };
     },
 
@@ -165,6 +182,7 @@ function localPublisher(state: ToolState): PublisherTools {
   return {
     localOnly: true,
     findPr: async () => null,
+    recordReused: refuse,
     async publish({ jobId, commit, title, body }) {
       state.write('local-candidate', path.basename(jobId), { commit, title, body });
       return { pr: 0 };

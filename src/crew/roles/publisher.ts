@@ -16,6 +16,8 @@ export interface PublisherTools {
   readonly localOnly?: boolean;
   /** The open PR for this job's branch, or null. */
   findPr(jobId: string, job: JobRecord): Promise<{ pr: number; body: string; headCommit: string } | null>;
+  /** Records the reused PR as a candidate: a run killed after creating it may not have. Safe to repeat. */
+  recordReused(input: { jobId: string; job: JobRecord; commit: string; title: string; body: string }): Promise<void>;
   /** Pushes the commit and creates the draft PR, or reuses the one on the branch. Safe to repeat. */
   publish(input: { jobId: string; job: JobRecord; commit: string; title: string; body: string }): Promise<{ pr: number }>;
   updateBody(pr: number, body: string, commit?: string): Promise<void>;
@@ -144,10 +146,10 @@ export async function handle(message: CrewMessage, context: Context): Promise<Ou
   if (open && !open.body.includes(crewMarker(jobId))) {
     return blocked(message, open.pr, 'an open PR on this branch was not opened by the crew; left untouched');
   }
+  const reused = open?.headCommit === commit ? open : undefined;
+  if (reused) await context.tools.recordReused({ jobId, job, commit, title: job.finding.title, body: reused.body });
   const { pr } =
-    open && open.headCommit === commit
-      ? open
-      : await context.tools.publish({ jobId, job, commit, title: job.finding.title, body: prBody(job, message, 'not yet analysed') });
+    reused ?? (await context.tools.publish({ jobId, job, commit, title: job.finding.title, body: prBody(job, message, 'not yet analysed') }));
   context.signal.throwIfAborted();
   await record(context, jobId, 'published', { pr, commit });
   const now = context.now();
