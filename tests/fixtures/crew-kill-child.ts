@@ -45,7 +45,7 @@ await runController(
     owner: `${mode}-${process.pid}`,
     deadlineMs: Date.now() + 120_000,
     graceMs: 0,
-    leaseMs: 1500,
+    leaseMs: 180_000,
     heartbeatMs: 300,
     stopWhenIdle: true,
   },

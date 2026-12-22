@@ -1,11 +1,14 @@
 /**
- * One-controller lease. A lease file is created exclusively; the holder renews it on a heartbeat; a lease whose
- * expiry passed (the holder was killed) is taken over by moving the dead file aside, so of two takers only one wins.
+ * One-controller lease. The holder renews on a heartbeat; a dead local holder or an expired lease can be
+ * taken over by moving the old file aside. File changes are serialized by a process-scoped SQLite write lock.
  * Omega's `claimWaitingWorkflowRun` is not used: it only claims a *waiting workflow run* (see docs/omega-crew-plan.md 0a).
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { isProcessAlive } from '../win-process-tree.js';
 
 export const DEFAULT_LEASE_MS = 3 * 60_000;
 
@@ -24,6 +27,8 @@ interface LeaseFile {
   readonly token: string;
   readonly expiresAtMs: number;
   readonly renewedAt: string;
+  readonly pid?: number;
+  readonly host?: string;
 }
 
 function readLease(file: string): LeaseFile | undefined {
@@ -32,6 +37,25 @@ function readLease(file: string): LeaseFile | undefined {
     return typeof data.token === 'string' && Number.isFinite(data.expiresAtMs) ? data : undefined;
   } catch {
     return undefined; // missing, torn or corrupt: treated as no live lease
+  }
+}
+
+const HOST = os.hostname();
+
+function deadLocalHolder(current: LeaseFile): boolean {
+  const { host, pid } = current;
+  return host === HOST && typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 0 &&
+    pid !== process.pid && !isProcessAlive(pid);
+}
+
+/** Serializes check-and-rename across processes without leaving a held lock when one is killed. */
+function locked<T>(file: string, work: () => T): T {
+  const db = new DatabaseSync(`${file}.lock.sqlite`);
+  try {
+    db.exec('PRAGMA busy_timeout = 2000; BEGIN IMMEDIATE');
+    return work();
+  } finally {
+    db.close();
   }
 }
 
@@ -51,37 +75,33 @@ export class RunLease {
     leaseMs: number = DEFAULT_LEASE_MS,
     now: () => number = Date.now,
   ): RunLease {
+    file = path.resolve(file);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const token = crypto.randomBytes(8).toString('hex');
     const lease = new RunLease(file, owner, token, leaseMs, now);
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const fd = fs.openSync(file, 'wx');
-        fs.writeSync(fd, lease.body());
-        fs.fsyncSync(fd);
-        fs.closeSync(fd);
-        return lease;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      }
+    return locked(file, () => {
       const current = readLease(file);
-      if (current && current.expiresAtMs > now()) {
+      if (current && current.expiresAtMs > now() && !deadLocalHolder(current)) {
         throw new LeaseHeldError(current.owner, new Date(current.expiresAtMs).toISOString());
       }
-      try {
-        fs.renameSync(file, `${file}.${token}.dead`); // only one taker can move the same file
-      } catch {
-        // someone else moved it first; loop and see who holds the new one
-      }
+      if (fs.existsSync(file)) fs.renameSync(file, `${file}.${token}.dead`);
+      lease.write();
+      return lease;
+    });
+  }
+
+  verify(stateDir: string): void {
+    if (this.file !== path.resolve(stateDir, 'controller.lease') || !this.held()) {
+      throw new Error('the crew controller no longer holds the lease for this state directory');
     }
-    const holder = readLease(file);
-    throw new LeaseHeldError(holder?.owner ?? 'unknown', new Date(holder?.expiresAtMs ?? 0).toISOString());
   }
 
   private body(): string {
     return JSON.stringify({
       owner: this.owner,
       token: this.token,
+      pid: process.pid,
+      host: HOST,
       expiresAtMs: this.now() + this.leaseMs,
       renewedAt: new Date(this.now()).toISOString(),
     } satisfies LeaseFile);
@@ -93,23 +113,25 @@ export class RunLease {
     return current?.token === this.token && current.expiresAtMs > this.now();
   }
 
+  private write(): void {
+    const tmp = `${this.file}.${this.token}.tmp`;
+    fs.writeFileSync(tmp, this.body(), { flush: true });
+    fs.renameSync(tmp, this.file);
+  }
+
   /** Extends the lease. Returns false when it was lost (taken over or removed); the caller must stop. */
   renew(): boolean {
-    if (!this.held()) return false;
-    const tmp = `${this.file}.${this.token}.tmp`;
-    fs.writeFileSync(tmp, this.body());
-    fs.renameSync(tmp, this.file);
-    return true;
+    return locked(this.file, () => {
+      if (!this.held()) return false;
+      this.write();
+      return true;
+    });
   }
 
   /** Drops the lease if we still hold it. */
   release(): void {
-    if (readLease(this.file)?.token === this.token) {
-      try {
-        fs.rmSync(this.file, { force: true });
-      } catch {
-        // an expired lease is harmless; the next controller takes it over
-      }
-    }
+    locked(this.file, () => {
+      if (readLease(this.file)?.token === this.token) fs.rmSync(this.file, { force: true });
+    });
   }
 }

@@ -34,7 +34,7 @@ export const CREW_EDGES: ReadonlyArray<readonly [CrewRole, CrewRole]> = [
   ['watcher', 'reporter'],
 ];
 
-export const DEFAULT_CLAIM_LEASE_MS = 3 * 60_000;
+export const DEFAULT_CLAIM_LEASE_MS = 30_000;
 const ep = (id: string) => ({ id, kind: 'agent' as const });
 
 export interface ClaimedMessage {
