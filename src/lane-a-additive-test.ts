@@ -966,6 +966,7 @@ export function buildAdditiveTestAuthoringPrompt(
 
 export async function authorAdditiveTestWithTirion(params: {
   readonly runId: string;
+  readonly authorRunId?: string;
   readonly repoRoot: string;
   readonly baseCommit: string;
   readonly stateDir: string;
@@ -982,7 +983,7 @@ export async function authorAdditiveTestWithTirion(params: {
   readonly commandOverride?: { readonly file: string; readonly prefixArgs?: readonly string[] };
 }): Promise<AuthoredAdditiveTestDraft | null> {
   const proposedPrTestPath = deriveProposedAdditiveTestPath(params.finding);
-  const authorRunId = `${params.runId}_lane_a_author`;
+  const authorRunId = params.authorRunId ?? `${params.runId}_lane_a_author`;
   const reservation = params.ledger.reservePrelaunchSpend({
     runId: authorRunId,
     attemptIndex: 1,
