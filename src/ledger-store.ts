@@ -6,6 +6,7 @@ import type {
   ActiveWorkerLeaseRecord,
   CommitBoundReceipt,
   DifferentialReplayResult,
+  FlakyDiagnosisRecord,
   FrozenEvidenceBundle,
   HumanDecisionAction,
   HumanDecisionAuditRecord,
@@ -79,10 +80,12 @@ export class NightwatchLedgerStore {
     this.dbPath = path.resolve(dbPath);
     fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
     this.db = new DatabaseSync(this.dbPath);
+    // Set busy_timeout FIRST so concurrent readers/writers (e.g. recovery-proof polling)
+    // wait cleanly instead of failing immediately with SQLITE_BUSY during WAL initialization.
+    this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
-      PRAGMA busy_timeout = 5000;
       PRAGMA foreign_keys = ON;
     `);
     this.initSchema();
@@ -284,6 +287,21 @@ export class NightwatchLedgerStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_shift_events_shift ON shift_events(shift_id, created_at ASC);
+
+      CREATE TABLE IF NOT EXISTS flaky_diagnoses (
+        diagnosis_id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        suite_file TEXT NOT NULL,
+        base_commit TEXT NOT NULL,
+        classification TEXT NOT NULL,
+        root_cause_location TEXT NOT NULL,
+        repair_eligible INTEGER NOT NULL DEFAULT 0,
+        diagnosis_only INTEGER NOT NULL DEFAULT 1,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_flaky_diagnoses_suite ON flaky_diagnoses(suite_file, created_at DESC);
     `);
     // Migrate existing tables — safely add missing columns
     const existingCols = (
@@ -1423,6 +1441,36 @@ export class NightwatchLedgerStore {
       metadataJson: r.metadata_json === null ? null : String(r.metadata_json),
       createdAt: String(r.created_at),
     }));
+  }
+
+  saveFlakyDiagnosis(record: FlakyDiagnosisRecord): void {
+    this.withImmediateTx(() => {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO flaky_diagnoses
+           (diagnosis_id, run_id, suite_file, base_commit, classification, root_cause_location, repair_eligible, diagnosis_only, payload_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          record.diagnosisId,
+          record.runId,
+          record.suiteFile,
+          record.baseCommit,
+          record.classification,
+          record.rootCauseLocation,
+          record.repairEligible ? 1 : 0,
+          record.diagnosisOnly ? 1 : 0,
+          JSON.stringify(record),
+          record.createdAt,
+        );
+    });
+  }
+
+  listFlakyDiagnoses(): FlakyDiagnosisRecord[] {
+    const rows = this.db
+      .prepare('SELECT payload_json FROM flaky_diagnoses ORDER BY created_at DESC')
+      .all() as { payload_json: string }[];
+    return rows.map((r) => JSON.parse(r.payload_json) as FlakyDiagnosisRecord);
   }
 
   close(): void {

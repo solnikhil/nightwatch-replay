@@ -52,6 +52,19 @@ export interface RecoveryInvariantResult {
   readonly detail: string;
 }
 
+export interface RecoveryKillCycleResult {
+  readonly cycleIndex: number;
+  readonly plannedDelayMs: number;
+  readonly actualElapsedMs: number;
+  readonly killedPid: number | null;
+  readonly killMethod: string;
+  readonly passed: boolean;
+  readonly invariants: readonly RecoveryInvariantResult[];
+  readonly preKill: RecoverySnapshot;
+  readonly postKill: RecoverySnapshot;
+  readonly postRecovery: RecoverySnapshot;
+}
+
 export interface RecoveryProofVerification {
   readonly verifiedAt: string;
   readonly passed: boolean;
@@ -59,6 +72,11 @@ export interface RecoveryProofVerification {
   readonly killDelayMs: number | null;
   readonly killedPid: number | null;
   readonly killMethod: string | null;
+  readonly plannedKills?: number;
+  readonly executedKills?: number;
+  readonly plannedKillDelaysMs?: readonly number[];
+  readonly killWindowMin?: { readonly min: number; readonly max: number } | null;
+  readonly cycles?: readonly RecoveryKillCycleResult[];
   readonly invariants: readonly RecoveryInvariantResult[];
   readonly preKill: RecoverySnapshot;
   readonly postKill: RecoverySnapshot | null;
@@ -78,6 +96,107 @@ export function pickRandomKillDelayMs(minDelayMs: number, maxDelayMs: number): n
   const max = Math.max(min, Math.floor(maxDelayMs));
   if (min === max) return min;
   return crypto.randomInt(min, max + 1);
+}
+
+export function resolveKillWindowOptions(options: {
+  readonly minKillDelayMin?: number;
+  readonly maxKillDelayMin?: number;
+  readonly minKillDelaySec?: number;
+  readonly maxKillDelaySec?: number;
+  readonly kills?: number;
+}): {
+  readonly minDelayMs: number;
+  readonly maxDelayMs: number;
+  readonly unitMode: 'minutes' | 'seconds';
+  readonly kills: number;
+  readonly killWindowMin: { readonly min: number; readonly max: number } | null;
+} {
+  const kills = options.kills ?? 1;
+  if (!Number.isInteger(kills) || kills < 1 || kills > 10) {
+    throw new Error(`Invalid --kills value ${String(options.kills)} (expected integer 1..10).`);
+  }
+
+  const hasMinFlags =
+    options.minKillDelayMin !== undefined || options.maxKillDelayMin !== undefined;
+  const hasSecFlags =
+    options.minKillDelaySec !== undefined || options.maxKillDelaySec !== undefined;
+
+  if (hasMinFlags && hasSecFlags) {
+    throw new Error(
+      'Cannot combine minute kill-delay flags (--min/max-kill-delay-min) with second flags (--min/max-kill-delay-sec).',
+    );
+  }
+
+  if (hasMinFlags) {
+    const minMin = options.minKillDelayMin ?? 30;
+    const maxMin = options.maxKillDelayMin ?? Math.max(minMin, 240);
+    if (!Number.isFinite(minMin) || !Number.isFinite(maxMin) || minMin <= 0 || maxMin < minMin) {
+      throw new Error(
+        `Invalid minute kill window [${String(minMin)}, ${String(maxMin)}] (expected 0 < min <= max).`,
+      );
+    }
+    return {
+      minDelayMs: Math.round(minMin * 60_000),
+      maxDelayMs: Math.round(maxMin * 60_000),
+      unitMode: 'minutes',
+      kills,
+      killWindowMin: { min: minMin, max: maxMin },
+    };
+  }
+
+  const minSec = options.minKillDelaySec ?? 5;
+  const maxSec = options.maxKillDelaySec ?? Math.max(minSec, 20);
+  if (!Number.isFinite(minSec) || !Number.isFinite(maxSec) || minSec <= 0 || maxSec < minSec) {
+    throw new Error(
+      `Invalid second kill window [${String(minSec)}, ${String(maxSec)}] (expected 0 < min <= max).`,
+    );
+  }
+  return {
+    minDelayMs: Math.max(1_000, Math.round(minSec * 1_000)),
+    maxDelayMs: Math.max(1_000, Math.round(maxSec * 1_000)),
+    unitMode: 'seconds',
+    kills,
+    killWindowMin: null,
+  };
+}
+
+/**
+ * Generates `kills` separate cryptographically random kill times (sorted ascending)
+ * across `[minDelayMs, maxDelayMs]` using disjoint stratified sub-windows so multi-kill
+ * schedules remain well separated across a long shift.
+ */
+export function planKillScheduleMs(params: {
+  readonly minDelayMs: number;
+  readonly maxDelayMs: number;
+  readonly kills: number;
+}): number[] {
+  const min = Math.max(0, Math.floor(params.minDelayMs));
+  const max = Math.max(min, Math.floor(params.maxDelayMs));
+  const kills = Math.max(1, Math.floor(params.kills));
+
+  if (kills === 1) {
+    return [pickRandomKillDelayMs(min, max)];
+  }
+  if (max === min) {
+    return Array.from({ length: kills }, () => min);
+  }
+
+  const span = max - min;
+  const bucketSize = Math.floor(span / kills);
+  const margin = bucketSize >= 20 ? Math.min(Math.floor(bucketSize * 0.1), 5 * 60_000) : 0;
+  const delays: number[] = [];
+
+  for (let i = 0; i < kills; i++) {
+    const rawLo = min + i * bucketSize;
+    const rawHi = i === kills - 1 ? max : min + (i + 1) * bucketSize - 1;
+    let lo = i === 0 ? rawLo : Math.min(rawHi, rawLo + Math.floor(margin / 2));
+    const hi = i === kills - 1 ? rawHi : Math.max(lo, rawHi - Math.ceil(margin / 2));
+    if (i > 0 && lo <= delays[i - 1]! && delays[i - 1]! < hi) {
+      lo = delays[i - 1]! + 1;
+    }
+    delays.push(pickRandomKillDelayMs(lo, hi));
+  }
+  return delays;
 }
 
 /**
@@ -197,14 +316,24 @@ export async function captureRecoverySnapshot(params: {
   let ledgerPrCandidates: PrCandidateRecord[] = [];
 
   if (fs.existsSync(ledgerPath)) {
-    const ledger = new NightwatchLedgerStore(ledgerPath);
-    try {
-      shiftRun = ledger.getLatestShiftRun() ?? null;
-      spendReservations = ledger.listAllSpendReservations();
-      activeWorkerLeases = ledger.listUnreleasedWorkerLeases();
-      ledgerPrCandidates = ledger.listPrCandidates();
-    } finally {
-      ledger.close();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      let ledger: NightwatchLedgerStore | null = null;
+      try {
+        ledger = new NightwatchLedgerStore(ledgerPath);
+        shiftRun = ledger.getLatestShiftRun() ?? null;
+        spendReservations = ledger.listAllSpendReservations();
+        activeWorkerLeases = ledger.listUnreleasedWorkerLeases();
+        ledgerPrCandidates = ledger.listPrCandidates();
+        break;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.toLowerCase().includes('locked') || attempt === 3) {
+          throw err;
+        }
+        await sleepMs(150 * (attempt + 1));
+      } finally {
+        ledger?.close();
+      }
     }
   }
 
@@ -341,10 +470,24 @@ function checkNoDoubleChargedReservations(
 }
 
 function checkNoOrphans(
+  preKill: RecoverySnapshot,
   postKill: RecoverySnapshot | null,
   postRecovery: RecoverySnapshot,
+  allowActiveNextWorker = false,
 ): RecoveryInvariantResult {
   const postKillTirion = postKill?.liveTirionPids.length ?? 0;
+  if (allowActiveNextWorker) {
+    const preLeasePids = new Set(preKill.activeWorkerLeases.map((l) => l.pid));
+    const staleRemaining = postRecovery.activeWorkerLeases.filter((l) => preLeasePids.has(l.pid));
+    const passed = postKillTirion === 0 && staleRemaining.length === 0;
+    return {
+      name: 'no_orphan_processes',
+      passed,
+      detail: passed
+        ? '0 surviving Tirion processes after kill; all pre-kill worker leases released on resume (shift remains active for next scheduled kill).'
+        : `Orphan check failed on intermediate resume: postKillTirion=${postKillTirion}, stalePreKillLeasesRemaining=${staleRemaining.length}.`,
+    };
+  }
   const postRecTirion = postRecovery.liveTirionPids.length;
   const openLeases = postRecovery.activeWorkerLeases.length;
   const passed = postKillTirion === 0 && postRecTirion === 0 && openLeases === 0;
@@ -385,12 +528,16 @@ function checkShiftDeadlinePreserved(
 function checkInterruptedRunRecovered(
   pre: RecoverySnapshot,
   post: RecoverySnapshot,
+  allowActiveNextWorker = false,
 ): RecoveryInvariantResult {
   const preRunning = pre.omegaRuns.filter((r) => r.status === 'running' || r.status === 'queued');
+  const preIds = new Set(preRunning.map((r) => r.nightwatchRunId));
   const recoveredRuns = post.omegaRuns.filter((r) =>
     r.checkpointReasons.some((reason) => reason.startsWith('recovered_stale:')),
   );
-  const stillStuckRunning = post.omegaRuns.filter((r) => r.status === 'running');
+  const stillStuckRunning = allowActiveNextWorker
+    ? post.omegaRuns.filter((r) => r.status === 'running' && preIds.has(r.nightwatchRunId))
+    : post.omegaRuns.filter((r) => r.status === 'running');
 
   if (preRunning.length === 0) {
     const passed = stillStuckRunning.length === 0;
@@ -403,7 +550,6 @@ function checkInterruptedRunRecovered(
     };
   }
 
-  const preIds = new Set(preRunning.map((r) => r.nightwatchRunId));
   const recoveredPreIds = recoveredRuns
     .filter((r) => preIds.has(r.nightwatchRunId))
     .map((r) => r.nightwatchRunId);
@@ -429,13 +575,15 @@ export function verifyPostRecoveryInvariants(params: {
   readonly killDelayMs?: number | null;
   readonly killedPid?: number | null;
   readonly killMethod?: string | null;
+  readonly allowActiveNextWorker?: boolean;
 }): RecoveryProofVerification {
+  const allowActive = params.allowActiveNextWorker === true;
   const invariants: RecoveryInvariantResult[] = [
     checkNoDuplicatePrs(params.postRecovery),
     checkNoDoubleChargedReservations(params.preKill, params.postRecovery),
-    checkNoOrphans(params.postKill, params.postRecovery),
+    checkNoOrphans(params.preKill, params.postKill, params.postRecovery, allowActive),
     checkShiftDeadlinePreserved(params.preKill, params.postRecovery),
-    checkInterruptedRunRecovered(params.preKill, params.postRecovery),
+    checkInterruptedRunRecovered(params.preKill, params.postRecovery, allowActive),
   ];
 
   return {
@@ -452,6 +600,14 @@ export function verifyPostRecoveryInvariants(params: {
   };
 }
 
+function formatDelayLabel(ms: number | null): string {
+  if (ms === null) return 'n/a (manual)';
+  if (ms >= 60_000) {
+    return `${(ms / 60_000).toFixed(2)} min (${(ms / 1000).toFixed(1)}s)`;
+  }
+  return `${(ms / 1000).toFixed(2)}s`;
+}
+
 export function renderRecoveryProofMarkdown(proof: RecoveryProofVerification): string {
   const lines: string[] = [
     `# Pull-the-Plug Recovery Proof Report`,
@@ -461,16 +617,44 @@ export function renderRecoveryProofMarkdown(proof: RecoveryProofVerification): s
     `- **Overall Verdict:** **${proof.passed ? 'PASS' : 'FAIL'}**`,
     `- **Shift ID:** \`${proof.postRecovery.shiftRun?.shiftId ?? proof.preKill.shiftRun?.shiftId ?? 'unknown'}\``,
     `- **Killed Controller PID:** ${proof.killedPid ?? 'n/a'} (${proof.killMethod ?? 'manual'})`,
-    `- **Randomized Kill Delay:** ${proof.killDelayMs === null ? 'n/a (manual)' : `${(proof.killDelayMs / 1000).toFixed(2)}s after active worker detected`}`,
+    `- **Randomized Kill Delay:** ${formatDelayLabel(proof.killDelayMs)}`,
+  ];
+
+  if (proof.plannedKills !== undefined && proof.plannedKills > 1) {
+    const winLabel = proof.killWindowMin
+      ? `[${proof.killWindowMin.min}m, ${proof.killWindowMin.max}m]`
+      : 'seconds-mode';
+    lines.push(
+      `- **Kill Schedule:** ${proof.executedKills ?? 0}/${proof.plannedKills} executed across window ${winLabel} (planned: ${(proof.plannedKillDelaysMs ?? []).map((d) => formatDelayLabel(d)).join(', ')})`,
+    );
+  }
+
+  lines.push(
     '',
     '## Invariant Checks',
     '',
     '| Invariant | Result | Detail |',
     '| --- | --- | --- |',
-  ];
+  );
 
   for (const inv of proof.invariants) {
     lines.push(`| \`${inv.name}\` | **${inv.passed ? 'PASS' : 'FAIL'}** | ${redactSecrets(inv.detail)} |`);
+  }
+
+  if (proof.cycles && proof.cycles.length > 1) {
+    lines.push('', '## Multi-Kill Cycle Breakdown', '');
+    for (const cycle of proof.cycles) {
+      lines.push(
+        `### Kill Cycle #${cycle.cycleIndex} — **${cycle.passed ? 'PASS' : 'FAIL'}** (PID ${cycle.killedPid ?? 'n/a'}, ${cycle.killMethod}, planned ${formatDelayLabel(cycle.plannedDelayMs)}, elapsed ${formatDelayLabel(cycle.actualElapsedMs)})`,
+        '',
+        '| Invariant | Result | Detail |',
+        '| --- | --- | --- |',
+      );
+      for (const inv of cycle.invariants) {
+        lines.push(`| \`${inv.name}\` | **${inv.passed ? 'PASS' : 'FAIL'}** | ${redactSecrets(inv.detail)} |`);
+      }
+      lines.push('');
+    }
   }
 
   lines.push(
@@ -498,6 +682,9 @@ export interface AutomatedRecoveryProofOptions {
   readonly githubPublishRepo?: string;
   readonly minKillDelaySec?: number;
   readonly maxKillDelaySec?: number;
+  readonly minKillDelayMin?: number;
+  readonly maxKillDelayMin?: number;
+  readonly kills?: number;
   readonly waitForActiveWorkerTimeoutSec?: number;
   readonly restartDelayMs?: number;
 }
@@ -506,12 +693,21 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function spawnShiftChild(
+interface TrackedShiftChild {
+  readonly child: ReturnType<typeof spawn>;
+  readonly pid: number | null;
+  exited: boolean;
+  readonly exitPromise: Promise<void>;
+}
+
+function spawnTrackedShiftChild(
   cliEntryPath: string,
   shiftCliArgs: readonly string[],
-  stdoutLogPath: string,
-  stderrLogPath: string,
-) {
+  stateDir: string,
+  runNumber: number,
+): TrackedShiftChild {
+  const stdoutLogPath = path.join(stateDir, `raw-run-${runNumber}.stdout.log`);
+  const stderrLogPath = path.join(stateDir, `raw-run-${runNumber}.stderr.log`);
   const outStream = fs.createWriteStream(stdoutLogPath, { flags: 'a' });
   const errStream = fs.createWriteStream(stderrLogPath, { flags: 'a' });
   const child = spawn(process.execPath, [cliEntryPath, 'shift', ...shiftCliArgs], {
@@ -521,58 +717,62 @@ function spawnShiftChild(
   });
   child.stdout?.pipe(outStream);
   child.stderr?.pipe(errStream);
-  return { child, outStream, errStream };
-}
-
-/**
- * Runs a real end-to-end automated pull-the-plug recovery proof:
- * 1. Launches `shift` with the provided CLI args.
- * 2. Waits until an active worker reservation/Omega run is in flight, then waits a randomized delay.
- * 3. Captures pre-kill snapshot, terminates the entire process tree (`taskkill /T /F`), captures post-kill snapshot.
- * 4. Restarts the exact same `shift` command against the same state dir and waits for clean completion.
- * 5. Verifies all 5 recovery invariants and writes JSON + Markdown reports inside `stateDir`.
- */
-export async function runAutomatedRecoveryProof(
-  options: AutomatedRecoveryProofOptions,
-): Promise<RecoveryProofVerification> {
-  const stateDir = path.resolve(options.stateDir);
-  fs.mkdirSync(stateDir, { recursive: true });
-
-  const minDelayMs = Math.max(1_000, Math.round((options.minKillDelaySec ?? 5) * 1000));
-  const maxDelayMs = Math.max(minDelayMs, Math.round((options.maxKillDelaySec ?? 20) * 1000));
-  const killDelayMs = pickRandomKillDelayMs(minDelayMs, maxDelayMs);
-  const waitTimeoutMs = Math.max(30_000, (options.waitForActiveWorkerTimeoutSec ?? 180) * 1000);
-
-  const run1 = spawnShiftChild(
-    options.cliEntryPath,
-    options.shiftCliArgs,
-    path.join(stateDir, 'raw-run-1.stdout.log'),
-    path.join(stateDir, 'raw-run-1.stderr.log'),
-  );
-  const pid1 = run1.child.pid ?? null;
-  if (pid1 !== null) {
-    fs.writeFileSync(path.join(stateDir, 'run-1.pid'), `${pid1}\n`, 'utf8');
+  const pid = child.pid ?? null;
+  if (pid !== null) {
+    fs.writeFileSync(path.join(stateDir, `run-${runNumber}.pid`), `${pid}\n`, 'utf8');
   }
 
-  let run1Exited = false;
-  run1.child.once('close', () => {
-    run1Exited = true;
-    run1.outStream.end();
-    run1.errStream.end();
-  });
-
-  // Poll until an active unsettled reservation or running Omega run is observed
-  const waitDeadline = Date.now() + waitTimeoutMs;
-  let activeObserved = false;
-  while (Date.now() < waitDeadline && !run1Exited) {
-    const snap = await captureRecoverySnapshot({
-      stateDir,
-      phase: 'pre_kill',
-      controllerPid: pid1,
-      githubPublishRepo: options.githubPublishRepo,
+  const tracked: TrackedShiftChild = {
+    child,
+    pid,
+    exited: false,
+    exitPromise: Promise.resolve(),
+  };
+  (tracked as { exitPromise: Promise<void> }).exitPromise = new Promise<void>((resolve) => {
+    child.once('close', () => {
+      tracked.exited = true;
+      outStream.end();
+      errStream.end();
+      resolve();
     });
+  });
+  return tracked;
+}
+
+async function waitForInFlightOrDelay(params: {
+  readonly run: TrackedShiftChild;
+  readonly stateDir: string;
+  readonly githubPublishRepo?: string;
+  readonly unitMode: 'minutes' | 'seconds';
+  readonly proofStartMs: number;
+  readonly targetOffsetMs: number;
+  readonly relativeDelayMs: number;
+  readonly waitTimeoutMs: number;
+  readonly knownUnsettledReservationIds?: ReadonlySet<string>;
+}): Promise<void> {
+  if (params.unitMode === 'minutes') {
+    const targetWallMs = params.proofStartMs + params.targetOffsetMs;
+    while (Date.now() < targetWallMs && !params.run.exited) {
+      await sleepMs(Math.min(1_000, Math.max(100, targetWallMs - Date.now())));
+    }
+    return;
+  }
+
+  const knownUnsettled = params.knownUnsettledReservationIds ?? new Set<string>();
+  const waitDeadline = Date.now() + params.waitTimeoutMs;
+  let activeObserved = false;
+  while (Date.now() < waitDeadline && !params.run.exited) {
+    const snap = await captureRecoverySnapshot({
+      stateDir: params.stateDir,
+      phase: 'pre_kill',
+      controllerPid: params.run.pid,
+      githubPublishRepo: params.githubPublishRepo,
+    });
+    const hasNewUnsettled = snap.unsettledReservations.some(
+      (r) => !knownUnsettled.has(r.reservationId),
+    );
     const hasInFlight =
-      snap.unsettledReservations.length > 0 ||
+      hasNewUnsettled ||
       snap.activeWorkerLeases.length > 0 ||
       snap.omegaRuns.some((r) => r.status === 'running');
     if (hasInFlight) {
@@ -582,88 +782,254 @@ export async function runAutomatedRecoveryProof(
     await sleepMs(1_000);
   }
 
-  if (activeObserved && !run1Exited) {
-    const delayDeadline = Date.now() + killDelayMs;
-    while (Date.now() < delayDeadline && !run1Exited) {
-      await sleepMs(500);
+  if (activeObserved && !params.run.exited) {
+    const delayDeadline = Date.now() + params.relativeDelayMs;
+    while (Date.now() < delayDeadline && !params.run.exited) {
+      await sleepMs(250);
     }
   }
+}
 
-  const preKill = await captureRecoverySnapshot({
-    stateDir,
-    phase: 'pre_kill',
-    controllerPid: pid1,
-    githubPublishRepo: options.githubPublishRepo,
-  });
-  fs.writeFileSync(
-    path.join(stateDir, 'pre-kill-snapshot.json'),
-    `${redactSecrets(JSON.stringify(preKill, null, 2))}\n`,
-    'utf8',
+async function waitForIntermediateRecovery(params: {
+  readonly run: TrackedShiftChild;
+  readonly preKill: RecoverySnapshot;
+  readonly stateDir: string;
+  readonly githubPublishRepo?: string;
+  readonly timeoutMs: number;
+}): Promise<RecoverySnapshot> {
+  const preResumeCount = params.preKill.shiftRun?.resumeCount ?? 0;
+  const preRunningIds = new Set(
+    params.preKill.omegaRuns
+      .filter((r) => r.status === 'running' || r.status === 'queued')
+      .map((r) => r.nightwatchRunId),
   );
+  const preLeasePids = new Set(params.preKill.activeWorkerLeases.map((l) => l.pid));
+  const deadline = Date.now() + params.timeoutMs;
 
-  let killMethod = 'already-exited';
-  if (pid1 !== null && !run1Exited) {
-    const killRes = await terminateProcessTree(pid1, {
-      reason: 'recovery-proof-ungraceful-kill',
+  while (Date.now() < deadline && !params.run.exited) {
+    const snap = await captureRecoverySnapshot({
+      stateDir: params.stateDir,
+      phase: 'post_recovery',
+      controllerPid: params.run.pid,
+      githubPublishRepo: params.githubPublishRepo,
     });
-    killMethod = killRes.method;
+    const resumed = (snap.shiftRun?.resumeCount ?? 0) > preResumeCount;
+    const leasesCleared = snap.activeWorkerLeases.every((l) => !preLeasePids.has(l.pid));
+    const preRunsRecovered =
+      preRunningIds.size === 0 ||
+      snap.omegaRuns.some(
+        (r) =>
+          preRunningIds.has(r.nightwatchRunId) &&
+          r.status !== 'running' &&
+          r.checkpointReasons.some((c) => c.startsWith('recovered_stale:')),
+      );
+    if (resumed && leasesCleared && preRunsRecovered) {
+      return snap;
+    }
+    await sleepMs(1_000);
   }
 
-  // Brief settle for OS process teardown
-  await sleepMs(2_500);
-
-  const postKill = await captureRecoverySnapshot({
-    stateDir,
-    phase: 'post_kill',
-    controllerPid: pid1,
-    githubPublishRepo: options.githubPublishRepo,
+  return captureRecoverySnapshot({
+    stateDir: params.stateDir,
+    phase: 'post_recovery',
+    controllerPid: params.run.pid,
+    githubPublishRepo: params.githubPublishRepo,
   });
+}
+
+function writeSnapshotJson(filePath: string, snapshot: RecoverySnapshot): void {
   fs.writeFileSync(
-    path.join(stateDir, 'post-kill-snapshot.json'),
-    `${redactSecrets(JSON.stringify(postKill, null, 2))}\n`,
+    filePath,
+    `${redactSecrets(JSON.stringify(snapshot, null, 2))}\n`,
     'utf8',
   );
+}
 
-  await sleepMs(options.restartDelayMs ?? 3_000);
+/**
+ * Runs a real end-to-end automated pull-the-plug recovery proof supporting 1 or more
+ * randomized kills across a seconds- or minutes-based shift window:
+ * 1. Launches `shift` with the provided CLI args.
+ * 2. For each scheduled kill (1..`kills`), waits until the scheduled random time (or active worker + delay),
+ *    snapshots state + process tree, kills the process tree (`taskkill /T /F`), captures post-kill snapshot,
+ *    restarts the exact same `shift` command, and verifies all 5 recovery invariants.
+ * 3. Writes JSON + Markdown reports inside `stateDir`.
+ */
+export async function runAutomatedRecoveryProof(
+  options: AutomatedRecoveryProofOptions,
+): Promise<RecoveryProofVerification> {
+  const stateDir = path.resolve(options.stateDir);
+  fs.mkdirSync(stateDir, { recursive: true });
 
-  // Restart exact same shift command against same state dir
-  const run2 = spawnShiftChild(
+  const resolved = resolveKillWindowOptions(options);
+  const plannedKillDelaysMs = planKillScheduleMs({
+    minDelayMs: resolved.minDelayMs,
+    maxDelayMs: resolved.maxDelayMs,
+    kills: resolved.kills,
+  });
+  const waitTimeoutMs = Math.max(30_000, (options.waitForActiveWorkerTimeoutSec ?? 180) * 1000);
+  const restartDelayMs = options.restartDelayMs ?? 3_000;
+  const proofStartMs = Date.now();
+
+  let runNumber = 1;
+  let currentRun = spawnTrackedShiftChild(
     options.cliEntryPath,
     options.shiftCliArgs,
-    path.join(stateDir, 'raw-run-2.stdout.log'),
-    path.join(stateDir, 'raw-run-2.stderr.log'),
+    stateDir,
+    runNumber,
   );
-  const pid2 = run2.child.pid ?? null;
-  if (pid2 !== null) {
-    fs.writeFileSync(path.join(stateDir, 'run-2.pid'), `${pid2}\n`, 'utf8');
+
+  const cycles: RecoveryKillCycleResult[] = [];
+  const priorUnsettledIds = new Set<string>();
+
+  for (let i = 0; i < plannedKillDelaysMs.length; i++) {
+    if (currentRun.exited) break;
+
+    const plannedDelayMs = plannedKillDelaysMs[i]!;
+    const prevDelayMs = i === 0 ? 0 : plannedKillDelaysMs[i - 1]!;
+    const relativeDelayMs =
+      i === 0 ? plannedDelayMs : Math.max(1_000, plannedDelayMs - prevDelayMs);
+
+    await waitForInFlightOrDelay({
+      run: currentRun,
+      stateDir,
+      githubPublishRepo: options.githubPublishRepo,
+      unitMode: resolved.unitMode,
+      proofStartMs,
+      targetOffsetMs: plannedDelayMs,
+      relativeDelayMs,
+      waitTimeoutMs,
+      knownUnsettledReservationIds: priorUnsettledIds,
+    });
+
+    if (currentRun.exited && i > 0) break;
+
+    const preKill = await captureRecoverySnapshot({
+      stateDir,
+      phase: 'pre_kill',
+      controllerPid: currentRun.pid,
+      githubPublishRepo: options.githubPublishRepo,
+    });
+    for (const r of preKill.unsettledReservations) {
+      priorUnsettledIds.add(r.reservationId);
+    }
+    writeSnapshotJson(path.join(stateDir, `pre-kill-${i + 1}-snapshot.json`), preKill);
+    if (i === 0) {
+      writeSnapshotJson(path.join(stateDir, 'pre-kill-snapshot.json'), preKill);
+    }
+
+    const actualElapsedMs = Date.now() - proofStartMs;
+    let killMethod = 'already-exited';
+    if (currentRun.pid !== null && !currentRun.exited) {
+      const killRes = await terminateProcessTree(currentRun.pid, {
+        reason: `recovery-proof-ungraceful-kill-${i + 1}`,
+      });
+      killMethod = killRes.method;
+    }
+
+    await sleepMs(2_500);
+
+    const postKill = await captureRecoverySnapshot({
+      stateDir,
+      phase: 'post_kill',
+      controllerPid: currentRun.pid,
+      githubPublishRepo: options.githubPublishRepo,
+    });
+    writeSnapshotJson(path.join(stateDir, `post-kill-${i + 1}-snapshot.json`), postKill);
+    if (i === 0) {
+      writeSnapshotJson(path.join(stateDir, 'post-kill-snapshot.json'), postKill);
+    }
+
+    await sleepMs(restartDelayMs);
+
+    runNumber += 1;
+    const resumedRun = spawnTrackedShiftChild(
+      options.cliEntryPath,
+      options.shiftCliArgs,
+      stateDir,
+      runNumber,
+    );
+
+    const isFinalKill = i === plannedKillDelaysMs.length - 1;
+    let postRecovery: RecoverySnapshot;
+    if (isFinalKill) {
+      await resumedRun.exitPromise;
+      await sleepMs(1_000);
+      postRecovery = await captureRecoverySnapshot({
+        stateDir,
+        phase: 'post_recovery',
+        controllerPid: resumedRun.pid,
+        githubPublishRepo: options.githubPublishRepo,
+      });
+    } else {
+      postRecovery = await waitForIntermediateRecovery({
+        run: resumedRun,
+        preKill,
+        stateDir,
+        githubPublishRepo: options.githubPublishRepo,
+        timeoutMs: Math.max(waitTimeoutMs, 600_000),
+      });
+      writeSnapshotJson(path.join(stateDir, `post-recovery-${i + 1}-snapshot.json`), postRecovery);
+    }
+
+    const cycleVerification = verifyPostRecoveryInvariants({
+      mode: 'automated_taskkill',
+      preKill,
+      postKill,
+      postRecovery,
+      killDelayMs: plannedDelayMs,
+      killedPid: currentRun.pid,
+      killMethod,
+      allowActiveNextWorker: !isFinalKill && !resumedRun.exited,
+    });
+
+    cycles.push({
+      cycleIndex: i + 1,
+      plannedDelayMs,
+      actualElapsedMs,
+      killedPid: currentRun.pid,
+      killMethod,
+      passed: cycleVerification.passed,
+      invariants: cycleVerification.invariants,
+      preKill,
+      postKill,
+      postRecovery,
+    });
+
+    currentRun = resumedRun;
   }
 
-  await new Promise<void>((resolve) => {
-    run2.child.once('close', () => {
-      run2.outStream.end();
-      run2.errStream.end();
-      resolve();
-    });
-  });
+  if (!currentRun.exited) {
+    await currentRun.exitPromise;
+    await sleepMs(1_000);
+  }
 
-  await sleepMs(1_000);
+  const finalCycle = cycles[cycles.length - 1];
+  const fallbackSnap = finalCycle
+    ? finalCycle.postRecovery
+    : await captureRecoverySnapshot({
+        stateDir,
+        phase: 'post_recovery',
+        controllerPid: currentRun.pid,
+        githubPublishRepo: options.githubPublishRepo,
+      });
 
-  const postRecovery = await captureRecoverySnapshot({
-    stateDir,
-    phase: 'post_recovery',
-    controllerPid: pid2,
-    githubPublishRepo: options.githubPublishRepo,
-  });
-
-  const verification = verifyPostRecoveryInvariants({
+  const verification: RecoveryProofVerification = {
+    verifiedAt: new Date().toISOString(),
+    passed: cycles.length > 0 && cycles.every((c) => c.passed),
     mode: 'automated_taskkill',
-    preKill,
-    postKill,
-    postRecovery,
-    killDelayMs,
-    killedPid: pid1,
-    killMethod,
-  });
+    killDelayMs: finalCycle?.plannedDelayMs ?? plannedKillDelaysMs[0] ?? null,
+    killedPid: finalCycle?.killedPid ?? null,
+    killMethod: finalCycle?.killMethod ?? 'already-exited',
+    plannedKills: resolved.kills,
+    executedKills: cycles.length,
+    plannedKillDelaysMs,
+    killWindowMin: resolved.killWindowMin,
+    cycles,
+    invariants: finalCycle?.invariants ?? [],
+    preKill: finalCycle?.preKill ?? fallbackSnap,
+    postKill: finalCycle?.postKill ?? null,
+    postRecovery: finalCycle?.postRecovery ?? fallbackSnap,
+  };
 
   fs.writeFileSync(
     path.join(stateDir, 'recovery-proof-report.json'),

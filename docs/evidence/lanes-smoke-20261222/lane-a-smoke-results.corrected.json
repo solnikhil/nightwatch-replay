@@ -1,0 +1,71 @@
+{
+  "correctionNotice": "Original docs/evidence/lanes-smoke-20261222/lane-a-smoke-results.json is preserved unmodified. This file records corrected provenance and honest evidence classification per docs/evidence/lanes-smoke-20261222/CORRECTION.md.",
+  "correctedAt": "2026-12-22T04:00:00.000Z",
+  "results": [
+    {
+      "tag": "s2871",
+      "findingId": "sonar_lanea_typescript_s2871__src_openapi_coverage_ts__a",
+      "ruleId": "typescript:S2871",
+      "file": "src/openapi/coverage.ts",
+      "symbol": "analyzeContractCoverage",
+      "sonarIssueKey": "AaKZUspgvgEq35w5fd7Q",
+      "status": "succeeded",
+      "originalEvidenceKind": "behavioral_replay",
+      "evidenceKind": "static_recheck",
+      "correctionReason": "Test was authored pre-shift by developer AI agent Gemini Neon with prior knowledge of the finding (misclassified as human_authored in lane-a-smoke-results.json and deterministic_author in morning-report.json). In addition, Sonar S2871 flags a default .sort() without a comparator, which is an ordering preference; no recorded independent consumer, doc, or UI contract in Umami specifies localeCompare order for analyzeContractCoverage, so the honest evidence kind is static_recheck.",
+      "verdict": "fixed",
+      "isFixtureRepair": true,
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "cbbbc53d1ed63ba3c9873bdb42e72f83eb47be82",
+      "protectedTestsPreserved": true,
+      "additiveTestFiles": [
+        "src/openapi/coverage.s2871-analyzecontractcover.additive.test.ts"
+      ],
+      "provenance": {
+        "lane": "lane_a_additive_test",
+        "originalAuthoringMethod": "human_authored",
+        "authoringMethod": "developer_agent_authored",
+        "authorName": "Gemini Neon (developer AI agent, pre-shift, with prior knowledge of the finding)",
+        "authoringSessionId": null,
+        "authoringCostUsd": 0,
+        "expectedBehaviorSources": [
+          "sonar_rule_semantics",
+          "type_contract",
+          "base_non_defect_behavior"
+        ],
+        "expectedBehaviorSufficient": false,
+        "expectedBehaviorRationale": "Original test relied on Sonar typescript:S2871 rule semantics only; no recorded independent source establishes localeCompare ordering as required behavior.",
+        "targetFile": "src/openapi/coverage.ts",
+        "targetSymbol": "analyzeContractCoverage",
+        "flaggedLines": [
+          77,
+          84,
+          104
+        ],
+        "proposedPrTestPath": "src/openapi/coverage.s2871-analyzecontractcover.additive.test.ts",
+        "frozenTestPath": "additive.test.ts",
+        "frozenTestSha256": "9da55baa89d43d00e23797637cbc868d09a73302550b6aefb104c24216dad93e",
+        "testLineCount": 37,
+        "authoredAt": "2026-12-22T02:50:40.865Z"
+      }
+    },
+    {
+      "tag": "s8786",
+      "findingId": "sonar_lanea_typescript_s8786__src_openapi_coverage_ts__g",
+      "ruleId": "typescript:S8786",
+      "file": "src/openapi/coverage.ts",
+      "symbol": "getExpectedPathParameters",
+      "sonarIssueKey": "AaKZUspgvgEq35w5fd7N",
+      "status": "succeeded",
+      "originalEvidenceKind": "static_recheck",
+      "evidenceKind": "static_recheck",
+      "correctionReason": "Unchanged as static_recheck; the pre-written finding-specific entryMap entry that generated the timing test draft has been deleted from src/lane-a-additive-test.ts, and timing checks are now frozen controller evidence only.",
+      "verdict": "fixed",
+      "isFixtureRepair": true,
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "b77a5c55950201973316c75bf84935a7c5bf5757",
+      "protectedTestsPreserved": true,
+      "additiveTestFiles": []
+    }
+  ]
+}

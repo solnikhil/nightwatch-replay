@@ -26,15 +26,17 @@ param(
     [string]$RepoPath = '',
     [string]$StateDir = '',
     [string]$Duration = '6h',
-    [double]$BudgetUsd = 3.0,
+    [double]$BudgetUsd = 8.0,
     [double]$PerSessionCapUsd = 0.35,
     [string]$StartTime = '01:00',
+    [string]$Lanes = 'sonar,lane-a,lane-b',
     [string]$SonarProject = 'solnikhil_umami',
     [string]$SonarBranch = 'master',
     [string]$GitHubRepo = 'solnikhil/umami',
     [string]$GitHubBase = 'master',
     [string]$TirionModel = 'claude-haiku-4-5-20251001',
     [string]$NodeExe = '',
+    [switch]$AtLogOn,
     [switch]$DryRun,
     [switch]$Unregister
 )
@@ -107,6 +109,8 @@ $cliArgs = @(
     '--duration', $Duration
     '--budget-usd', ($BudgetUsd.ToString([System.Globalization.CultureInfo]::InvariantCulture))
     '--per-session-cap-usd', ($PerSessionCapUsd.ToString([System.Globalization.CultureInfo]::InvariantCulture))
+    '--publish', 'github'
+    '--lanes', $Lanes
     '--source', 'sonarcloud'
     '--sonar-project', $SonarProject
     '--sonar-branch', $SonarBranch
@@ -130,7 +134,10 @@ if ($DryRun) {
 }
 
 $action = New-ScheduledTaskAction -Execute $NodeExe -Argument $argumentString -WorkingDirectory $resolvedNightwatchDir
-$trigger = New-ScheduledTaskTrigger -Daily -At $StartTime
+$triggers = @(New-ScheduledTaskTrigger -Daily -At $StartTime)
+if ($AtLogOn) {
+    $triggers += New-ScheduledTaskTrigger -AtLogOn
+}
 $settings = New-ScheduledTaskSettingsSet `
     -MultipleInstances IgnoreNew `
     -StartWhenAvailable `
@@ -142,7 +149,7 @@ $settings = New-ScheduledTaskSettingsSet `
 Register-ScheduledTask `
     -TaskName $TaskName `
     -Action $action `
-    -Trigger $trigger `
+    -Trigger $triggers `
     -Settings $settings `
     -Description 'Nightwatch Replay autonomous overnight repair shift with spend pacing and Omega durable checkpoints.' `
     -Force | Out-Null

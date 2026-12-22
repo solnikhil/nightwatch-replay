@@ -9,6 +9,15 @@ import {
   type OpenGitHubPrInfo,
 } from './github-publisher.js';
 import { redactSecrets, sha256String } from './isolation.js';
+import {
+  DEFAULT_FLAKY_CANDIDATE_RERUNS,
+  DEFAULT_FLAKY_DETECTION_RUNS,
+  DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES,
+  buildFlakyTestFinding,
+  buildRerunStatisticsEvidence,
+  detectFlakySuite,
+  diagnoseFlakySuite,
+} from './lane-b-flaky-test.js';
 import { BudgetExceededError, NightwatchLedgerStore } from './ledger-store.js';
 import { exportMorningReportArtifacts } from './morning-report-html.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
@@ -28,6 +37,7 @@ import {
 import type {
   AnalysisResult,
   FindingSource,
+  FlakyDiagnosisRecord,
   PipelineConfig,
   PipelineRunSummary,
   PublishTargetMode,
@@ -39,9 +49,10 @@ import type {
   SonarScoutCandidate,
   StaticFinding,
   TaskStateRecord,
+  WorkLane,
 } from './types.js';
 import { analyzeUmamiRepository, mapPublicTestCoverage } from './umami-analyzer.js';
-import { isProcessAlive, terminateProcessTree } from './win-process-tree.js';
+import { isProcessAlive, ProcessTreeRegistry, terminateProcessTree } from './win-process-tree.js';
 
 export interface ShiftConfig {
   readonly repoRoot: string;
@@ -74,6 +85,13 @@ export interface ShiftConfig {
   readonly tirionModel?: string;
   readonly tirionProviderProfile?: string;
   readonly repairDriver?: 'tirion' | 'deterministic_test_patch';
+  readonly allowFixtureSmokeMode?: boolean;
+  readonly lanes?: readonly WorkLane[];
+  readonly laneSchedule?: 'interleaved' | 'priority';
+  readonly flakySuites?: readonly string[];
+  readonly flakyRuns?: number;
+  readonly flakyCandidateRuns?: number;
+  readonly flakyTzVariants?: readonly string[];
   readonly preferredSonarRule?: string;
   readonly preferredTargetFile?: string;
   readonly tailReserveMs?: number;
@@ -84,6 +102,8 @@ export interface ShiftConfig {
   readonly fetchImpl?: typeof fetch;
   /** Dependency-injection hooks for deterministic unit tests. */
   readonly pipelineRunner?: (config: PipelineConfig) => Promise<PipelineRunSummary>;
+  readonly flakyDetector?: typeof detectFlakySuite;
+  readonly flakyDiagnoser?: typeof diagnoseFlakySuite;
   readonly scoutLoader?: (params: {
     repoRoot: string;
     hostUrl: string;
@@ -601,6 +621,8 @@ function buildBasePipelineConfig(
     tirionModel: rt.config.tirionModel ?? 'claude-haiku-4-5-20251001',
     tirionProviderProfile: rt.config.tirionProviderProfile ?? 'claude_code',
     repairDriver: rt.config.repairDriver ?? 'tirion',
+    allowFixtureSmokeMode: rt.config.allowFixtureSmokeMode,
+    laneBCandidateReruns: rt.config.flakyCandidateRuns ?? DEFAULT_FLAKY_CANDIDATE_RERUNS,
     findingSource: rt.config.findingSource ?? 'sonarcloud',
     publishMode: rt.config.publishMode,
     sonarHostUrl: rt.config.sonarHostUrl ?? 'https://sonarcloud.io',
@@ -804,13 +826,14 @@ async function resumeIncompleteOmegaRuns(
 async function loadScoutCandidates(rt: ShiftRuntime): Promise<{
   readonly fullReport: SonarFullRankingReport | null;
   readonly candidates: readonly SonarScoutCandidate[];
+  readonly laneACandidates: readonly SonarScoutCandidate[];
   readonly localAnalysis: AnalysisResult | null;
 }> {
   emitHeartbeat(rt, 'scouting', 'Loading ranked candidate backlog');
 
   if (rt.config.findingSource === 'local_static') {
     const local = analyzeUmamiRepository(rt.repoRoot);
-    return { fullReport: null, candidates: [], localAnalysis: local };
+    return { fullReport: null, candidates: [], laneACandidates: [], localAnalysis: local };
   }
 
   const hostUrl = (rt.config.sonarHostUrl ?? 'https://sonarcloud.io').replace(/\/$/, '');
@@ -862,6 +885,7 @@ async function loadScoutCandidates(rt: ShiftRuntime): Promise<{
   return {
     fullReport,
     candidates: fullReport.eligibleCandidates,
+    laneACandidates: fullReport.laneACandidates ?? [],
     localAnalysis: null,
   };
 }
@@ -1206,24 +1230,201 @@ async function runSingleCandidateTask(params: {
   return 'continue';
 }
 
-function pickNextWorkItem(params: {
+function resolveEnabledLanes(config: ShiftConfig): WorkLane[] {
+  if (config.lanes && config.lanes.length > 0) {
+    return Array.from(new Set(config.lanes));
+  }
+  return ['sonar_public_test', 'lane_a_additive_test', 'lane_b_flaky_test'];
+}
+
+function resolveAvailableFlakySuites(repoRoot: string, config: ShiftConfig): string[] {
+  const requested = config.flakySuites ?? DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES;
+  return requested
+    .map((s) => s.replaceAll('\\', '/'))
+    .filter((rel) => fs.existsSync(path.join(repoRoot, rel)));
+}
+
+function pickNextFlakySuite(params: {
+  readonly rt: ShiftRuntime;
+  readonly suites: readonly string[];
+  readonly baseCommit: string;
+  readonly completedFindings: ReadonlySet<string>;
+}): string | null {
+  for (const suite of params.suites) {
+    const fp = `lane_b_flaky::${suite}::${params.baseCommit.slice(0, 12)}`;
+    if (params.completedFindings.has(fp)) continue;
+    const st = params.rt.ledger.getTaskState(fp);
+    if (
+      st &&
+      (st.status === 'completed' ||
+        st.status === 'quarantined' ||
+        st.status === 'reused_existing_pr' ||
+        st.status === 'skipped')
+    ) {
+      continue;
+    }
+    return suite;
+  }
+  return null;
+}
+
+async function runLaneBSuiteTask(params: {
+  readonly rt: ShiftRuntime;
+  readonly suiteFile: string;
+  readonly baseCommit: string;
+  readonly openPrs: OpenGitHubPrInfo[];
+  readonly completedFindings: Set<string>;
+}): Promise<{ readonly status: 'continue' | 'stop_shift'; readonly spentRepairSlot: boolean }> {
+  const { rt, suiteFile, baseCommit, openPrs, completedFindings } = params;
+  const detectFn = rt.config.flakyDetector ?? detectFlakySuite;
+  const diagnoseFn = rt.config.flakyDiagnoser ?? diagnoseFlakySuite;
+  const registry = new ProcessTreeRegistry();
+
+  emitHeartbeat(rt, 'running_task', `Lane B scanning flaky suite ${suiteFile}`);
+  const detection = await detectFn({
+    repoRoot: rt.repoRoot,
+    baseCommit,
+    suiteFile,
+    runs: rt.config.flakyRuns ?? DEFAULT_FLAKY_DETECTION_RUNS,
+    tzVariants: rt.config.flakyTzVariants,
+    processRegistry: registry,
+  });
+  const diagnosis = await diagnoseFn({
+    repoRoot: rt.repoRoot,
+    detection,
+    processRegistry: registry,
+  });
+
+  const finding = buildFlakyTestFinding(detection, diagnosis);
+  appendShiftLog(rt.shiftLogPath, {
+    event: 'lane_b_suite_diagnosed',
+    suiteFile,
+    runs: detection.runs,
+    failedRuns: detection.failedRuns,
+    classification: detection.classification,
+    rootCauseLocation: diagnosis.rootCauseLocation,
+    repairEligible: diagnosis.repairEligible,
+    recommendedAction: diagnosis.recommendedAction,
+  });
+  rt.ledger.recordShiftEvent({
+    shiftId: rt.shift.shiftId,
+    eventType: 'lane_b_suite_diagnosed',
+    findingId: finding.findingId,
+    detail: `Lane B ${suiteFile}: ${detection.failedRuns}/${detection.runs} failed (${detection.classification}), rootCause=${diagnosis.rootCauseLocation}, action=${diagnosis.recommendedAction}`,
+  });
+
+  if (diagnosis.recommendedAction === 'no_action') {
+    const diagRecord: FlakyDiagnosisRecord = {
+      diagnosisId: `diag_${crypto.randomBytes(6).toString('hex')}`,
+      runId: deriveDeterministicTaskId(finding),
+      suiteFile,
+      baseCommit,
+      classification: detection.classification,
+      rootCauseLocation: diagnosis.rootCauseLocation,
+      repairEligible: false,
+      diagnosisOnly: true,
+      evidenceKind: 'rerun_statistics',
+      rerunStatistics: buildRerunStatisticsEvidence({
+        detection,
+        diagnosis,
+        candidateRuns: 0,
+        candidateFailures: 0,
+        diagnosisOnly: true,
+      }),
+      diagnosisMarkdownPath: null,
+      createdAt: new Date(rt.now()).toISOString(),
+    };
+    rt.ledger.saveFlakyDiagnosis(diagRecord);
+    completedFindings.add(finding.fingerprint);
+    rt.ledger.upsertTaskState({
+      findingKey: finding.fingerprint,
+      findingId: finding.findingId,
+      ruleId: finding.ruleId,
+      file: finding.file,
+      symbol: finding.symbol,
+      status: 'completed',
+      failureCount: 0,
+      consecutiveFailures: 0,
+      lastError: null,
+      lastFailureCategory: null,
+      nextEligibleAt: null,
+      quarantinedAt: null,
+      quarantineReason: null,
+      lastRunId: diagRecord.runId,
+      prNumber: null,
+      prUrl: null,
+      branchName: null,
+      updatedAt: new Date(rt.now()).toISOString(),
+    });
+    return { status: 'continue', spentRepairSlot: false };
+  }
+
+  const analysis: AnalysisResult = {
+    repoRoot: rt.repoRoot,
+    baseCommit,
+    analyzedAt: new Date(rt.now()).toISOString(),
+    findings: [finding],
+    selectedFinding: finding,
+    publicTestCoverage: [],
+    source: 'local_static',
+  };
+
+  if (diagnosis.repairEligible) {
+    const pacing = computeCurrentPacing(rt);
+    if (pacing.decision === 'wait_for_pacing') {
+      const ok = await waitForPacingSlot(rt, pacing);
+      if (!ok) return { status: 'stop_shift', spentRepairSlot: false };
+    } else if (pacing.decision === 'budget_exhausted') {
+      rt.stopReason = pacing.reason;
+      persistShift(rt, { status: 'stopped_budget_exhausted', stopReason: pacing.reason });
+      return { status: 'stop_shift', spentRepairSlot: false };
+    }
+  }
+
+  const outcome = await runSingleCandidateTask({
+    rt,
+    candidate: null,
+    analysis,
+    openPrs,
+    completedFindings,
+  });
+  return { status: outcome, spentRepairSlot: diagnosis.repairEligible };
+}
+
+function pickNextWorkItemForLane(params: {
+  readonly lane: WorkLane;
   readonly rt: ShiftRuntime;
   readonly scout: {
     readonly fullReport: SonarFullRankingReport | null;
     readonly candidates: readonly SonarScoutCandidate[];
+    readonly laneACandidates: readonly SonarScoutCandidate[];
     readonly localAnalysis: AnalysisResult | null;
   };
   readonly baseCommit: string;
   readonly openPrs: readonly OpenGitHubPrInfo[];
   readonly completedFindings: ReadonlySet<string>;
+  readonly flakySuites: readonly string[];
 }): {
+  readonly kind: 'pipeline' | 'lane_b_suite' | 'none';
   readonly nextAnalysis: AnalysisResult | null;
   readonly nextCandidate: SonarScoutCandidate | null;
+  readonly flakySuite: string | null;
   readonly earliestBackoffMs: number | null;
 } {
-  const { rt, scout, baseCommit, openPrs, completedFindings } = params;
+  const { lane, rt, scout, baseCommit, openPrs, completedFindings, flakySuites } = params;
 
-  if (scout.localAnalysis) {
+  if (lane === 'lane_b_flaky_test') {
+    const suite = pickNextFlakySuite({ rt, suites: flakySuites, baseCommit, completedFindings });
+    return {
+      kind: suite ? 'lane_b_suite' : 'none',
+      nextAnalysis: null,
+      nextCandidate: null,
+      flakySuite: suite,
+      earliestBackoffMs: null,
+    };
+  }
+
+  if (lane === 'sonar_public_test' && scout.localAnalysis) {
     const f = scout.localAnalysis.selectedFinding;
     const st = rt.ledger.getTaskState(f.fingerprint);
     const done =
@@ -1232,25 +1433,34 @@ function pickNextWorkItem(params: {
       st?.status === 'quarantined' ||
       st?.status === 'reused_existing_pr';
     if (done) {
-      return { nextAnalysis: null, nextCandidate: null, earliestBackoffMs: null };
+      return { kind: 'none', nextAnalysis: null, nextCandidate: null, flakySuite: null, earliestBackoffMs: null };
     }
     if (st?.status === 'backoff' && st.nextEligibleAt && Date.parse(st.nextEligibleAt) > rt.now()) {
       return {
+        kind: 'none',
         nextAnalysis: null,
         nextCandidate: null,
+        flakySuite: null,
         earliestBackoffMs: Date.parse(st.nextEligibleAt),
       };
     }
-    return { nextAnalysis: scout.localAnalysis, nextCandidate: null, earliestBackoffMs: null };
+    return {
+      kind: 'pipeline',
+      nextAnalysis: scout.localAnalysis,
+      nextCandidate: null,
+      flakySuite: null,
+      earliestBackoffMs: null,
+    };
   }
 
   if (!scout.fullReport) {
-    return { nextAnalysis: null, nextCandidate: null, earliestBackoffMs: null };
+    return { kind: 'none', nextAnalysis: null, nextCandidate: null, flakySuite: null, earliestBackoffMs: null };
   }
 
+  const list = lane === 'lane_a_additive_test' ? scout.laneACandidates : scout.candidates;
   const picked = selectNextCandidate({
     rt,
-    candidates: scout.candidates,
+    candidates: list,
     openPrs,
     completedFindings,
   });
@@ -1263,9 +1473,80 @@ function pickNextWorkItem(params: {
       })
     : null;
   return {
+    kind: nextAnalysis ? 'pipeline' : 'none',
     nextAnalysis,
     nextCandidate: picked.candidate,
+    flakySuite: null,
     earliestBackoffMs: picked.earliestBackoffMs,
+  };
+}
+
+function pickNextWorkItem(params: {
+  readonly rt: ShiftRuntime;
+  readonly scout: {
+    readonly fullReport: SonarFullRankingReport | null;
+    readonly candidates: readonly SonarScoutCandidate[];
+    readonly laneACandidates: readonly SonarScoutCandidate[];
+    readonly localAnalysis: AnalysisResult | null;
+  };
+  readonly baseCommit: string;
+  readonly openPrs: readonly OpenGitHubPrInfo[];
+  readonly completedFindings: ReadonlySet<string>;
+  readonly enabledLanes: readonly WorkLane[];
+  readonly laneCursor: number;
+  readonly flakySuites: readonly string[];
+}): {
+  readonly kind: 'pipeline' | 'lane_b_suite' | 'none';
+  readonly selectedLane: WorkLane | null;
+  readonly nextLaneCursor: number;
+  readonly nextAnalysis: AnalysisResult | null;
+  readonly nextCandidate: SonarScoutCandidate | null;
+  readonly flakySuite: string | null;
+  readonly earliestBackoffMs: number | null;
+} {
+  const { enabledLanes, laneCursor } = params;
+  const interleaved = (params.rt.config.laneSchedule ?? 'interleaved') === 'interleaved';
+  let earliestBackoffMs: number | null = null;
+
+  for (let offset = 0; offset < enabledLanes.length; offset++) {
+    const idx = interleaved ? (laneCursor + offset) % enabledLanes.length : offset;
+    const lane = enabledLanes[idx]!;
+    const picked = pickNextWorkItemForLane({
+      lane,
+      rt: params.rt,
+      scout: params.scout,
+      baseCommit: params.baseCommit,
+      openPrs: params.openPrs,
+      completedFindings: params.completedFindings,
+      flakySuites: params.flakySuites,
+    });
+    if (picked.earliestBackoffMs !== null) {
+      earliestBackoffMs =
+        earliestBackoffMs === null
+          ? picked.earliestBackoffMs
+          : Math.min(earliestBackoffMs, picked.earliestBackoffMs);
+    }
+    if (picked.kind !== 'none') {
+      return {
+        kind: picked.kind,
+        selectedLane: lane,
+        nextLaneCursor: (idx + 1) % enabledLanes.length,
+        nextAnalysis: picked.nextAnalysis,
+        nextCandidate: picked.nextCandidate,
+        flakySuite: picked.flakySuite,
+        earliestBackoffMs,
+      };
+    }
+  }
+
+  return {
+    kind: 'none',
+    selectedLane: null,
+    nextLaneCursor: laneCursor,
+    nextAnalysis: null,
+    nextCandidate: null,
+    flakySuite: null,
+    earliestBackoffMs,
   };
 }
 
@@ -1304,6 +1585,7 @@ async function runShiftLoop(params: {
   readonly scout: {
     readonly fullReport: SonarFullRankingReport | null;
     readonly candidates: readonly SonarScoutCandidate[];
+    readonly laneACandidates: readonly SonarScoutCandidate[];
     readonly localAnalysis: AnalysisResult | null;
   };
   readonly baseCommit: string;
@@ -1311,6 +1593,11 @@ async function runShiftLoop(params: {
   readonly completedFindings: Set<string>;
 }): Promise<ShiftStatus> {
   const { rt, scout, baseCommit, openPrs, completedFindings } = params;
+  const enabledLanes = resolveEnabledLanes(rt.config);
+  const flakySuites = enabledLanes.includes('lane_b_flaky_test')
+    ? resolveAvailableFlakySuites(rt.repoRoot, rt.config)
+    : [];
+  let laneCursor = 0;
   let tasksDispatched = 0;
   let finalStatus: ShiftStatus = rt.shift.status === 'running' ? 'completed' : rt.shift.status;
 
@@ -1337,8 +1624,17 @@ async function runShiftLoop(params: {
       return 'completed';
     }
 
-    const work = pickNextWorkItem({ rt, scout, baseCommit, openPrs, completedFindings });
-    if (!work.nextAnalysis) {
+    const work = pickNextWorkItem({
+      rt,
+      scout,
+      baseCommit,
+      openPrs,
+      completedFindings,
+      enabledLanes,
+      laneCursor,
+      flakySuites,
+    });
+    if (work.kind === 'none') {
       const deadlineMs = Date.parse(rt.shift.deadlineAt);
       if (work.earliestBackoffMs !== null && work.earliestBackoffMs < deadlineMs) {
         const waitMs = Math.max(10, work.earliestBackoffMs - rt.now());
@@ -1357,7 +1653,7 @@ async function runShiftLoop(params: {
         });
         continue;
       }
-      rt.stopReason = 'All eligible scout candidates are completed, reused, or quarantined.';
+      rt.stopReason = 'All eligible scout and work-lane candidates are completed, reused, or quarantined.';
       appendShiftLog(rt.shiftLogPath, { event: 'queue_exhausted', reason: rt.stopReason });
       rt.ledger.recordShiftEvent({
         shiftId: rt.shift.shiftId,
@@ -1365,6 +1661,24 @@ async function runShiftLoop(params: {
         detail: rt.stopReason,
       });
       return 'stopped_queue_exhausted';
+    }
+
+    laneCursor = work.nextLaneCursor;
+
+    if (work.kind === 'lane_b_suite' && work.flakySuite) {
+      tasksDispatched += 1;
+      const laneBRes = await runLaneBSuiteTask({
+        rt,
+        suiteFile: work.flakySuite,
+        baseCommit,
+        openPrs,
+        completedFindings,
+      });
+      if (laneBRes.status === 'stop_shift') {
+        finalStatus = rt.shift.status === 'running' ? 'stopped_by_user' : rt.shift.status;
+        break;
+      }
+      continue;
     }
 
     if (pacing.decision === 'wait_for_pacing') {
@@ -1377,7 +1691,7 @@ async function runShiftLoop(params: {
     const outcome = await runSingleCandidateTask({
       rt,
       candidate: work.nextCandidate,
-      analysis: work.nextAnalysis,
+      analysis: work.nextAnalysis!,
       openPrs,
       completedFindings,
     });
@@ -1457,8 +1771,12 @@ function initOrResumeShiftRecord(params: {
  * graceful Ctrl+C / stop-file shutdown, GitHub/Sonar rate-limit handling, and Morning Report export.
  */
 export async function runOvernightShift(config: ShiftConfig): Promise<ShiftRunResult> {
-  if (config.repairDriver === 'deterministic_test_patch' && process.env.VITEST !== 'true') {
-    throw new Error('Fixture repairs are available only in the test suite');
+  if (
+    config.repairDriver === 'deterministic_test_patch' &&
+    process.env.VITEST !== 'true' &&
+    config.allowFixtureSmokeMode !== true
+  ) {
+    throw new Error('Fixture repairs are available only in the test suite or explicit --allow-fixture-smoke mode');
   }
   const durationMs = parseDurationMs(config.duration);
   if (!Number.isFinite(config.budgetUsd) || config.budgetUsd <= 0) {

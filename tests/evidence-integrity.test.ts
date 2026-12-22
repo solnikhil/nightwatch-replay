@@ -482,7 +482,7 @@ describe('Evidence kind enforcement across receipts, PR bodies, and Morning Repo
     expect(prBody.toLowerCase()).not.toContain('base reproduced defect');
     expect(prBody.toLowerCase()).not.toContain('replay fixed');
 
-    // 2. Receipt sets verifierVersion 0.2.0, evidenceKind static_recheck, and baseReproducedDefect = false
+    // 2. Receipt sets verifierVersion 0.3.0, evidenceKind static_recheck, and baseReproducedDefect = false
     const omega = await OmegaCheckpointEngine.open(stateDir);
     let receipt: CommitBoundReceipt;
     try {
@@ -527,7 +527,7 @@ describe('Evidence kind enforcement across receipts, PR bodies, and Morning Repo
       omega.close();
     }
 
-    expect(receipt.verifierVersion).toBe('nightwatch-replay/0.2.0');
+    expect(receipt.verifierVersion).toBe('nightwatch-replay/0.3.0');
     expect(receipt.evidenceKind).toBe('static_recheck');
     expect(receipt.baseReproducedDefect).toBe(false);
 

@@ -13,15 +13,18 @@ import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { verifyCommitBoundReceipt } from './receipt.js';
 import type { NineAmReportData } from './report-html.js';
 import type {
+  AdditiveTestProvenance,
   CommitBoundReceipt,
   DifferentialReplayResult,
   EvidenceKind,
+  FlakyDiagnosisRecord,
   FrozenEvidenceBundle,
   HumanDecisionAuditRecord,
   MinimizationProvenance,
   MinimizationStatus,
   PrCandidateRecord,
   RepairAttemptRecord,
+  RerunStatisticsEvidence,
   S8786ProbeMode,
   ShiftHeartbeatRecord,
   ShiftRunRecord,
@@ -29,6 +32,7 @@ import type {
   SonarScoutReport,
   SpendReservation,
   TaskStateRecord,
+  WorkLane,
 } from './types.js';
 
 export interface MorningReportBuildOptions {
@@ -125,6 +129,8 @@ export interface ShiftSummary {
     readonly verifiedCandidates: number;
     readonly behavioralReplayCandidates: number;
     readonly staticRecheckCandidates: number;
+    readonly rerunStatisticsCandidates: number;
+    readonly flakyDiagnosesCount: number;
     readonly readyForApproval: number;
     readonly needsReviewOrBlocked: number;
     readonly failureEventsCount: number;
@@ -160,6 +166,10 @@ export interface MorningCandidateCard {
   readonly priorityBucket: 'action_needed' | 'review_or_blocked' | 'decided';
   readonly priorityReason: string;
   readonly evidenceKind: EvidenceKind;
+  readonly workLane?: WorkLane | null;
+  readonly isFixtureRepair?: boolean;
+  readonly additiveTestProvenance?: AdditiveTestProvenance | null;
+  readonly rerunStatistics?: RerunStatisticsEvidence | null;
   readonly supersededByRunId: string | null;
   readonly finding: {
     readonly findingId: string;
@@ -305,6 +315,7 @@ export interface MorningReportData {
   readonly generatedAt: string;
   readonly shiftSummary: ShiftSummary;
   readonly decisionQueue: readonly MorningCandidateCard[];
+  readonly flakyDiagnoses: readonly FlakyDiagnosisRecord[];
   readonly rejectedAttempts: readonly RejectedAttemptEntry[];
 }
 
@@ -318,6 +329,7 @@ interface StateDirSnapshot {
   readonly evidenceBundles: readonly FrozenEvidenceBundle[];
   readonly replays: readonly DifferentialReplayResult[];
   readonly humanDecisions: readonly HumanDecisionAuditRecord[];
+  readonly flakyDiagnoses: readonly FlakyDiagnosisRecord[];
   readonly omegaRuns: readonly DurableRunRecord[];
   readonly reportsByRunId: ReadonlyMap<string, NineAmReportData>;
   readonly tirionResultsByKey: ReadonlyMap<string, TirionRawResultMeta>;
@@ -409,6 +421,7 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
   let evidenceBundles: FrozenEvidenceBundle[] = [];
   let replays: DifferentialReplayResult[] = [];
   let humanDecisions: HumanDecisionAuditRecord[] = [];
+  let flakyDiagnoses: FlakyDiagnosisRecord[] = [];
   let latestShiftRun: ShiftRunRecord | null = null;
   let latestHeartbeat: ShiftHeartbeatRecord | null = null;
   let taskStates: TaskStateRecord[] = [];
@@ -423,6 +436,7 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
       evidenceBundles = ledger.listAllEvidenceBundles();
       replays = ledger.listAllReplays();
       humanDecisions = ledger.listHumanDecisions();
+      flakyDiagnoses = ledger.listFlakyDiagnoses();
       latestShiftRun = ledger.getLatestShiftRun() ?? null;
       latestHeartbeat = ledger.getLatestShiftHeartbeat(latestShiftRun?.shiftId) ?? null;
       taskStates = ledger.listTaskStates();
@@ -451,6 +465,7 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
     evidenceBundles,
     replays,
     humanDecisions,
+    flakyDiagnoses,
     omegaRuns,
     reportsByRunId: loadReportsByRunId(resolved),
     tirionResultsByKey: loadTirionResultMetas(resolved),
@@ -1094,11 +1109,23 @@ function evaluateApprovalEligibility(params: {
   if (!params.receiptValid) {
     blockers.push(`Receipt invalid: ${params.receiptIssues.join('; ') || 'verification failed'}`);
   }
-  const isBehavioral = (params.receipt.evidenceKind ?? 'behavioral_replay') === 'behavioral_replay';
-  if (params.receipt.differentialVerdict !== 'fixed') {
+  if (params.receipt.isFixtureRepair) {
+    blockers.push('Fixture smoke repair (deterministic_test_patch) cannot be promoted to ready.');
+  }
+  if (params.receipt.additiveTestProvenance?.authoringMethod === 'developer_agent_authored') {
     blockers.push(
-      `${isBehavioral ? 'Behavioral replay' : 'Static re-check'} verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`,
+      'Developer-agent-authored additive test (developer_agent_authored) cannot be approved or published to GitHub.',
     );
+  }
+  const kind = params.receipt.evidenceKind ?? 'behavioral_replay';
+  if (params.receipt.differentialVerdict !== 'fixed') {
+    const label =
+      kind === 'behavioral_replay'
+        ? 'Behavioral replay'
+        : kind === 'rerun_statistics'
+          ? 'Rerun statistics check'
+          : 'Static re-check';
+    blockers.push(`${label} verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`);
   }
   if (!params.receipt.protectedTestsPreserved) {
     blockers.push('Protected tests were modified or deleted.');
@@ -1237,6 +1264,12 @@ function resolvePriorityBucket(params: {
         reason: 'Ready for 9 AM decision: behavioral replay fixed, receipt valid, Sonar PR gate OK & SHA-bound.',
       };
     }
+    if (params.evidenceKind === 'rerun_statistics') {
+      return {
+        bucket: 'action_needed',
+        reason: 'Ready for 9 AM decision: rerun statistics passed 0 failures on candidate, receipt valid, Sonar PR gate OK & SHA-bound.',
+      };
+    }
     return {
       bucket: 'action_needed',
       reason: 'Ready for 9 AM decision: static re-check: flagged construct removed; public tests pass; Sonar gate OK & SHA-bound.',
@@ -1338,6 +1371,24 @@ function buildCandidateCard(params: {
     baseEvidencePassed = !receipt.baseReproducedDefect;
   }
 
+  const workLane =
+    receipt.workLane ?? latestReplay?.workLane ?? evidence?.workLane ?? finding?.workLane ?? null;
+  const additiveTestProvenance =
+    receipt.additiveTestProvenance ??
+    latestReplay?.additiveTestProvenance ??
+    evidence?.additiveTestProvenance ??
+    finding?.additiveTestProvenance ??
+    null;
+  const rerunStatistics =
+    receipt.rerunStatistics ??
+    latestReplay?.rerunStatistics ??
+    evidence?.rerunStatistics ??
+    null;
+  const isFixtureRepair = Boolean(
+    receipt.isFixtureRepair ||
+      report?.repair?.attempts?.some((a) => a.usage?.provider === 'deterministic_test_patch'),
+  );
+
   return {
     candidateKey,
     runId: receipt.runId,
@@ -1347,6 +1398,10 @@ function buildCandidateCard(params: {
     priorityBucket: priority.bucket,
     priorityReason: priority.reason,
     evidenceKind,
+    workLane,
+    isFixtureRepair,
+    additiveTestProvenance,
+    rerunStatistics,
     supersededByRunId: null,
     finding: {
       findingId: finding?.findingId ?? receipt.findingId,
@@ -1538,6 +1593,9 @@ export async function buildMorningReport(
 
   const decisionQueue = sortAndRankDecisionQueue(rawCards);
   const rejectedAttempts = collectRejectedAttempts(snapshots);
+  const flakyDiagnoses = snapshots
+    .flatMap((s) => s.flakyDiagnoses)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   const distinctRuns = new Set<string>();
   for (const snap of snapshots) {
@@ -1566,6 +1624,8 @@ export async function buildMorningReport(
       verifiedCandidates: verifiedCards.length,
       behavioralReplayCandidates: decisionQueue.filter((c) => c.evidenceKind === 'behavioral_replay').length,
       staticRecheckCandidates: decisionQueue.filter((c) => c.evidenceKind === 'static_recheck').length,
+      rerunStatisticsCandidates: decisionQueue.filter((c) => c.evidenceKind === 'rerun_statistics').length,
+      flakyDiagnosesCount: flakyDiagnoses.length,
       readyForApproval: decisionQueue.filter((c) => c.priorityBucket === 'action_needed').length,
       needsReviewOrBlocked: decisionQueue.filter((c) => c.priorityBucket === 'review_or_blocked')
         .length,
@@ -1584,6 +1644,7 @@ export async function buildMorningReport(
     generatedAt: options.generatedAt ?? new Date().toISOString(),
     shiftSummary,
     decisionQueue,
+    flakyDiagnoses,
     rejectedAttempts,
   };
 }
@@ -1906,6 +1967,16 @@ export function sanitizeMorningReportForExport(data: MorningReportData): Morning
     decisionQueue: data.decisionQueue.map((c) => ({
       ...c,
       stateDir: '',
+      additiveTestProvenance: c.additiveTestProvenance
+        ? {
+            ...c.additiveTestProvenance,
+            frozenTestPath: path.basename(c.additiveTestProvenance.frozenTestPath),
+          }
+        : c.additiveTestProvenance,
+    })),
+    flakyDiagnoses: data.flakyDiagnoses.map((d) => ({
+      ...d,
+      diagnosisMarkdownPath: d.diagnosisMarkdownPath ? path.basename(d.diagnosisMarkdownPath) : null,
     })),
   };
 }

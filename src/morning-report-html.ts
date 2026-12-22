@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { redactSecrets } from './isolation.js';
+import type { FlakyDiagnosisRecord } from './types.js';
 import {
   buildMorningReport,
   sanitizeMorningReportForExport,
@@ -250,7 +251,7 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
       <div class="kpi-card">
         <div class="kpi-label">9 AM Decision Queue</div>
         <div class="kpi-val">${counts.readyForApproval} ready of ${queueTotal}</div>
-        <div class="kpi-sub">${counts.behavioralReplayCandidates} behavioral replay · ${counts.staticRecheckCandidates} static re-check · ${counts.needsReviewOrBlocked} blocked/local · ${counts.humanApproved} approved · ${counts.humanRejected} rejected</div>
+        <div class="kpi-sub">${counts.behavioralReplayCandidates} behavioral replay · ${counts.staticRecheckCandidates} static re-check · ${counts.rerunStatisticsCandidates} rerun stats · ${counts.flakyDiagnosesCount} flaky diagnoses · ${counts.needsReviewOrBlocked} blocked/local</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Tirion Spend vs Cap</div>
@@ -340,10 +341,84 @@ function renderFindingAndMinimization(card: MorningCandidateCard): string {
   </div>`;
 }
 
+function renderLaneAAuthorDetailHtml(prov: NonNullable<MorningCandidateCard['additiveTestProvenance']>): string {
+  if (prov.authoringMethod === 'template_generated') {
+    return ` · template <code>${safeText(prov.templateId ?? 'unknown')}@${safeText(prov.templateVersion ?? '0.0.0')}</code>`;
+  }
+  if (prov.authoringMethod === 'tirion_authored') {
+    return ` · session <code>${safeText(prov.authoringSessionId ?? 'unknown')}</code> ($${prov.authoringCostUsd.toFixed(4)})`;
+  }
+  if (prov.authorName) {
+    return ` · author <strong>${safeText(prov.authorName)}</strong>`;
+  }
+  if (prov.authoringSessionId) {
+    return ` · session <code>${safeText(prov.authoringSessionId)}</code> ($${prov.authoringCostUsd.toFixed(4)})`;
+  }
+  return '';
+}
+
+function renderLaneAProvenanceBox(card: MorningCandidateCard): string {
+  const prov = card.additiveTestProvenance;
+  if (!prov) return '';
+  const prFileRow = prov.commitToPr === false
+    ? `<div><span class="kv-k">PR Additive File</span><span>None committed (frozen controller evidence only · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>) — ${safeText(prov.prTestOmittedReason ?? 'timing check kept controller-only')}</span></div>`
+    : `<div><span class="kv-k">Additive File</span><code>${safeText(prov.proposedPrTestPath)}</code> (${prov.testLineCount} lines · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>)</div>`;
+  const independentSourceRow = prov.independentBehaviorSource
+    ? `<div><span class="kv-k">Independent Source</span><code>${safeText(prov.independentBehaviorSource.kind)}</code> · <code>${safeText(prov.independentBehaviorSource.reference)}</code> — ${safeText(prov.independentBehaviorSource.statement)}</div>`
+    : '';
+  return `
+  <div class="detail-box" style="margin-bottom: 10px;">
+    <h3>Lane A — Additive Regression Test Provenance</h3>
+    <div class="kv-list">
+      <div><span class="kv-k">Authoring</span><code>${safeText(prov.authoringMethod)}</code>${renderLaneAAuthorDetailHtml(prov)}</div>
+      <div><span class="kv-k">Expected Source</span><span>${prov.expectedBehaviorSources.map((s) => `<code>${safeText(s)}</code>`).join(', ')}</span></div>
+      ${independentSourceRow}
+      <div><span class="kv-k">Rationale</span><span>${safeText(prov.expectedBehaviorRationale)}</span></div>
+      ${prFileRow}
+      <div><span class="kv-k">Pre-Freeze Checks</span><span>negative control: <strong>${prov.validation.negativeControlPassed ? 'PASS' : 'FAIL'}</strong> · base failure: <code>${safeText(prov.validation.baseDefectFailureKind)}</code> · V8 hits: <strong>${prov.validation.coverageLineHits ?? 0}</strong> · source-read detected: <strong>${prov.validation.sourceTextReadDetected ? 'YES' : 'NO'}</strong></span></div>
+    </div>
+  </div>`;
+}
+
 function renderReplayAndTests(card: MorningCandidateCard): string {
   const r = card.replay;
   const pt = card.publicTests;
   const isBehavioral = card.evidenceKind === 'behavioral_replay';
+  const isRerunStats = card.evidenceKind === 'rerun_statistics';
+
+  if (isRerunStats && card.rerunStatistics) {
+    const rs = card.rerunStatistics;
+    const basePct = (rs.baseFlakeRate * 100).toFixed(1);
+    const candPct = rs.candidateFlakeRate === null ? 'n/a' : `${(rs.candidateFlakeRate * 100).toFixed(1)}%`;
+    const ubPct = rs.zeroFailureUpperBound95 === null ? 'n/a' : `<= ${(rs.zeroFailureUpperBound95 * 100).toFixed(1)}%`;
+    return `
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Rerun Statistics (Base vs Candidate)</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Base Flake Rate <code>${safeText(shortSha(r.baseCommit))}</code></div>
+          <span class="pill badge-warn">${rs.baseFailures}/${rs.baseRuns} FAILED (${safeText(basePct)}%)</span>
+          <div class="muted small">95% Wilson CI [${(rs.baseWilsonCi95[0] * 100).toFixed(1)}%, ${(rs.baseWilsonCi95[1] * 100).toFixed(1)}%]</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate Reruns <code>${safeText(shortSha(r.headCommit))}</code></div>
+          <span class="pill ${rs.candidateFailures === 0 && rs.candidateRuns > 0 ? 'badge-pass' : 'badge-fail'}">${rs.candidateFailures}/${rs.candidateRuns} FAILED (${safeText(candPct)})</span>
+          <div class="muted small">95% upper bound ${safeText(ubPct)} · p-value ${safeText(rs.pValueUnderBaseRate ?? 'n/a')}</div>
+        </div>
+      </div>
+      <div class="small muted">rerun statistics: rule <code>${safeText(rs.statisticalRule.ruleName)}</code> · root cause <code>${safeText(rs.diagnosis.rootCauseLocation)}</code> · ${safeText(rs.diagnosis.summary)}</div>
+    </div>
+    <div class="detail-box">
+      <h3>Protected Tests &amp; Diagnosis</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Suite</span><code>${safeText(rs.suiteFile)}</code></div>
+        <div><span class="kv-k">Protected Tests</span><span>${pt.protectedPreserved ? 'Preserved' : 'Violated'} (${pt.preExistingCount ?? 'Missing'} protected · +${pt.additiveCount ?? 0} additive)</span></div>
+        <div><span class="kv-k">Order / TZ</span><span>${safeText(rs.diagnosis.orderDependenceDetail)} · ${safeText(rs.diagnosis.environmentDependenceDetail)}</span></div>
+      </div>
+    </div>
+  </div>`;
+  }
 
   let baseStatusText = 'Missing';
   let baseBadge = 'badge-neutral';
@@ -520,10 +595,16 @@ function renderCardActions(card: MorningCandidateCard, mode: 'live' | 'static'):
       : '';
 
   const isBehavioral = card.evidenceKind === 'behavioral_replay';
-  const replayBtnLabel = isBehavioral ? '▶ Replay Bundle' : '▶ Re-run Static Check';
-  const approvePlaceholder = isBehavioral
-    ? 'Verified behavioral replay and Sonar PR gate OK'
-    : 'Verified static re-check, public tests, and Sonar PR gate OK';
+  const isRerunStats = card.evidenceKind === 'rerun_statistics';
+  let replayBtnLabel = '▶ Re-run Static Check';
+  let approvePlaceholder = 'Verified static re-check, public tests, and Sonar PR gate OK';
+  if (isBehavioral) {
+    replayBtnLabel = '▶ Replay Bundle';
+    approvePlaceholder = 'Verified behavioral replay and Sonar PR gate OK';
+  } else if (isRerunStats) {
+    replayBtnLabel = '▶ Re-run Flaky Statistics';
+    approvePlaceholder = 'Verified rerun statistics (0 failures) and Sonar PR gate OK';
+  }
 
   return `
   <div class="card-actions" data-candidate-key="${key}" data-head-commit="${head}" data-run-id="${escapeHtml(card.runId)}" data-evidence-kind="${escapeHtml(card.evidenceKind)}">
@@ -581,10 +662,12 @@ function renderCandidateCard(card: MorningCandidateCard, mode: 'live' | 'static'
   const badge = priorityBadge(card);
   const titleText =
     card.finding.title ?? `${card.finding.findingId} (${card.runId})`;
-  const evidenceBadge =
-    card.evidenceKind === 'behavioral_replay'
-      ? '<span class="pill badge-pass">Behavioral Replay</span>'
-      : '<span class="pill badge-draft">Static Re-check</span>';
+  let evidenceBadge = '<span class="pill badge-draft">Static Re-check</span>';
+  if (card.evidenceKind === 'behavioral_replay') {
+    evidenceBadge = '<span class="pill badge-pass">Behavioral Replay</span>';
+  } else if (card.evidenceKind === 'rerun_statistics') {
+    evidenceBadge = '<span class="pill badge-warn">Rerun Statistics</span>';
+  }
 
   return `
   <article class="panel candidate-card" data-bucket="${escapeHtml(card.priorityBucket)}" data-evidence-kind="${escapeHtml(card.evidenceKind)}" data-candidate-key="${escapeHtml(card.candidateKey)}">
@@ -594,6 +677,8 @@ function renderCandidateCard(card: MorningCandidateCard, mode: 'live' | 'static'
           <span class="rank-chip">#${card.priorityRank}</span>
           <span class="pill ${badge.cls}">${safeText(badge.text)}</span>
           ${evidenceBadge}
+          ${card.workLane ? `<span class="mini-pill">lane: ${safeText(card.workLane)}</span>` : ''}
+          ${card.isFixtureRepair ? '<span class="pill badge-warn">Fixture Smoke Only</span>' : ''}
           ${
             card.supersededByRunId
               ? `<span class="pill badge-neutral">Superseded by ${safeText(card.supersededByRunId)}</span>`
@@ -608,11 +693,53 @@ function renderCandidateCard(card: MorningCandidateCard, mode: 'live' | 'static'
     </div>
 
     ${renderFindingAndMinimization(card)}
+    ${renderLaneAProvenanceBox(card)}
     ${renderReplayAndTests(card)}
     ${renderGateReceiptDiff(card)}
     ${renderAuditHistory(card)}
     ${renderCardActions(card, mode)}
   </article>`;
+}
+
+function renderFlakyDiagnosesSection(diagnoses: readonly FlakyDiagnosisRecord[]): string {
+  if (diagnoses.length === 0) return '';
+  const items = diagnoses
+    .map((d) => {
+      const rs = d.rerunStatistics;
+      const basePct = (rs.baseFlakeRate * 100).toFixed(1);
+      const actionBadge = d.diagnosisOnly
+        ? '<span class="pill badge-warn">Diagnosis Only · No Code PR</span>'
+        : '<span class="pill badge-pass">Repair Eligible (Source/Setup)</span>';
+      return `
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">Rerun Statistics</span>
+          <span class="pill badge-neutral">${safeText(d.classification)}</span>
+          ${actionBadge}
+          <span class="mini-pill">suite: <code>${safeText(d.suiteFile)}</code></span>
+          <span class="mini-pill">root cause: <code>${safeText(d.rootCauseLocation)}</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">Base Reruns (TZ=UTC)</span><strong>${rs.baseFailures}/${rs.baseRuns} failed (${safeText(basePct)}%)</strong> · 95% Wilson CI [${(rs.baseWilsonCi95[0] * 100).toFixed(1)}%, ${(rs.baseWilsonCi95[1] * 100).toFixed(1)}%]</div>
+          <div><span class="kv-k">Statistical Rule</span><code>${safeText(rs.statisticalRule.ruleName)}</code> — ${safeText(rs.statisticalRule.description)}</div>
+          <div><span class="kv-k">Signals</span><span>shared state: ${safeText(rs.diagnosis.sharedStateSignals.join(', ') || 'none')} · timers: ${safeText(rs.diagnosis.timerSignals.join(', ') || 'none')}</span></div>
+          <div><span class="kv-k">Order / TZ</span><span>${safeText(rs.diagnosis.orderDependenceDetail)} · ${safeText(rs.diagnosis.environmentDependenceDetail)}</span></div>
+          <div><span class="kv-k">Diagnosis</span><span>${safeText(rs.diagnosis.summary)}</span></div>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  return `
+  <section class="panel" aria-label="Lane B Flaky Test Diagnoses">
+    <div class="section-head">
+      <div>
+        <h2>Lane B — Flaky Test Diagnoses &amp; Rerun Statistics (${diagnoses.length})</h2>
+        <div class="subline">Evidence kind: <code>rerun_statistics</code> (never shown as behavioral replay). Existing test files are never edited; test-file root causes publish diagnosis-only for human review with no code PR.</div>
+      </div>
+    </div>
+    ${items}
+  </section>`;
 }
 
 function renderRejectedMetaLine(entry: RejectedAttemptEntry): string {
@@ -1106,6 +1233,7 @@ export function renderMorningReportHtml(
         <button type="button" class="filter-btn js-filter-btn" data-filter="decided">Decided (${decidedCount})</button>
         <button type="button" class="filter-btn js-filter-btn" data-filter-kind="behavioral_replay">Behavioral Replay (${counts.behavioralReplayCandidates})</button>
         <button type="button" class="filter-btn js-filter-btn" data-filter-kind="static_recheck">Static Re-check (${counts.staticRecheckCandidates})</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="rerun_statistics">Rerun Statistics (${counts.rerunStatisticsCandidates})</button>
       </nav>
     </header>
 
@@ -1120,6 +1248,8 @@ export function renderMorningReportHtml(
       </div>
       ${queueCardsHtml}
     </section>
+
+    ${renderFlakyDiagnosesSection(data.flakyDiagnoses)}
 
     ${renderRejectedSection(data.rejectedAttempts)}
   </div>

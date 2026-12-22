@@ -20,10 +20,12 @@ import {
   parsePowerCfgIndices,
   parseWindowsTasklistPids,
   pickRandomKillDelayMs,
+  planKillScheduleMs,
   renderMorningReportHtml,
   renderNineAmHtmlReport,
   renderRecoveryProofMarkdown,
   resolveExecutable,
+  resolveKillWindowOptions,
   runAutomatedRecoveryProof,
   runBehavioralE2eReplay,
   runOvernightShift,
@@ -359,13 +361,48 @@ describe('Preflight checks & parsers', () => {
 });
 
 describe('Recovery proof snapshot & post-recovery invariant verifier', () => {
-  test('pickRandomKillDelayMs stays within [min, max]', () => {
+  test('pickRandomKillDelayMs, resolveKillWindowOptions (minutes & seconds), and planKillScheduleMs (--kills 2)', () => {
     expect(pickRandomKillDelayMs(5000, 5000)).toBe(5000);
     for (let i = 0; i < 25; i++) {
       const val = pickRandomKillDelayMs(3000, 9000);
       expect(val).toBeGreaterThanOrEqual(3000);
       expect(val).toBeLessThanOrEqual(9000);
     }
+
+    // Minute window resolution
+    const minWin = resolveKillWindowOptions({
+      minKillDelayMin: 30,
+      maxKillDelayMin: 300,
+      kills: 2,
+    });
+    expect(minWin.unitMode).toBe('minutes');
+    expect(minWin.minDelayMs).toBe(30 * 60_000);
+    expect(minWin.maxDelayMs).toBe(300 * 60_000);
+    expect(minWin.kills).toBe(2);
+    expect(minWin.killWindowMin).toEqual({ min: 30, max: 300 });
+
+    // Stratified 2-kill schedule stays strictly inside [30m, 300m] with >= 5m separation
+    for (let i = 0; i < 25; i++) {
+      const sched = planKillScheduleMs({
+        minDelayMs: minWin.minDelayMs,
+        maxDelayMs: minWin.maxDelayMs,
+        kills: 2,
+      });
+      expect(sched).toHaveLength(2);
+      expect(sched[0]!).toBeGreaterThanOrEqual(30 * 60_000);
+      expect(sched[1]!).toBeLessThanOrEqual(300 * 60_000);
+      expect(sched[1]! - sched[0]!).toBeGreaterThanOrEqual(5 * 60_000);
+    }
+
+    // Validation errors fail closed
+    expect(() =>
+      resolveKillWindowOptions({ minKillDelayMin: 30, minKillDelaySec: 10 }),
+    ).toThrow(/Cannot combine/);
+    expect(() => resolveKillWindowOptions({ minKillDelayMin: 60, maxKillDelayMin: 30 })).toThrow(
+      /Invalid minute kill window/,
+    );
+    expect(() => resolveKillWindowOptions({ kills: 0 })).toThrow(/Invalid --kills/);
+    expect(() => resolveKillWindowOptions({ kills: 11 })).toThrow(/Invalid --kills/);
   });
 
   test('captureRecoverySnapshot + verifyPostRecoveryInvariants passes clean crash-recovery and catches violations', async () => {
@@ -681,6 +718,131 @@ if (runNum === 1) {
     expect(fs.existsSync(path.join(stateDir, 'recovery-proof-report.json'))).toBe(true);
     expect(fs.existsSync(path.join(stateDir, 'recovery-proof-report.md'))).toBe(true);
   }, 60_000);
+
+  test('runAutomatedRecoveryProof supports --kills 2 (two separate kills, each followed by resume and all 5 invariant checks)', async () => {
+    const stateDir = makeTempDir('nw-auto-rec2-');
+    const scriptDir = makeTempDir('nw-fake-cli2-');
+    const distIndexUrl = new URL('../dist/index.js', import.meta.url).href;
+    const fakeCliPath = path.join(scriptDir, 'fake-cli-2kills.mjs');
+
+    const fakeCliSource = `
+import fs from 'node:fs';
+import path from 'node:path';
+import { NightwatchLedgerStore, OmegaCheckpointEngine } from ${JSON.stringify(distIndexUrl)};
+
+const args = process.argv.slice(2);
+const stateIdx = args.indexOf('--state-dir');
+const stateDir = stateIdx >= 0 ? args[stateIdx + 1] : process.cwd();
+const marker = path.join(stateDir, 'run-count.txt');
+const runNum = fs.existsSync(marker) ? Number(fs.readFileSync(marker, 'utf8').trim()) + 1 : 1;
+fs.writeFileSync(marker, String(runNum), 'utf8');
+
+const ledger = new NightwatchLedgerStore(path.join(stateDir, 'nightwatch-ledger.sqlite'));
+const omega = await OmegaCheckpointEngine.open(stateDir);
+const startedAt = '2026-12-22T01:00:00.000Z';
+const deadlineAt = '2026-12-22T07:00:00.000Z';
+
+const baseShift = {
+  shiftId: 'shift_auto_proof_2kills',
+  repoRoot: stateDir,
+  stateDir,
+  stopReason: null,
+  startedAt,
+  deadlineAt,
+  endedAt: null,
+  durationMs: 21_600_000,
+  budgetCapUsd: 8.0,
+  perSessionCapUsd: 0.35,
+  pacingWaitsCount: 0,
+  totalPacingWaitMs: 0,
+  providerCapCount: 0,
+  lastProviderCapReason: null,
+  lastProviderCapAt: null,
+  tasksRejected: 0,
+  tasksReusedPr: 0,
+  updatedAt: startedAt,
+};
+
+if (runNum === 1) {
+  ledger.upsertShiftRun({ ...baseShift, status: 'running', tasksAttempted: 1, tasksVerified: 0, resumeCount: 0 });
+  ledger.reservePrelaunchSpend({ runId: 'run-k1', attemptIndex: 1, reserveUsd: 0.35, maxBudgetUsd: 8, maxAttempts: 2 });
+  ledger.recordWorkerLease(888881, 'run-k1');
+  const { record } = await omega.ensureRun('run-k1', stateDir);
+  await omega.claimOrRecover(record.id, 'worker-1');
+  ledger.close();
+  omega.close();
+  setInterval(() => {}, 1000);
+} else if (runNum === 2) {
+  // Recover run-k1, finish it, then start run-k2 and wait for kill #2
+  ledger.releaseWorkerLeaseByPid(888881);
+  const existing1 = await omega.findByNightwatchRunId('run-k1');
+  await omega.claimOrRecover(existing1.id, 'worker-2', { recoverIfRunning: true });
+  await omega.markSucceeded(existing1.id, { runId: 'run-k1' });
+  const r1b = ledger.reservePrelaunchSpend({ runId: 'run-k1', attemptIndex: 2, reserveUsd: 0.35, maxBudgetUsd: 8, maxAttempts: 2 });
+  ledger.settleSpendReservation(r1b.reservationId, 0.05, 'settled');
+  ledger.stagePrCandidateIdempotent({
+    idempotencyKey: 'idem-k1', runId: 'run-k1', findingId: 'finding-k1',
+    baseCommit: '1'.repeat(40), headCommit: '2'.repeat(40), branchName: 'nightwatch/run-k1',
+    prState: 'draft', sonarStatus: 'unavailable', title: 'fix(k1)', bodyMarkdown: 'body', publishMode: 'local_staged',
+  });
+  ledger.upsertShiftRun({ ...baseShift, status: 'running', tasksAttempted: 2, tasksVerified: 1, resumeCount: 1 });
+  // Wait briefly so recovery-proof captures clean post-recovery-1 before starting run-k2
+  await new Promise((r) => setTimeout(r, 1500));
+  ledger.reservePrelaunchSpend({ runId: 'run-k2', attemptIndex: 1, reserveUsd: 0.35, maxBudgetUsd: 8, maxAttempts: 2 });
+  ledger.recordWorkerLease(888882, 'run-k2');
+  const { record: rec2 } = await omega.ensureRun('run-k2', stateDir);
+  await omega.claimOrRecover(rec2.id, 'worker-2');
+  ledger.close();
+  omega.close();
+  setInterval(() => {}, 1000);
+} else {
+  // Final resume: recover run-k2 and finish shift cleanly
+  ledger.releaseWorkerLeaseByPid(888882);
+  const existing2 = await omega.findByNightwatchRunId('run-k2');
+  await omega.claimOrRecover(existing2.id, 'worker-3', { recoverIfRunning: true });
+  await omega.markSucceeded(existing2.id, { runId: 'run-k2' });
+  const r2b = ledger.reservePrelaunchSpend({ runId: 'run-k2', attemptIndex: 2, reserveUsd: 0.35, maxBudgetUsd: 8, maxAttempts: 2 });
+  ledger.settleSpendReservation(r2b.reservationId, 0.05, 'settled');
+  ledger.stagePrCandidateIdempotent({
+    idempotencyKey: 'idem-k2', runId: 'run-k2', findingId: 'finding-k2',
+    baseCommit: '1'.repeat(40), headCommit: '3'.repeat(40), branchName: 'nightwatch/run-k2',
+    prState: 'draft', sonarStatus: 'unavailable', title: 'fix(k2)', bodyMarkdown: 'body', publishMode: 'local_staged',
+  });
+  ledger.upsertShiftRun({ ...baseShift, status: 'completed', endedAt: '2026-12-22T01:05:00.000Z', tasksAttempted: 2, tasksVerified: 2, resumeCount: 2 });
+  ledger.close();
+  omega.close();
+  process.exit(0);
+}
+`;
+    fs.writeFileSync(fakeCliPath, fakeCliSource, 'utf8');
+
+    const proof = await runAutomatedRecoveryProof({
+      cliEntryPath: fakeCliPath,
+      stateDir,
+      shiftCliArgs: ['--state-dir', stateDir],
+      minKillDelaySec: 1,
+      maxKillDelaySec: 3,
+      kills: 2,
+      waitForActiveWorkerTimeoutSec: 20,
+      restartDelayMs: 500,
+    });
+
+    expect(proof.passed).toBe(true);
+    expect(proof.plannedKills).toBe(2);
+    expect(proof.executedKills).toBe(2);
+    expect(proof.cycles).toHaveLength(2);
+    expect(proof.cycles![0]!.passed).toBe(true);
+    expect(proof.cycles![0]!.invariants.every((i) => i.passed)).toBe(true);
+    expect(proof.cycles![1]!.passed).toBe(true);
+    expect(proof.cycles![1]!.invariants.every((i) => i.passed)).toBe(true);
+    expect(fs.existsSync(path.join(stateDir, 'pre-kill-1-snapshot.json'))).toBe(true);
+    expect(fs.existsSync(path.join(stateDir, 'pre-kill-2-snapshot.json'))).toBe(true);
+    expect(fs.existsSync(path.join(stateDir, 'post-recovery-1-snapshot.json'))).toBe(true);
+    const md = fs.readFileSync(path.join(stateDir, 'recovery-proof-report.md'), 'utf8');
+    expect(md).toContain('Multi-Kill Cycle Breakdown');
+    expect(md).toContain('Kill Cycle #1');
+    expect(md).toContain('Kill Cycle #2');
+  }, 90_000);
 });
 
 describe('--publish local mode in shift runner', () => {

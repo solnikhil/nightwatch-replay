@@ -6,7 +6,9 @@ import {
   assertEvidenceOutsideWorktree,
   buildIsolatedWorkerEnv,
   redactSecrets,
+  sha256File,
   snapshotProtectedTests,
+  validatePrAdditiveTestNoTimingAssertions,
   verifyProtectedTestsIntegrity,
 } from './isolation.js';
 import type { NightwatchLedgerStore } from './ledger-store.js';
@@ -160,6 +162,26 @@ export function buildRepairPrompt(
     ].join('\n');
   }
 
+  if (f.workLane === 'lane_b_flaky_test' && f.flakyDiagnosis) {
+    const allowedList = f.flakyDiagnosis.targetSourceFiles.join(', ') || f.file;
+    return [
+      `You are an isolated automated repair worker inside a clean local git worktree.`,
+      `Fix the root cause of flakiness for test suite ${f.targetTestFile ?? f.symbol}:`,
+      ``,
+      `FINDING ${f.findingId}: ${f.title}`,
+      `ROOT CAUSE LOCATION: ${f.flakyDiagnosis.rootCauseLocation}`,
+      `DIAGNOSIS: ${f.flakyDiagnosis.summary}`,
+      `OBSERVED FAILING ASSERTIONS: ${f.flakyDiagnosis.failingAssertions.slice(0, 3).join(' | ') || 'see diagnosis'}`,
+      `ALLOWED SOURCE/SETUP TARGET FILES: ${allowedList}`,
+      ``,
+      `STRICT RULES (FAIL-CLOSED):`,
+      `1. Edit ONLY the allowed source/setup file(s) (${allowedList}) to eliminate the flaky behavior cleanly and minimally (<150 lines).`,
+      `2. DO NOT modify or delete ANY pre-existing test file (*.test.*, *.spec.*). Pre-existing tests are protected and hashed.`,
+      `3. Do NOT run git commit, git push, tests, shell commands, or any verification. A separate trusted controller runs M isolated reruns AFTER your session.`,
+      retrySection,
+    ].join('\n');
+  }
+
   // Generic safe Sonar rules (S8786, S2871, S7773, S6638, etc.)
   const sonarKeys =
     [...(f.relatedSonarIssueKeys ?? []), ...(f.sonarIssueKey ? [f.sonarIssueKey] : [])].join(', ') ||
@@ -170,6 +192,8 @@ export function buildRepairPrompt(
     ruleGuidance = `Edit ONLY ${f.file} in ${f.symbol} (lines ${lines}). Replace the super-linear regex literal with a simple linear-time string/index implementation (for example, a while loop trimming characters from the start/end with slice, or an equivalent non-backtracking scan) that preserves exact behavior for all inputs including empty strings. Do NOT replace it with another backtracking regex.`;
   } else if (f.ruleId === 'typescript:S7773') {
     ruleGuidance = `Edit ONLY ${f.file} in ${f.symbol} (lines ${lines}). Replace ALL bare parseInt(...) / parseFloat(...) calls in ${f.symbol} with Number.parseInt(...) / Number.parseFloat(...), preserving exact behavior.`;
+  } else if (f.ruleId === 'typescript:S2871') {
+    ruleGuidance = `Edit ONLY ${f.file} in ${f.symbol} (lines ${lines}). Replace bare .sort() calls with an explicit comparator .sort((a, b) => a.localeCompare(b)) for alphabetical sorting.`;
   }
 
   return [
@@ -208,9 +232,10 @@ function applyDeterministicTestPatch(worktreeDir: string, finding: StaticFinding
     source = source.replace(/~~\(([^)]+)\)/g, 'Math.trunc($1)');
     source = source.replace(/~~([A-Za-z_$][\w$]*)/g, 'Math.trunc($1)');
     fs.writeFileSync(targetFile, source, 'utf8');
-    // Add additive test for large value overflow
-    const additivePath = path.join(worktreeDir, 'src', 'lib', 'format-parse-time.additive.test.ts');
-    const additiveContent = `import { describe, expect, test } from 'vitest';
+    // Add additive test for large value overflow only when patching src/lib/format.ts directly
+    if (finding.file.replaceAll('\\', '/') === 'src/lib/format.ts') {
+      const additivePath = path.join(worktreeDir, 'src', 'lib', 'format-parse-time.additive.test.ts');
+      const additiveContent = `import { describe, expect, test } from 'vitest';
 import { parseTime } from './format';
 
 describe('parseTime large value regression (additive)', () => {
@@ -234,7 +259,8 @@ describe('parseTime large value regression (additive)', () => {
   });
 });
 `;
-    fs.writeFileSync(additivePath, additiveContent, 'utf8');
+      fs.writeFileSync(additivePath, additiveContent, 'utf8');
+    }
     return;
   }
 
@@ -257,6 +283,24 @@ describe('parseTime large value regression (additive)', () => {
       'key.replace(/\\d+$/, \'\')',
       '(() => { let end = key.length; while (end > 0 && key[end - 1] >= \'0\' && key[end - 1] <= \'9\') end--; return key.slice(0, end); })()',
     );
+    // Linear-time scanner for `/\{([^}]+)}/g` path parameter extraction (e.g. src/openapi/coverage.ts, src/openapi/infer.ts)
+    source = source.replace(
+      '[...path.matchAll(/\\{([^}]+)}/g)].map(match => match[1])',
+      '(() => { const params: string[] = []; let i = 0; while (i < path.length) { const start = path.indexOf(\'{\', i); if (start === -1) break; const end = path.indexOf(\'}\', start + 1); if (end === -1) break; if (end > start + 1) params.push(path.slice(start + 1, end)); i = end + 1; } return params; })()',
+    );
+    source = source.replace(
+      '[...path.matchAll(/\\{([^}]+)}/g)].map(match => ({',
+      '(() => { const params: string[] = []; let i = 0; while (i < path.length) { const start = path.indexOf(\'{\', i); if (start === -1) break; const end = path.indexOf(\'}\', start + 1); if (end === -1) break; if (end > start + 1) params.push(path.slice(start + 1, end)); i = end + 1; } return params; })().map(name => ({',
+    );
+    source = source.replace('name: match[1],', 'name,');
+    fs.writeFileSync(targetFile, source, 'utf8');
+    return;
+  }
+
+  if (finding.ruleId === 'typescript:S2871') {
+    const targetFile = path.join(worktreeDir, finding.file);
+    let source = fs.readFileSync(targetFile, 'utf8');
+    source = source.replaceAll('.sort()', '.sort((a, b) => a.localeCompare(b))');
     fs.writeFileSync(targetFile, source, 'utf8');
     return;
   }
@@ -664,9 +708,19 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
         );
       } else {
         // 3. Optional quick verification before committing so bounded retry can self-correct
+        const allowedTargets =
+          options.analysis.selectedFinding.workLane === 'lane_b_flaky_test' &&
+          options.analysis.selectedFinding.flakyDiagnosis?.targetSourceFiles.length
+            ? options.analysis.selectedFinding.flakyDiagnosis.targetSourceFiles
+            : [options.analysis.selectedFinding.file];
         let verified = true;
         if (options.quickVerify) {
-          validateRepairScope({ worktreeDir: options.worktreeDir, baseCommit: options.baseCommit, targetFile: options.analysis.selectedFinding.file });
+          validateRepairScope({
+            worktreeDir: options.worktreeDir,
+            baseCommit: options.baseCommit,
+            targetFile: options.analysis.selectedFinding.file,
+            allowedTargetFiles: allowedTargets,
+          });
           const check = await options.quickVerify(options.worktreeDir);
           verified = check.passed;
           if (!verified) {
@@ -682,6 +736,39 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
         }
 
         if (verified) {
+          // Lane A: Include the SHA-256-verified frozen additive regression test in the PR commit
+          // strictly AFTER Tirion finishes editing production code, ONLY when it is marked
+          // commitToPr === true and verified free of wall-clock / performance.now() timing assertions.
+          let stagedAdditiveTestPath: string | undefined;
+          const laneAProv = options.evidence.additiveTestProvenance;
+          if (
+            laneAProv?.validation.passed &&
+            laneAProv.commitToPr === true &&
+            fs.existsSync(laneAProv.frozenTestPath)
+          ) {
+            const actualSha = sha256File(laneAProv.frozenTestPath);
+            if (actualSha !== laneAProv.frozenTestSha256) {
+              throw new Error('Frozen Lane A additive test SHA-256 mismatch prior to PR staging.');
+            }
+            const frozenTestSource = fs.readFileSync(laneAProv.frozenTestPath, 'utf8');
+            const timingCheck = validatePrAdditiveTestNoTimingAssertions(frozenTestSource);
+            if (!timingCheck.ok) {
+              throw new Error(
+                `Refusing to stage timing-based Lane A test into PR commit: ${timingCheck.reason}`,
+              );
+            }
+            const dstAdditive = path.join(options.worktreeDir, laneAProv.proposedPrTestPath);
+            if (!fs.existsSync(dstAdditive)) {
+              fs.mkdirSync(path.dirname(dstAdditive), { recursive: true });
+              fs.writeFileSync(dstAdditive, frozenTestSource, 'utf8');
+              stagedAdditiveTestPath = laneAProv.proposedPrTestPath;
+              lastAudit = verifyProtectedTestsIntegrity(options.worktreeDir, protectedSnapshot);
+              if (!lastAudit.passed) {
+                throw new Error('Protected test audit failed after staging Lane A additive test.');
+              }
+            }
+          }
+
           // Temporarily unlink the Windows node_modules junction around `git add` so git does not
           // reject the ignored junction path, then restore it in finally.
           unlinkNodeModulesJunction(options.worktreeDir);
@@ -698,6 +785,8 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
               baseCommit: options.baseCommit,
               message: _commitMsg,
               targetFile: _f.file,
+              allowedTargetFiles: allowedTargets,
+              allowedAdditiveTestPath: stagedAdditiveTestPath,
             });
           } finally {
             linkNodeModulesReadOnly(options.analysis.repoRoot, options.worktreeDir);
