@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveExecutable } from './executable-resolver.js';
 import { redactSecrets } from './isolation.js';
+import { checkCrewState } from './crew/preflight-state.js';
 import { acquireControllerLock } from './pipeline.js';
 import { parseDurationMs } from './spend-pacing.js';
 import type { PublishTargetMode } from './types.js';
@@ -30,6 +31,7 @@ export interface WindowsPowerSettingReport {
 }
 
 export interface PreflightOptions {
+  readonly stopFilePath?: string;
   readonly repoRoot: string;
   readonly stateDir: string;
   readonly duration?: string | number;
@@ -830,6 +832,7 @@ export async function runPreflightChecks(options: PreflightOptions): Promise<Pre
     checkDiskSpace(options, statfsFn),
     checkTargetBaseline(options, execFn, resolveFn),
     ...checkStateDirAndLock(options),
+    ...(await checkCrewState(options.stateDir, options.stopFilePath)),
     checkOrphanedTirionProcesses(platform, execFn),
     checkBudgetConfig(options),
     ...checkDriftWatchConfig(options),
