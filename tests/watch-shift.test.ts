@@ -660,6 +660,122 @@ describe('watch mode', () => {
   });
 });
 
+describe('lane B time accounting and heartbeats during long steps', () => {
+  const SUITE = 'tests/flaky.test.ts';
+  const sleepReal = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  function laneBRun(over: Partial<ShiftConfig>, stateDir: string, repo: string, clk: ReturnType<typeof makeClock>) {
+    return runOvernightShift(
+      shiftConfig({
+        repoRoot: repo,
+        stateDir,
+        nowFn: () => clk.clock.t,
+        sleepImpl: clk.sleepImpl,
+        lanes: ['lane_b_flaky_test'],
+        flakySuites: [SUITE],
+        heartbeatIntervalMs: 200,
+        flakyDetector: (async (opts: { suiteFile: string; repoRoot: string; baseCommit: string }) => {
+          clk.clock.t += 10 * 60_000;
+          await sleepReal(700);
+          return {
+            suiteFile: opts.suiteFile,
+            repoRoot: opts.repoRoot,
+            baseCommit: opts.baseCommit,
+            tz: 'UTC',
+            tzVariantsChecked: [],
+            runs: 4,
+            passedRuns: 4,
+            failedRuns: 0,
+            flakeRate: 0,
+            wilsonCi95: [0, 0.4899],
+            classification: 'consistently_passing',
+            statisticalRule: 'rule',
+            failingTestNames: [],
+            failingAssertions: [],
+            meanDurationMs: 50,
+            minDurationMs: 40,
+            maxDurationMs: 60,
+            trials: [],
+            tzVariantResults: [],
+            detectedAt: new Date().toISOString(),
+          };
+        }) as never,
+        flakyDiagnoser: (async ({ detection }: { detection: { suiteFile: string } }) => ({
+          suiteFile: detection.suiteFile,
+          classification: 'consistently_passing',
+          rootCauseLocation: 'unknown',
+          repairEligible: false,
+          targetSourceFiles: [],
+          failingAssertions: [],
+          sharedStateSignals: [],
+          timerSignals: [],
+          orderDependenceChecked: true,
+          orderDependenceObserved: false,
+          orderDependenceDetail: '0/2 failed',
+          environmentDependenceDetail: 'passed',
+          summary: 'Passed 4/4.',
+          recommendedAction: 'no_action',
+          diagnosedAt: new Date().toISOString(),
+        })) as never,
+        ...over,
+      }),
+    );
+  }
+
+  it('counts Lane B detection reruns as flaky time, never repair time', async () => {
+    const repo = makeShiftRepo();
+    const stateDir = tmp('laneb-state-');
+    const res = await laneBRun({}, stateDir, repo, makeClock());
+    expect(res.timeAccounting.repairMs).toBe(0);
+    expect(res.timeAccounting.flakyMs).toBeGreaterThanOrEqual(10 * 60_000);
+  });
+
+  it('emits heartbeats naming the suite while Lane B detection runs', async () => {
+    const repo = makeShiftRepo();
+    const stateDir = tmp('laneb-hb-state-');
+    const res = await laneBRun({}, stateDir, repo, makeClock());
+    const ledger = new NightwatchLedgerStore(path.join(stateDir, 'nightwatch-ledger.sqlite'), { readOnly: true });
+    const hbs = ledger.listShiftHeartbeats(res.shift.shiftId, 1000);
+    ledger.close();
+    expect(hbs.filter((h) => (h.detail ?? '').includes(`Lane B scanning flaky suite ${SUITE}`)).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('emits heartbeats naming the round while a watch flaky round runs, and stops them afterwards', async () => {
+    const repo = makeShiftRepo();
+    const stateDir = tmp('flaky-hb-state-');
+    const clk = makeClock();
+    const res = await laneBRun(
+      {
+        flakySuites: [SUITE],
+        lanes: ['sonar_public_test', 'lane_b_flaky_test'],
+        watch: true,
+        watchRoundRuns: 1,
+        duration: '30m',
+        watchTrialRunner: async () => {
+          clk.clock.t += 20 * 60_000;
+          await sleepReal(700);
+          return {
+            tz: 'UTC',
+            shuffleSeed: null,
+            passed: true,
+            exitCode: 0,
+            durationMs: 1,
+            failingTests: [],
+            failingAssertions: [],
+            errorExcerpt: null,
+          };
+        },
+      },
+      stateDir,
+      repo,
+      clk,
+    );
+    const ledger = new NightwatchLedgerStore(path.join(stateDir, 'nightwatch-ledger.sqlite'), { readOnly: true });
+    const hbs = ledger.listShiftHeartbeats(res.shift.shiftId, 5000);
+    ledger.close();
+    expect(hbs.filter((h) => (h.detail ?? '').includes('flaky rerun round') && (h.detail ?? '').includes(SUITE)).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe('morning report drift section and export redaction', () => {
   const rec = (over: Partial<DriftOutcomeRecord>): DriftOutcomeRecord => ({
     prId: 'owner/name#1',

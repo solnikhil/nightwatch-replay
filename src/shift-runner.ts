@@ -1300,19 +1300,25 @@ async function runLaneBSuiteTask(params: {
   const registry = new ProcessTreeRegistry();
 
   emitHeartbeat(rt, 'running_task', `Lane B scanning flaky suite ${suiteFile}`);
-  const detection = await detectFn({
-    repoRoot: rt.repoRoot,
-    baseCommit,
-    suiteFile,
-    runs: rt.config.flakyRuns ?? DEFAULT_FLAKY_DETECTION_RUNS,
-    tzVariants: rt.config.flakyTzVariants,
-    processRegistry: registry,
-  });
-  const diagnosis = await diagnoseFn({
-    repoRoot: rt.repoRoot,
-    detection,
-    processRegistry: registry,
-  });
+  // Detection reruns and diagnosis are flaky-rerun time, not repair time.
+  const { detection, diagnosis } = await rt.extras.track('flaky', () =>
+    rt.extras.beating(`Lane B scanning flaky suite ${suiteFile}`, async () => {
+      const det = await detectFn({
+        repoRoot: rt.repoRoot,
+        baseCommit,
+        suiteFile,
+        runs: rt.config.flakyRuns ?? DEFAULT_FLAKY_DETECTION_RUNS,
+        tzVariants: rt.config.flakyTzVariants,
+        processRegistry: registry,
+      });
+      const diag = await diagnoseFn({
+        repoRoot: rt.repoRoot,
+        detection: det,
+        processRegistry: registry,
+      });
+      return { detection: det, diagnosis: diag };
+    }),
+  );
 
   const finding = buildFlakyTestFinding(detection, diagnosis);
   appendShiftLog(rt.shiftLogPath, {
@@ -1391,7 +1397,7 @@ async function runLaneBSuiteTask(params: {
   if (diagnosis.repairEligible) {
     const pacing = computeCurrentPacing(rt);
     if (pacing.decision === 'wait_for_pacing') {
-      const ok = await waitForPacingSlot(rt, pacing);
+      const ok = await rt.extras.track('idle', () => waitForPacingSlot(rt, pacing));
       if (!ok) return { status: 'stop_shift', spentRepairSlot: false };
     } else if (pacing.decision === 'budget_exhausted') {
       rt.stopReason = pacing.reason;
@@ -1400,13 +1406,16 @@ async function runLaneBSuiteTask(params: {
     }
   }
 
-  const outcome = await runSingleCandidateTask({
-    rt,
-    candidate: null,
-    analysis,
-    openPrs,
-    completedFindings,
-  });
+  // Only the Tirion repair session and its verification count as repair time.
+  const outcome = await rt.extras.track('repair', () =>
+    runSingleCandidateTask({
+      rt,
+      candidate: null,
+      analysis,
+      openPrs,
+      completedFindings,
+    }),
+  );
   return { status: outcome, spentRepairSlot: diagnosis.repairEligible };
 }
 
@@ -1761,15 +1770,13 @@ async function runShiftLoop(params: {
 
     if (work.kind === 'lane_b_suite' && work.flakySuite) {
       tasksDispatched += 1;
-      const laneBRes = await rt.extras.track('repair', () =>
-        runLaneBSuiteTask({
-          rt,
-          suiteFile: work.flakySuite!,
-          baseCommit,
-          openPrs,
-          completedFindings,
-        }),
-      );
+      const laneBRes = await runLaneBSuiteTask({
+        rt,
+        suiteFile: work.flakySuite!,
+        baseCommit,
+        openPrs,
+        completedFindings,
+      });
       rt.extras.syncNewPrs();
       if (laneBRes.status === 'stop_shift') {
         finalStatus = rt.shift.status === 'running' ? 'stopped_by_user' : rt.shift.status;
@@ -1962,6 +1969,10 @@ export async function runOvernightShift(config: ShiftConfig): Promise<ShiftRunRe
     trialRunner: config.watchTrialRunner,
     currentCommit: () => resolveGitHeadCommit(repoRoot),
     shouldStop: () => (rtRef ? checkStopConditions(rtRef) : false),
+    heartbeatIntervalMs,
+    heartbeat: (detail) => {
+      if (rtRef) emitHeartbeat(rtRef, 'running_task', detail);
+    },
   });
 
   const rt: ShiftRuntime = {
