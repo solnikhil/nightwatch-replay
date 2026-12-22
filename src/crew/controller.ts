@@ -1,7 +1,7 @@
 /**
  * Crew controller: the only place that runs the loop. It holds the run lease (heartbeat every 30 s), checks the
  * STOP file between steps and every 5 s inside waits, stops starting new Fixer jobs a grace period before the
- * deadline, and always calls `finish` (the Reporter) however the loop ended. It starts no roles itself; the
+ * deadline, and calls `finish` (the Reporter) while it still owns the lease. It starts no roles itself; the
  * caller passes `step`, which does one unit of work and says whether it did any.
  */
 import fs from 'node:fs';
@@ -78,7 +78,7 @@ export interface ControllerHandlers {
   onStop?(reason: StopReason): Promise<void> | void;
   /** Called after every failed step. */
   onStepError?(failure: StepError): Promise<void> | void;
-  /** The Reporter. Always runs, once, after the loop ends. */
+  /** The Reporter. Runs once after the loop ends, unless the controller lost its lease. */
   finish(reason: StopReason): Promise<void> | void;
 }
 

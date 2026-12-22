@@ -40,6 +40,16 @@ export class SonarGateStore {
     return sequences(dir).map((sequence) => readRecord(dir, pr, commit, sequence));
   }
 
+  historyForPr(pr: number): SonarGateRecord[] {
+    const root = path.join(this.stateDir, 'sonar-gates', String(pr));
+    if (!fs.existsSync(root)) return [];
+    const groups = fs.readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name.length % 2 === 0 && /^[0-9a-f]+$/.test(entry.name))
+      .map((entry) => this.history(pr, Buffer.from(entry.name, 'hex').toString()))
+      .filter((rows) => rows.length > 0);
+    return groups.sort((a, b) => a[0]!.result.checkedAt.localeCompare(b[0]!.result.checkedAt)).flat();
+  }
+
   latest(pr: number, commit: string): SonarGateRecord | undefined {
     const dir = this.directory(pr, commit);
     const sequence = sequences(dir).at(-1);

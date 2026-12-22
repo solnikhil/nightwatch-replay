@@ -89,6 +89,7 @@ export class CrewMailbox {
     from: CrewRole,
     to: CrewRole,
     message: CrewMessage,
+    why?: string,
   ): Promise<{ delivery: AgentMailboxDelivery; created: boolean }> {
     const content = encodeMessage(message);
     const id = CrewMailbox.deliveryId(from, to, message);
@@ -98,7 +99,7 @@ export class CrewMailbox {
       id,
       sessionId: this.sessionId,
       requiresAck: true,
-      message: { from: ep(from), to: ep(to), intent: 'handoff', content },
+      message: { from: ep(from), to: ep(to), intent: 'handoff', content, ...(why ? { metadata: { why } } : {}) },
     }, { caller: ep(from) });
     return { delivery, created: true };
   }
@@ -149,7 +150,7 @@ export class CrewMailbox {
         id: `${base}~${copies + 1}`,
         sessionId: this.sessionId,
         requiresAck: true,
-        message: { from: ep(from.id), to: ep(role), intent: 'handoff', content },
+        message: { from: ep(from.id), to: ep(role), intent: 'handoff', content, metadata: claim.delivery.message.metadata },
       },
       { caller: ep(from.id) },
     );

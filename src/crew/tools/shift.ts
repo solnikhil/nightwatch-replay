@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseDurationMs } from '../../spend-pacing.js';
+import { exportRunsDir } from '../../runs-export.js';
 import { runCrew, type CrewRunResult } from '../crew.js';
 import { RunLease } from '../lease.js';
 import { DEFAULT_WATCH_INTERVAL_MIN, ShiftExtras } from '../../watch-shift.js';
@@ -13,6 +14,7 @@ export interface CrewShiftOptions
   extends Omit<CrewToolsConfig, 'repairDriver' | 'tirionProviderProfile' | 'tirionModel' | 'maxModelRequests' | 'attemptTimeoutSec' | 'lanes'> {
   readonly duration: string;
   readonly budgetUsd: number;
+  readonly runsDir?: string;
   readonly perSessionCapUsd?: number;
   readonly maxTasks?: number;
   readonly shiftId?: string;
@@ -59,8 +61,6 @@ async function runLeasedShift(
   repairDriver: RepairDriver, lease: RunLease,
 ): Promise<CrewRunResult> {
   lease.verify(stateDir);
-  const run = openRun(stateDir, options.shiftId, durationMs);
-  const { deadlineMs, startedAtMs } = run;
   const tools = buildCrewTools(
     {
       ...options,
@@ -74,9 +74,14 @@ async function runLeasedShift(
     },
     deps,
   );
-  const watchState = new ToolState(stateDir);
-  const drift = Boolean(options.driftReceiptDirs?.length && options.driftUpstreamUrl && options.driftUpstreamRef);
+  let watchState: ToolState | undefined;
   try {
+    lease.verify(stateDir);
+    const run = openRun(stateDir, options.shiftId, durationMs);
+    const { deadlineMs, startedAtMs } = run;
+    const drift = Boolean(options.driftReceiptDirs?.length && options.driftUpstreamUrl && options.driftUpstreamRef);
+    const extrasState = options.watch || drift ? new ToolState(stateDir) : undefined;
+    watchState = extrasState;
     const result = await runCrew(
       {
         stateDir,
@@ -84,7 +89,7 @@ async function runLeasedShift(
         deadlineMs,
         graceMs: Math.min(10 * 60_000, Math.floor((deadlineMs - startedAtMs) / 10)),
         stopWhenIdle: !options.watch,
-        ...(options.watch || drift
+        ...(extrasState
           ? {
               watch: {
                 untilDeadline: options.watch === true,
@@ -94,7 +99,7 @@ async function runLeasedShift(
                     stateDir,
                     repoRoot: options.repoRoot,
                     shiftId: run.runId,
-                    ledger: watchState.ledger,
+                    ledger: extrasState.ledger,
                     now: Date.now,
                     deadlineMs,
                     log,
@@ -131,10 +136,18 @@ async function runLeasedShift(
       tools,
       lease,
     );
-    if (lease.held() && (result.reason === 'idle_done' || result.reason === 'deadline')) run.finish();
-    return result;
+    if (!lease.held() || result.reason === 'lease_lost') return result;
+    const exportedPaths = options.runsDir ? exportRunsDir({
+      runsDir: options.runsDir,
+      shiftLogPath: result.logPath,
+      summaryMarkdown: fs.readFileSync(result.reportPath, 'utf8'),
+      morningReportHtmlPath: result.morningHtmlPath,
+      morningReportJsonPath: result.morningJsonPath,
+    }) : undefined;
+    if (result.reason === 'idle_done' || result.reason === 'deadline') run.finish();
+    return exportedPaths ? { ...result, exportedPaths } : result;
   } finally {
     tools.close();
-    watchState.close();
+    watchState?.close();
   }
 }

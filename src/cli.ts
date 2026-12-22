@@ -317,7 +317,7 @@ Commands:
                  [--backoff-base-ms 15000] [--backoff-max-ms 300000] [--heartbeat-interval-ms 15000]
                  [--stop-file <path>] [--shift-id <id>] [--max-tasks <n>]
                  [--receipts <dir>[,<dir>...] --upstream-url <url> --upstream-ref <branch>]  drift lane in the shift
-                 [--watch [--watch-interval-min 15] [--watch-round-runs 5]] [--runs-dir <dir>]
+                 [--crew] [--watch [--watch-interval-min 15] [--watch-round-runs 5]] [--runs-dir <dir>]
                  [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>]
                  [--sonar-branch <branch>] [--scout-ranking <path>] [--github-repo <owner/repo>]
                  [--github-base <branch>] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
@@ -660,7 +660,7 @@ Commands:
 
     if (flags['crew']) {
       // Refuse rather than silently ignore a setting the crew does not have.
-      const legacyOnly = ['max-attempts-per-turn', 'max-task-failures', 'task-timeout-sec', 'backoff-base-ms', 'backoff-max-ms', 'sonar-initial-delay-ms', 'lane-schedule', 'source', 'runs-dir'];
+      const legacyOnly = ['max-attempts-per-turn', 'max-task-failures', 'task-timeout-sec', 'backoff-base-ms', 'backoff-max-ms', 'sonar-initial-delay-ms', 'lane-schedule', 'source'];
       const refused = legacyOnly.filter((name) => flags[name] !== undefined);
       if (refused.length > 0) throw new Error(`${refused.map((n) => `--${n}`).join(', ')}: not supported with --crew`);
       // The crew Publisher writes (push, PR body, ready); refuse rather than ignore a read-only request.
@@ -670,6 +670,7 @@ Commands:
         stateDir,
         duration,
         budgetUsd,
+        runsDir: strFlag(flags, 'runs-dir'),
         shiftId: strFlag(flags, 'shift-id'),
         perSessionCapUsd: numFlag(flags, 'per-session-cap-usd'),
         maxTasks: numFlag(flags, 'max-tasks'),

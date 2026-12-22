@@ -1,0 +1,40 @@
+import type { CrewActivity } from './roles/reporter.js';
+
+type Text = (value: unknown) => string;
+
+function renderPr(pr: CrewActivity['prs'][number], text: Text): string {
+  return `<article class="panel">
+    <h4>PR #${text(pr.pr)} — ${text(pr.state)}</h4>
+    <p><code>${text(pr.commit)}</code> · SonarQube: <strong>${text(pr.sonar)}</strong> · ${text(pr.reason)}</p>
+    ${pr.publicTests ? `<p>Public tests: ${text(pr.publicTests.outcome)} · Additive tests: ${text(pr.additiveTests?.outcome)}</p>` : ''}
+    <details><summary>SonarQube and Publisher history</summary>
+      <ul>${pr.history.map((row) => `<li>${text(row.at)} · <code>${text(row.commit)}</code> · evaluation ${text(row.sequence)}: ${text(row.sonar)} — ${text(row.reason)}</li>`).join('')}</ul>
+      <ul>${pr.outcomes.map((row) => `<li>${text(row.at)} · <code>${text(row.commit)}</code> · ${text(row.kind)} — ${text(row.reason)}</li>`).join('')}</ul>
+    </details>
+  </article>`;
+}
+
+function renderJob(job: CrewActivity['jobs'][number], text: Text): string {
+  return `<details class="panel"><summary>${text(job.jobId)}${job.title ? ` · ${text(job.title)}` : ''}</summary>
+    <ol>${job.handoffs.map((h) => `<li>${text(h.from)} → ${text(h.to)}: <strong>${text(h.kind)}</strong> · attempt ${text(h.attempt)} (${text(h.status)}) — ${text(h.why)}${h.detail && h.detail !== h.why ? `; ${text(h.detail)}` : ''}${h.acknowledgement ? `; ${text(h.acknowledgement)}` : ''}</li>`).join('')}</ol>
+    <details><summary>Journal steps</summary><ul>${job.journal.map((row) => `<li>${text(row.at)} · ${text(row.stepId)}: ${text(row.status)}</li>`).join('')}</ul></details>
+  </details>`;
+}
+
+export function renderCrewActivity(activity: CrewActivity, text: Text): string {
+  const { runId, ended, problems, jobs, prs, pauses, budget } = activity;
+  return `<section aria-label="Crew Activity">
+    <h2>Crew Activity</h2>
+    <p>Run ${text(runId)} · ended: ${text(ended)} · started ${text(new Date(activity.startedAtMs).toISOString())} · deadline ${text(new Date(activity.deadlineMs).toISOString())}</p>
+    <h3>Problems first</h3>
+    ${problems.length ? `<ul>${problems.map((p) => `<li><strong>${text(p.kind)}</strong> · ${text(p.target)} — ${text(p.reason)}</li>`).join('')}</ul>` : '<p>No problems recorded.</p>'}
+    <h3>Pull requests — latest recorded state</h3>
+    ${prs.map((pr) => renderPr(pr, text)).join('') || '<p>No PRs recorded.</p>'}
+    <h3>Service-limit pauses</h3>
+    ${pauses.length ? `<ul>${pauses.map((p) => `<li>${text(new Date(p.since).toISOString())} · ${text(p.service)} paused until ${text(new Date(p.notBefore).toISOString())} — ${text(p.reason)}</li>`).join('')}</ul>` : '<p>No service-limit pauses recorded.</p>'}
+    <h3>Job handoffs</h3>
+    ${jobs.map((job) => renderJob(job, text)).join('') || '<p>No jobs recorded.</p>'}
+    <p>Budget: $${text(budget.committedUsd)} committed of $${text(budget.capUsd)}; ${text(budget.unsettled)} unsettled reservations.</p>
+    <p>PR states above include later evaluations. Evidence receipts in the decision queue remain as originally issued.</p>
+  </section>`;
+}

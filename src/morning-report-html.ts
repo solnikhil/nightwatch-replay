@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { renderCrewActivity } from './crew/report-html.js';
 import path from 'node:path';
 import { redactSecrets } from './isolation.js';
 import type { FlakyDiagnosisRecord } from './types.js';
@@ -362,6 +363,11 @@ function renderLaneAAuthorDetailHtml(prov: NonNullable<MorningCandidateCard['add
 function renderLaneAProvenanceBox(card: MorningCandidateCard): string {
   const prov = card.additiveTestProvenance;
   if (!prov) return '';
+  if (!Array.isArray(prov.expectedBehaviorSources) || typeof prov.frozenTestSha256 !== 'string' ||
+      typeof prov.validation?.negativeControlPassed !== 'boolean' || typeof prov.authoringCostUsd !== 'number') {
+    return `<div class="detail-box"><h3>Lane A — Additive Regression Test Provenance</h3>
+      <p>${safeText(prov.authoringMethod)} · Incomplete recorded provenance; check details are unavailable.</p></div>`;
+  }
   const prFileRow = prov.commitToPr === false
     ? `<div><span class="kv-k">PR Additive File</span><span>None committed (frozen controller evidence only · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>) — ${safeText(prov.prTestOmittedReason ?? 'timing check kept controller-only')}</span></div>`
     : `<div><span class="kv-k">Additive File</span><code>${safeText(prov.proposedPrTestPath)}</code> (${prov.testLineCount} lines · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>)</div>`;
@@ -1320,6 +1326,8 @@ export function renderMorningReportHtml(
         <button type="button" class="filter-btn js-filter-btn" data-filter-kind="rerun_statistics">Rerun Statistics (${counts.rerunStatisticsCandidates})</button>
       </nav>
     </header>
+
+    ${data.crewActivity ? renderCrewActivity(data.crewActivity, safeText) : ''}
 
     ${(data.drift?.needsHuman.length ?? 0) > 0 ? renderDriftSection(data.drift) : ''}
 

@@ -9,6 +9,7 @@ import {
 } from './github-publisher.js';
 import { redactSecrets } from './isolation.js';
 import { outcomeWord, publicOutcome, receiptPublicOutcome } from './crew/honest.js';
+import type { CrewActivity } from './crew/roles/reporter.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { verifyCommitBoundReceipt } from './receipt.js';
@@ -49,6 +50,8 @@ export interface MorningReportBuildOptions {
   readonly scoutRankingPath?: string;
   readonly shiftBudgetCapUsd?: number;
   readonly generatedAt?: string;
+  /** Crew reports use persisted receipts, without inspecting Git or opening the legacy workflow stores for writing. */
+  readonly recordedOnly?: boolean;
 }
 
 export interface RecoveryEventSummary {
@@ -257,7 +260,7 @@ export interface MorningCandidateCard {
     readonly receiptDigest: string;
     readonly issuedAt: string;
     readonly digestValid: boolean;
-    readonly commitsPresent: boolean;
+    readonly commitsPresent: boolean | null;
     readonly valid: boolean;
     readonly issues: readonly string[];
     readonly headMatchesSonar: boolean | null;
@@ -332,6 +335,7 @@ export interface MorningReportData {
   /** Present only when the shift recorded its time accounting. */
   readonly timeAccounting?: MorningTimeAccounting;
   readonly watchFlaky?: MorningWatchFlaky;
+  readonly crewActivity?: CrewActivity;
 }
 
 interface StateDirSnapshot {
@@ -423,7 +427,7 @@ function loadReportsByRunId(stateDir: string): Map<string, NineAmReportData> {
   return reports;
 }
 
-async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot> {
+async function loadStateDirSnapshot(stateDir: string, recordedOnly: boolean): Promise<StateDirSnapshot> {
   const resolved = path.resolve(stateDir);
   const label = safeStateLabel(resolved);
   const ledgerPath = path.join(resolved, 'nightwatch-ledger.sqlite');
@@ -442,7 +446,7 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
   let taskStates: TaskStateRecord[] = [];
 
   if (fs.existsSync(ledgerPath)) {
-    const ledger = new NightwatchLedgerStore(ledgerPath);
+    const ledger = new NightwatchLedgerStore(ledgerPath, { readOnly: recordedOnly });
     try {
       receipts = ledger.listReceipts();
       prCandidates = ledger.listPrCandidates();
@@ -461,7 +465,7 @@ async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot>
   }
 
   let omegaRuns: DurableRunRecord[] = [];
-  if (fs.existsSync(omegaPath)) {
+  if (!recordedOnly && fs.existsSync(omegaPath)) {
     const omega = await OmegaCheckpointEngine.open(resolved);
     try {
       omegaRuns = await omega.listRuns();
@@ -1315,13 +1319,14 @@ function buildCandidateCard(params: {
   readonly snap: StateDirSnapshot;
   readonly receipt: CommitBoundReceipt;
   readonly useQualifiedKey: boolean;
+  readonly recordedOnly: boolean;
 }): MorningCandidateCard {
   const { snap, receipt } = params;
   const report = snap.reportsByRunId.get(receipt.runId);
   const mirrorDir = path.join(snap.stateDir, 'mirror.git');
   const verification = verifyCommitBoundReceipt(
     receipt,
-    fs.existsSync(mirrorDir) ? mirrorDir : undefined,
+    !params.recordedOnly && fs.existsSync(mirrorDir) ? mirrorDir : undefined,
   );
 
   const prCandidate =
@@ -1490,7 +1495,7 @@ function buildCandidateCard(params: {
       receiptDigest: receipt.receiptDigest,
       issuedAt: receipt.issuedAt,
       digestValid: verification.digestValid,
-      commitsPresent: verification.commitsPresent,
+      commitsPresent: params.recordedOnly ? null : verification.commitsPresent,
       valid: verification.valid,
       issues: verification.issues,
       headMatchesSonar,
@@ -1590,7 +1595,8 @@ export async function buildMorningReport(
     new Set([path.resolve(options.stateDir), ...(options.extraStateDirs ?? []).map((d) => path.resolve(d))]),
   );
 
-  const snapshots = await Promise.all(uniqueDirs.map((d) => loadStateDirSnapshot(d)));
+  const recordedOnly = options.recordedOnly === true;
+  const snapshots = await Promise.all(uniqueDirs.map((d) => loadStateDirSnapshot(d, recordedOnly)));
 
   // Determine whether any runId appears in multiple state dirs
   const runIdCounts = new Map<string, number>();
@@ -1609,6 +1615,7 @@ export async function buildMorningReport(
           snap,
           receipt,
           useQualifiedKey: duplicate,
+          recordedOnly,
         }),
       );
     }
@@ -2006,7 +2013,9 @@ export function sanitizeMorningReportForExport(data: MorningReportData): Morning
       additiveTestProvenance: c.additiveTestProvenance
         ? {
             ...c.additiveTestProvenance,
-            frozenTestPath: path.basename(c.additiveTestProvenance.frozenTestPath),
+            frozenTestPath: typeof c.additiveTestProvenance.frozenTestPath === 'string'
+              ? path.basename(c.additiveTestProvenance.frozenTestPath)
+              : '',
           }
         : c.additiveTestProvenance,
     })),
