@@ -190,6 +190,8 @@ export function verifierTools(config: CrewToolsConfig, state: ToolState, deps: V
     },
 
     async publicTests(dir) {
+      // The evidence check ended early (not run, or out of scope): no tests ran either.
+      if (!checked.has(dir)) return { ...notRun('the evidence check ended before the tests'), files: [] };
       const { replay, files } = seen(dir);
       const outcome = files.length === 0 ? 'not_run' : publicOutcome(replay.head);
       if (outcome === 'pass') return { outcome, files };
@@ -201,6 +203,7 @@ export function verifierTools(config: CrewToolsConfig, state: ToolState, deps: V
     },
 
     async additiveTests(dir) {
+      if (!checked.has(dir)) return notRun('the evidence check ended before the tests');
       const { replay } = seen(dir);
       const outcome = additiveOutcome(replay.head);
       if (outcome === 'pass') return { outcome };
