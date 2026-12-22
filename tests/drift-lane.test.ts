@@ -45,11 +45,18 @@ const BASE_TARGET = [
 ].join('\n');
 const FIXED_TARGET = BASE_TARGET.replace('return a - b;', 'return a + b + offset;');
 
-const REPRO = `
+interface Noise {
+  /** Zero-based index of the evidence run (counted across all runs) whose result is forced. */
+  readonly at: number;
+  readonly mode: 'pass' | 'fail';
+}
+
+function reproSource(noise?: { at: number; mode: 'pass' | 'fail'; counter: string }): string {
+  return `
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const wt = process.env.NIGHTWATCH_TARGET_WORKTREE;
-const results = [];
+let results = [];
 let mod;
 try {
   mod = await import(pathToFileURL(path.join(wt, 'src/target.mjs')).href);
@@ -63,16 +70,35 @@ try {
 } catch (e) {
   results.push({ name: 'add', kind: 'defect', passed: false, error: e.message });
 }
+${
+  noise
+    ? `const fsm = await import('node:fs');
+const counterPath = ${JSON.stringify(noise.counter)};
+const n = fsm.existsSync(counterPath) ? Number(fsm.readFileSync(counterPath, 'utf8')) : 0;
+fsm.writeFileSync(counterPath, String(n + 1));
+if (n === ${noise.at}) {
+  results = ${
+    noise.mode === 'pass'
+      ? "[{ name: 'add', kind: 'defect', passed: true }]"
+      : "[{ name: 'add', kind: 'defect', passed: false, error: 'noisy timing assertion' }]"
+  };
+}`
+    : ''
+}
 const failed = results.filter((r) => !r.passed).length;
 console.log(JSON.stringify({ findingId: '${FINDING_ID}', total: results.length, passed: results.length - failed, failed, results }));
 process.exit(failed ? 1 : 0);
 `;
+}
 
-function makeBundle(kind: EvidenceKind): FrozenEvidenceBundle {
+function makeBundle(kind: EvidenceKind, opts: { snippet?: string; noise?: Noise } = {}): FrozenEvidenceBundle {
   const dir = path.join(tmp('drift-evidence-'), 'evidence');
   fs.mkdirSync(dir, { recursive: true });
-  const finding = { file: 'src/target.mjs', evidenceSnippet: 'export function add(a, b) {' };
-  fs.writeFileSync(path.join(dir, 'repro.test.mjs'), REPRO);
+  const finding = { file: 'src/target.mjs', evidenceSnippet: opts.snippet ?? 'export function add(a, b) {' };
+  fs.writeFileSync(
+    path.join(dir, 'repro.test.mjs'),
+    reproSource(opts.noise ? { ...opts.noise, counter: path.join(dir, 'counter.txt') } : undefined),
+  );
   fs.writeFileSync(path.join(dir, 'finding.json'), JSON.stringify(finding));
   const rels = ['repro.test.mjs', 'finding.json'];
   const files = rels.map((relativePath) => ({
@@ -112,7 +138,9 @@ function makeScenario(): Scenario {
   const root = tmp('drift-repo-');
   const work = path.join(root, 'work');
   fs.mkdirSync(path.join(work, 'src'), { recursive: true });
-  git(work, 'init', '-q', '-b', 'main');
+  // The work tree keeps its repository in mirror.git, so no transport (push/clone) is needed.
+  const gitDir = path.join(root, 'mirror.git');
+  git(work, 'init', '-q', '-b', 'main', '--separate-git-dir', gitDir);
   fs.writeFileSync(path.join(work, 'src', 'target.mjs'), BASE_TARGET);
   fs.writeFileSync(path.join(work, 'other.txt'), 'one\n');
   git(work, 'add', '-A');
@@ -123,10 +151,7 @@ function makeScenario(): Scenario {
   git(work, 'commit', '-q', '-am', 'fix add');
   const prHead = git(work, 'rev-parse', 'HEAD');
   git(work, 'checkout', '-q', 'main');
-  const gitDir = path.join(root, 'mirror.git');
-  const sync = () => git(work, 'push', '-q', '--force', gitDir, 'main:refs/heads/main', 'pr:refs/heads/pr');
-  git(root, 'init', '-q', '--bare', gitDir);
-  sync();
+  const sync = () => undefined;
   const bundleCache = new Map<EvidenceKind, FrozenEvidenceBundle>();
   return {
     work,
@@ -375,6 +400,141 @@ describe('drift lane persistence', () => {
       expect(older.recordDriftOutcome(rec).inserted).toBe(true);
     } finally {
       older.close();
+    }
+  });
+});
+
+describe('drift lane review fixes', () => {
+  function withBundle(sc: Scenario, bundle: FrozenEvidenceBundle, extra: Partial<DriftSubject> = {}): DriftSubject {
+    return { ...sc.subject(), bundle, ...extra };
+  }
+
+  it('inconclusive after evidence ran records executed=true; before any run, executed=false', async () => {
+    const sc = makeScenario();
+    const c = sc.upstream({ 'src/target.mjs': BASE_TARGET + '// tail\n' }, 'touch target');
+    const ranRec = await checkDrift({
+      env: { gitDir: sc.gitDir },
+      subject: withBundle(sc, makeBundle('behavioral_replay', { snippet: 'text that never appears' })),
+      upstreamCommit: c,
+    });
+    expect(ranRec.outcome).toBe('inconclusive');
+    expect(ranRec.executed).toBe(true);
+    expect(ranRec.inconclusiveKind).toBe('settled');
+    expect(ranRec.claimsBehavioralReplay).toBe(false);
+
+    const sc2 = makeScenario();
+    sc2.upstream({ 'other.txt': 'x\n' }, 'unrelated');
+    const bad = await checkDrift({
+      env: { gitDir: sc2.gitDir },
+      subject: sc2.subject(),
+      upstreamCommit: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef',
+    }).catch((e: Error) => e);
+    // an unknown commit is a caller error, not a judgement
+    expect(bad).toBeInstanceOf(Error);
+    noLeftoverWorktrees(sc);
+  });
+
+  it('a noisy passing run cannot record obsolete: repeat disagreement is inconclusive', async () => {
+    const sc = makeScenario();
+    const c = sc.upstream({ 'src/target.mjs': BASE_TARGET + '// tail\n' }, 'touch target');
+    const rec = await checkDrift({
+      env: { gitDir: sc.gitDir },
+      subject: withBundle(sc, makeBundle('behavioral_replay', { noise: { at: 0, mode: 'pass' } })),
+      upstreamCommit: c,
+    });
+    expect(rec.outcome).toBe('inconclusive');
+    expect(rec.executed).toBe(true);
+    expect(rec.inconclusiveKind).toBe('transient');
+    expect(rec.reason).toMatch(/obsolete/);
+    expect(rec.reason).toMatch(/first=pass/);
+    expect(rec.reason).toMatch(/repeat=fail/);
+    noLeftoverWorktrees(sc);
+  });
+
+  it('a noisy failing run cannot record broken: repeat disagreement is inconclusive', async () => {
+    const sc = makeScenario();
+    const c = sc.upstream({ 'src/target.mjs': BASE_TARGET + '// tail\n' }, 'touch target');
+    // run 0 = upstream (real fail), run 1 = merged (forced fail), run 2 = repeat (real pass)
+    const rec = await checkDrift({
+      env: { gitDir: sc.gitDir },
+      subject: withBundle(sc, makeBundle('behavioral_replay', { noise: { at: 1, mode: 'fail' } })),
+      upstreamCommit: c,
+    });
+    expect(rec.outcome).toBe('inconclusive');
+    expect(rec.reason).toMatch(/broken/);
+    expect(rec.reason).toMatch(/first=fail/);
+    expect(rec.reason).toMatch(/repeat=pass/);
+    noLeftoverWorktrees(sc);
+  });
+
+  it('a stable public-test failure on the merged tree still records broken after repeating', async () => {
+    const sc = makeScenario();
+    const c = sc.upstream(
+      {
+        'src/target.mjs': BASE_TARGET + 'export const twice = (x) => add(x, x);\n',
+        'src/twice.test.mjs':
+          "import { it, expect } from 'vitest';\nimport { twice } from './target.mjs';\nit('legacy twice', () => { expect(twice(3)).toBe(0); });\n",
+      },
+      'public test pins legacy behaviour',
+    );
+    const rec = await checkDrift({
+      env: { gitDir: sc.gitDir, repoRoot: process.cwd() },
+      subject: withBundle(sc, sc.subject().bundle, { publicTestFiles: ['src/twice.test.mjs'] }),
+      upstreamCommit: c,
+    });
+    expect(rec.outcome).toBe('broken');
+    expect(rec.reason).toMatch(/public tests/);
+    noLeftoverWorktrees(sc);
+  });
+
+  it('transient inconclusive is retried; settled inconclusive carries forward until a PR file or manifest moves', async () => {
+    // transient: noisy pass on the first run, then real results
+    const sc = makeScenario();
+    const t1 = sc.upstream({ 'src/target.mjs': BASE_TARGET + '// tail\n' }, 't1');
+    const t2 = sc.upstream({ 'other.txt': 'unrelated\n' }, 't2');
+    const { ledger } = openLedger();
+    try {
+      const transientSubject = withBundle(sc, makeBundle('behavioral_replay', { noise: { at: 0, mode: 'pass' } }));
+      await runDriftLane({ env: { gitDir: sc.gitDir }, ledger, upstreamRef: 'main', subjects: [transientSubject] });
+      const rows = ledger.listDriftOutcomes();
+      expect(rows.map((r) => r.upstreamCommit)).toEqual([t1, t2]);
+      expect(rows[0].outcome).toBe('inconclusive');
+      expect(rows[0].inconclusiveKind).toBe('transient');
+      expect(rows[1].outcome).toBe('still_valid');
+      expect(rows[1].executed).toBe(true);
+    } finally {
+      ledger.close();
+    }
+
+    // settled: evidence line not locatable
+    const sc2 = makeScenario();
+    const s1 = sc2.upstream({ 'src/target.mjs': BASE_TARGET + '// tail\n' }, 's1');
+    const s2 = sc2.upstream({ 'other.txt': 'unrelated\n' }, 's2');
+    const s3 = sc2.upstream({ 'package.json': '{}\n' }, 's3 manifest');
+    const s4 = sc2.upstream({ 'other.txt': 'unrelated again\n' }, 's4');
+    const s5 = sc2.upstream({ 'src/target.mjs': BASE_TARGET + '// tail\n// more\n' }, 's5 PR file');
+    const { ledger: l2 } = openLedger();
+    try {
+      const settledSubject = withBundle(sc2, makeBundle('behavioral_replay', { snippet: 'never present' }));
+      await runDriftLane({ env: { gitDir: sc2.gitDir }, ledger: l2, upstreamRef: 'main', subjects: [settledSubject] });
+      const rows = l2.listDriftOutcomes();
+      expect(rows.map((r) => r.upstreamCommit)).toEqual([s1, s2, s3, s4, s5]);
+      expect(rows.map((r) => r.outcome)).toEqual([
+        'inconclusive',
+        'carried_forward',
+        'inconclusive',
+        'carried_forward',
+        'inconclusive',
+      ]);
+      expect(rows[0].inconclusiveKind).toBe('settled');
+      expect(rows[1].executed).toBe(false);
+      expect(rows[1].carriedFromOutcome).toBe('inconclusive');
+      expect(rows[1].inconclusiveKind).toBe('settled');
+      // the manifest moved, so evidence really ran before the line was found missing
+      expect(rows[0].executed).toBe(true);
+      expect(rows[2].executed).toBe(true);
+    } finally {
+      l2.close();
     }
   });
 });

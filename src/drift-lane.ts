@@ -187,6 +187,21 @@ export interface CarryContext {
   readonly lastOutcome: DriftOutcome | null;
   /** Last commit where something was actually executed. */
   readonly lastExecutedCommit: string;
+  /** Kind of the last outcome when it was inconclusive. */
+  readonly lastInconclusiveKind?: 'transient' | 'settled' | null;
+}
+
+const SETTLED_REASON = /Cannot find (module|package)|ERR_MODULE_NOT_FOUND/i;
+const MANIFEST_FILE = /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock)$/;
+
+/** Settled reasons persist until something relevant changes; everything else is retried. */
+function classifyReason(reason: string): 'transient' | 'settled' {
+  return SETTLED_REASON.test(reason) ? 'settled' : 'transient';
+}
+
+function describeJudgement(j: Judgement): string {
+  if (j.verdict === 'pass') return 'pass';
+  return j.verdict === 'fail' ? `fail (${j.note})` : `inconclusive (${j.reason})`;
 }
 
 function makeRecord(
@@ -201,6 +216,7 @@ function makeRecord(
     conflictFiles?: readonly string[];
     carriedFromCommit?: string | null;
     carriedFromOutcome?: DriftOutcome | null;
+    inconclusiveKind?: 'transient' | 'settled' | null;
     detail?: Record<string, unknown>;
   },
 ): DriftOutcomeRecord {
@@ -222,6 +238,7 @@ function makeRecord(
     conflictFiles: extra.conflictFiles ?? [],
     carriedFromCommit: extra.carriedFromCommit ?? null,
     carriedFromOutcome: extra.carriedFromOutcome ?? null,
+    inconclusiveKind: extra.inconclusiveKind ?? null,
     detail: extra.detail ?? {},
     checkedAt: new Date().toISOString(),
   };
@@ -245,21 +262,34 @@ export async function checkDrift(params: {
     findingId: subject.bundle.findingId,
     ruleId: subject.bundle.minimization?.ruleId ?? null,
   });
-  const inconclusive = (reason: string, detail?: Record<string, unknown>) =>
-    makeRecord(subject, upstream, kind, 'inconclusive', { executed: false, reason, detail });
+  // True once any evidence or public test run was started, so records say truthfully what ran.
+  let ran = false;
+  const inconclusive = (reason: string, opts?: { kind?: 'transient' | 'settled' }) =>
+    makeRecord(subject, upstream, kind, 'inconclusive', {
+      executed: ran,
+      reason,
+      inconclusiveKind: opts?.kind ?? classifyReason(reason),
+    });
 
   const prFiles = changedFilesBetween(gitDir, subject.baseCommit, subject.headCommit);
 
   // 1. carried_forward: nothing the PR touches moved since the last checked commit.
   const carry = params.carry;
-  if (carry && carry.lastOutcome !== 'inconclusive') {
-    const moved = new Set(changedFilesBetween(gitDir, carry.lastChecked, upstream));
-    if (!prFiles.some((f) => moved.has(f))) {
+  if (carry && !(carry.lastOutcome === 'inconclusive' && carry.lastInconclusiveKind !== 'settled')) {
+    const settled = carry.lastOutcome === 'inconclusive';
+    const moved = changedFilesBetween(gitDir, carry.lastChecked, upstream);
+    const movedSet = new Set(moved);
+    const prMoved = prFiles.some((f) => movedSet.has(f));
+    const manifestMoved = settled && moved.some((f) => MANIFEST_FILE.test(f));
+    if (!prMoved && !manifestMoved) {
       return makeRecord(subject, upstream, kind, 'carried_forward', {
         executed: false,
-        reason: 'none of the PR changed files differ since the last checked commit; nothing was run',
+        reason: settled
+          ? 'settled inconclusive reason still applies: no PR file or dependency manifest changed; nothing was run'
+          : 'none of the PR changed files differ since the last checked commit; nothing was run',
         carriedFromCommit: carry.lastExecutedCommit,
         carriedFromOutcome: carry.lastOutcome,
+        inconclusiveKind: settled ? 'settled' : null,
       });
     }
   }
@@ -317,18 +347,41 @@ export async function checkDrift(params: {
     if (locator.file) {
       const abs = path.join(upDir, locator.file);
       if (!fs.existsSync(abs)) {
-        return inconclusive(`evidence target ${locator.file} no longer exists upstream (evidence line not locatable)`);
+        return inconclusive(`evidence target ${locator.file} no longer exists upstream (evidence line not locatable)`, { kind: 'settled' });
       }
     }
-    const upEv = await runIndependentEvidenceCheck({
-      worktreeDir: upDir,
-      evidence: subject.bundle,
-      processRegistry: registry,
-      timeoutMs,
-    });
-    const upJ = judgeEvidence(upEv, subject.bundle, kind);
+    const runEv = async (dir: string): Promise<Judgement> => {
+      ran = true;
+      const r = await runIndependentEvidenceCheck({
+        worktreeDir: dir,
+        evidence: subject.bundle,
+        processRegistry: registry,
+        timeoutMs,
+      });
+      return judgeEvidence(r, subject.bundle, kind);
+    };
+    const runPub = async (dir: string): Promise<Judgement> => {
+      ran = true;
+      return judgePublicTests(
+        await runVitestFiles({
+          worktreeDir: dir,
+          testFiles: subject.publicTestFiles ?? [],
+          processRegistry: registry,
+          timeoutMs,
+        }),
+      );
+    };
+    const disagree = (what: string, first: Judgement, repeat: Judgement) =>
+      inconclusive(
+        `repeat run disagreed before recording ${what}: first=${describeJudgement(first)}; repeat=${describeJudgement(repeat)}`,
+        { kind: 'transient' },
+      );
+
+    const upJ = await runEv(upDir);
     if (upJ.verdict === 'inconclusive') return inconclusive(upJ.reason);
     if (upJ.verdict === 'pass') {
+      const again = await runEv(upDir);
+      if (again.verdict !== 'pass') return disagree('obsolete', upJ, again);
       return makeRecord(subject, upstream, kind, 'obsolete', {
         executed: true,
         evidenceRan: true,
@@ -340,20 +393,17 @@ export async function checkDrift(params: {
       if (!normalizeWs(text).includes(normalizeWs(locator.snippet))) {
         return inconclusive(
           `evidence line no longer locatable in ${locator.file} upstream, so the failure cannot be attributed`,
+          { kind: 'settled' },
         );
       }
     }
 
     const mergedDir = checkout(mergedCommit, 'drift-merged');
-    const mEv = await runIndependentEvidenceCheck({
-      worktreeDir: mergedDir,
-      evidence: subject.bundle,
-      processRegistry: registry,
-      timeoutMs,
-    });
-    const mJ = judgeEvidence(mEv, subject.bundle, kind);
+    const mJ = await runEv(mergedDir);
     if (mJ.verdict === 'inconclusive') return inconclusive(mJ.reason);
     if (mJ.verdict === 'fail') {
+      const again = await runEv(mergedDir);
+      if (again.verdict !== 'fail') return disagree('broken', mJ, again);
       return makeRecord(subject, upstream, kind, 'broken', {
         executed: true,
         evidenceRan: true,
@@ -363,16 +413,16 @@ export async function checkDrift(params: {
 
     const pub = subject.publicTestFiles ?? [];
     if (pub.length > 0) {
-      const mPub = judgePublicTests(
-        await runVitestFiles({ worktreeDir: mergedDir, testFiles: pub, processRegistry: registry, timeoutMs }),
-      );
+      const mPub = await runPub(mergedDir);
       if (mPub.verdict === 'inconclusive') return inconclusive(mPub.reason);
       if (mPub.verdict === 'fail') {
-        const uPub = judgePublicTests(
-          await runVitestFiles({ worktreeDir: upDir, testFiles: pub, processRegistry: registry, timeoutMs }),
-        );
+        const uPub = await runPub(upDir);
         if (uPub.verdict === 'inconclusive') return inconclusive(uPub.reason);
         if (uPub.verdict === 'pass') {
+          const mAgain = await runPub(mergedDir);
+          if (mAgain.verdict !== 'fail') return disagree('broken', mPub, mAgain);
+          const uAgain = await runPub(upDir);
+          if (uAgain.verdict !== 'pass') return disagree('broken', uPub, uAgain);
           return makeRecord(subject, upstream, kind, 'broken', {
             executed: true,
             evidenceRan: true,
@@ -445,6 +495,7 @@ export async function runDriftLane(params: {
         lastOutcome: prev.outcome === 'carried_forward' ? prev.carriedFromOutcome : prev.outcome,
         lastExecutedCommit:
           prev.outcome === 'carried_forward' ? (prev.carriedFromCommit ?? prev.upstreamCommit) : prev.upstreamCommit,
+        lastInconclusiveKind: prev.inconclusiveKind ?? null,
       };
     } else {
       carry = { lastChecked: subject.baseCommit, lastOutcome: null, lastExecutedCommit: subject.baseCommit };
@@ -468,6 +519,7 @@ export async function runDriftLane(params: {
         lastOutcome: rec.outcome === 'carried_forward' ? rec.carriedFromOutcome : rec.outcome,
         lastExecutedCommit:
           rec.outcome === 'carried_forward' ? (rec.carriedFromCommit ?? rec.upstreamCommit) : rec.upstreamCommit,
+        lastInconclusiveKind: rec.inconclusiveKind ?? null,
       };
     }
   }
