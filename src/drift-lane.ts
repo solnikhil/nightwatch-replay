@@ -106,6 +106,11 @@ function changedFilesBetween(gitDir: string, from: string, to: string): string[]
   return [...hit];
 }
 
+/** Number of cached changed-file lists; lets tests prove one upstream step is computed once. */
+export function changedFilesCacheSize(): number {
+  return changedFilesCache.size;
+}
+
 /** Whether the original base function is slow under the benchmark probe; one measurement per PR. */
 const baseControlCache = new Map<string, { readonly slow: boolean; readonly why: string }>();
 
