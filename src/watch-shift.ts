@@ -460,7 +460,8 @@ export class ShiftExtras {
     await this.track('flaky', async () => {
       let failures = 0;
       for (let i = 0; i < this.roundRuns; i++) {
-        if (this.o.shouldStop()) return; // an unfinished round is discarded, never half counted
+        // an unfinished round is discarded, never half counted
+        if (this.o.shouldStop() || this.o.now() >= this.o.deadlineMs) return;
         const t = await runner({
           repoRoot: this.o.repoRoot,
           suiteFile: target.suite,
