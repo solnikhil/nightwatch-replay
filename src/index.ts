@@ -22,3 +22,6 @@ export * from './input-minimizer.js';
 export * from './spend-pacing.js';
 export * from './rate-limit.js';
 export * from './shift-runner.js';
+export * from './preflight.js';
+export * from './recovery-proof.js';
+export * from './e2e-replay.js';

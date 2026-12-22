@@ -42,6 +42,8 @@ export interface S8786DifferentialBenchmark {
 
 export type FindingSource = 'sonarcloud' | 'local_static';
 
+export type PublishTargetMode = 'local' | 'github';
+
 export type PipelineStage =
   | 'analyzed'
   | 'evidence_frozen'
@@ -495,6 +497,7 @@ export interface PipelineConfig {
   readonly repairDriver?: 'tirion' | 'deterministic_test_patch';
   // Milestone 2 extended fields
   readonly findingSource?: FindingSource;
+  readonly publishMode?: PublishTargetMode;
   readonly sonarBranch?: string;
   readonly githubPublishRepo?: string;
   readonly githubBaseBranch?: string;

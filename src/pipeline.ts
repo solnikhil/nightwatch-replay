@@ -70,7 +70,7 @@ export function buildPrBodyMarkdown(params: {
   const verificationLine =
     evidenceKind === 'behavioral_replay'
       ? `- **Differential Replay Verdict:** \`${params.replay.differentialVerdict}\` (base reproduced defect: ${!params.replay.base.independentEvidencePassed}, head fixed: ${params.replay.head.independentEvidencePassed}, public protected tests passed: ${params.replay.head.publicTestsPassed})`
-      : `- **Verification Result:** static re-check: ${params.replay.differentialVerdict === 'fixed' ? 'flagged construct removed' : `verdict ${params.replay.differentialVerdict}`}; public tests ${params.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${params.sonar.status === 'passed' ? 'OK' : params.sonar.status}`;
+      : `- **Verification Result:** static re-check: ${params.replay.differentialVerdict === 'fixed' && params.replay.head.independentEvidencePassed ? 'flagged construct removed' : `verdict ${params.replay.differentialVerdict}`}; public tests ${params.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${params.sonar.status === 'passed' ? 'OK' : params.sonar.status}`;
 
   const lines: string[] = [
     `## Nightwatch Replay Candidate (${params.prState.toUpperCase()})`,
@@ -106,8 +106,17 @@ export function buildPrBodyMarkdown(params: {
   }
   if (params.evidence.minimization) {
     const m = params.evidence.minimization;
+    const isLegacyProxy =
+      (m.strategy as string) === 'binary_search_string_length' ||
+      (m.seedInput === '30000' &&
+        typeof m.baseObservedFailure === 'string' &&
+        m.baseObservedFailure.includes('"repeatCount"') &&
+        m.baseObservedFailure.includes('"threshold":10'));
     lines.push('', '### Automatic Input Minimization');
-    if (m.status === 'not_applicable' || m.strategy === 'not_applicable') {
+    if (isLegacyProxy) {
+      lines.push('- **Status:** `not_applicable`');
+      lines.push('- **Reason:** Legacy proxy-timing record (verifier 0.1.0) discarded; not measured against target repository code.');
+    } else if (m.status === 'not_applicable' || m.strategy === 'not_applicable') {
       lines.push('- **Status:** `not_applicable`');
       lines.push(`- **Reason:** ${m.notApplicableReason ?? m.oracleDescription}`);
     } else if (m.strategy === 's8786_superlinear_growth' && m.s8786Growth) {
@@ -571,7 +580,9 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
       const initialBody = buildPrBodyMarkdown({
         runId, analysis, evidence, repair, replay, sonar: placeholderSonar, prState: 'draft',
       });
-      if (config.githubPublishRepo) {
+      const shouldPublishGitHub =
+        config.publishMode === 'local' ? false : Boolean(config.githubPublishRepo);
+      if (shouldPublishGitHub && config.githubPublishRepo) {
         const ghRes = publishOrReconcileGitHubDraftPr({
           repoFullName: config.githubPublishRepo,
           baseBranch: config.githubBaseBranch ?? 'master',
