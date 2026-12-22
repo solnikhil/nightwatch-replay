@@ -1,0 +1,1610 @@
+{
+  "measuredAt": "2026-12-22T00:05:28.173Z",
+  "sonarLive": {
+    "2": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "bc0e5c3d5a6712937bb7e262ec5add2bfb9052e3",
+      "analyzedCommitSha": "bc0e5c3d5a6712937bb7e262ec5add2bfb9052e3",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "2",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:01:13+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:03:31.902Z"
+    },
+    "3": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "6b3b24863c224b265327b4ff44140b85995d2bac",
+      "analyzedCommitSha": "6b3b24863c224b265327b4ff44140b85995d2bac",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "3",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:04:50+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:03:40.434Z"
+    },
+    "4": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "1de043d9ec4bff2c5cc37b127d504367152c735a",
+      "analyzedCommitSha": "1de043d9ec4bff2c5cc37b127d504367152c735a",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "4",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:07:28+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:04:08.784Z"
+    },
+    "5": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "f1d139eb0373960bb4c3d06cd0353a398339b83c",
+      "analyzedCommitSha": "f1d139eb0373960bb4c3d06cd0353a398339b83c",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "5",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:10:02+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:04:17.803Z"
+    },
+    "6": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "ff8187ae0bb35d024dc7028641f52ed155f00606",
+      "analyzedCommitSha": "ff8187ae0bb35d024dc7028641f52ed155f00606",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "6",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:15:46+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:04:26.001Z"
+    },
+    "7": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "d28bfa3d418710c31e7e7fde30f5640bebf10ea1",
+      "analyzedCommitSha": "d28bfa3d418710c31e7e7fde30f5640bebf10ea1",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "7",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:18:17+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:04:33.963Z"
+    },
+    "8": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "93a5652c783fff2839b0dced444eea29fc8e5c31",
+      "analyzedCommitSha": "93a5652c783fff2839b0dced444eea29fc8e5c31",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "8",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:20:37+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:04:41.799Z"
+    },
+    "9": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "2bdecc72707fc887fff40f6e901abef1ea3f2aeb",
+      "analyzedCommitSha": "2bdecc72707fc887fff40f6e901abef1ea3f2aeb",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "9",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:24:58+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:04:43.617Z"
+    },
+    "10": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "fdc4129ff501a5dc0a11eb5b72243922264d0931",
+      "analyzedCommitSha": "fdc4129ff501a5dc0a11eb5b72243922264d0931",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "10",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:31:33+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:04:50.646Z"
+    },
+    "11": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "744105f9ae3fb731524155008c28e2e525dfcc97",
+      "analyzedCommitSha": "744105f9ae3fb731524155008c28e2e525dfcc97",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "11",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:35:23+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:04:57.982Z"
+    },
+    "12": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "0518a4ffa5c8844962358ad86dd92bd3897e617a",
+      "analyzedCommitSha": "0518a4ffa5c8844962358ad86dd92bd3897e617a",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "12",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:40:09+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:05:05.097Z"
+    },
+    "13": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "d5a688a97d4af8f7870c3a08e591875b602bfa08",
+      "analyzedCommitSha": "d5a688a97d4af8f7870c3a08e591875b602bfa08",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "13",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:45:13+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:05:13.090Z"
+    },
+    "14": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "95164d1bd4a3de893e8324025122d1165f56020d",
+      "analyzedCommitSha": "95164d1bd4a3de893e8324025122d1165f56020d",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "14",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:48:36+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:05:14.794Z"
+    },
+    "15": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "8fc8dd3f0facf4581bc07d37a825005eb14eca84",
+      "analyzedCommitSha": "8fc8dd3f0facf4581bc07d37a825005eb14eca84",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "15",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:51:37+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:05:23.446Z"
+    },
+    "16": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "546e9216848bb97a33ba3591a10043eb47264d2f",
+      "analyzedCommitSha": "546e9216848bb97a33ba3591a10043eb47264d2f",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "16",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:55:03+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:05:24.915Z"
+    },
+    "17": {
+      "status": "passed",
+      "graphAvailable": true,
+      "commitBound": true,
+      "expectedHeadCommit": "bd1c650e87408d741f3b621696162792a8dca7b7",
+      "analyzedCommitSha": "bd1c650e87408d741f3b621696162792a8dca7b7",
+      "hostUrl": "https://sonarcloud.io",
+      "projectKey": "solnikhil_umami",
+      "pullRequestKey": "17",
+      "qualityGateStatus": "OK",
+      "newIssuesCount": 0,
+      "analysisDate": "2026-12-21T22:58:09+0000",
+      "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.",
+      "recommendedPrState": "ready",
+      "checkedAt": "2026-12-22T00:05:26.385Z"
+    }
+  },
+  "s8786Results": [
+    {
+      "prNumber": 2,
+      "runId": "crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+      "file": "src/lib/api-url.ts",
+      "line": 9,
+      "symbol": "trimTrailingSlash",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "bc0e5c3d5a6712937bb7e262ec5add2bfb9052e3",
+      "measuredAt": "2026-12-22T00:03:39.047Z",
+      "benchmark": {
+        "reproduced": true,
+        "evidenceKind": "behavioral_replay",
+        "probeMode": "target_function",
+        "targetLabel": "src/lib/api-url.ts#getApiUrl -> trimTrailingSlash",
+        "regexLiteral": "/\\/+$/",
+        "inputTemplate": "'/'.repeat(n) + 'a'",
+        "base": {
+          "probeMode": "target_function",
+          "targetLabel": "src/lib/api-url.ts#getApiUrl -> trimTrailingSlash",
+          "regexLiteral": "/\\/+$/",
+          "inputTemplate": "'/'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 2.0795,
+              "runsMs": [
+                2.0795,
+                2.5936,
+                1.8589,
+                1.8614,
+                2.5403
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 7.826,
+              "runsMs": [
+                7.9369,
+                7.826,
+                6.7722,
+                7.3551,
+                11.3432
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 32.7831,
+              "runsMs": [
+                45.5006,
+                31.0287,
+                30.8327,
+                35.9056,
+                32.7831
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 125.4628,
+              "runsMs": [
+                129.797,
+                162.1764,
+                125.4628,
+                112.3336,
+                114.6215
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            3.76,
+            4.19,
+            3.83
+          ],
+          "medianGrowthRatio": 4.01,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 2.08ms (n=1000) to 125.46ms (n=8000) (60.3x for 8x size); consecutive doubling ratios [4.19x, 3.83x] (median 4.01x vs 2.0x linear)."
+        },
+        "candidate": {
+          "probeMode": "target_function",
+          "targetLabel": "src/lib/api-url.ts#getApiUrl -> trimTrailingSlash",
+          "regexLiteral": "/\\/+$/",
+          "inputTemplate": "'/'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 0.0089,
+              "runsMs": [
+                0.0265,
+                0.0366,
+                0.008,
+                0.0049,
+                0.0089
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 0.0095,
+              "runsMs": [
+                0.0131,
+                0.0157,
+                0.0095,
+                0.0044,
+                0.0034
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 0.0102,
+              "runsMs": [
+                0.0102,
+                0.004,
+                1.6873,
+                0.0252,
+                0.0045
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 0.0077,
+              "runsMs": [
+                0.0094,
+                0.007,
+                0.0077,
+                0.0332,
+                0.0039
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            1.07,
+            1.07,
+            0.75
+          ],
+          "medianGrowthRatio": 0.91,
+          "superLinear": false,
+          "timedOut": false,
+          "reason": "Linear or sub-threshold runtime: n=1000 (0.009ms) -> n=8000 (0.008ms), doubling ratios [1.07x, 0.75x] (median 0.91x)."
+        },
+        "candidateRegexRemoved": true,
+        "summary": "Target function src/lib/api-url.ts#getApiUrl -> trimTrailingSlash showed super-linear growth on base (125.46ms at n=8000, median doubling ratio 4.01x) and linear runtime on candidate (0.008ms at n=8000)."
+      }
+    },
+    {
+      "prNumber": 3,
+      "runId": "crew-s8786-charts-renderdatelabels-428a8f5a",
+      "file": "src/lib/charts.ts",
+      "line": 17,
+      "symbol": "renderDateLabels",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "6b3b24863c224b265327b4ff44140b85995d2bac",
+      "measuredAt": "2026-12-22T00:04:07.337Z",
+      "benchmark": {
+        "reproduced": false,
+        "evidenceKind": "static_recheck",
+        "probeMode": "extracted_regex",
+        "targetLabel": "extracted regex /\\W*20\\d{2}\\W*/ from src/lib/charts.ts:17",
+        "regexLiteral": "/\\W*20\\d{2}\\W*/",
+        "inputTemplate": "' '.repeat(n) + 'a'",
+        "base": {
+          "probeMode": "extracted_regex",
+          "targetLabel": "extracted regex /\\W*20\\d{2}\\W*/ from src/lib/charts.ts:17",
+          "regexLiteral": "/\\W*20\\d{2}\\W*/",
+          "inputTemplate": "' '.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 1.6715,
+              "runsMs": [
+                2.2501,
+                1.8009,
+                1.2728,
+                1.3079,
+                1.6715
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 5.228,
+              "runsMs": [
+                5.0015,
+                5.228,
+                5.0494,
+                5.3904,
+                5.3145
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 20.3249,
+              "runsMs": [
+                22.0824,
+                20.1426,
+                20.3249,
+                19.6976,
+                21.189
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 86.1851,
+              "runsMs": [
+                86.1851,
+                87.6794,
+                86.993,
+                83.9841,
+                79.1953
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            3.13,
+            3.89,
+            4.24
+          ],
+          "medianGrowthRatio": 4.07,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 1.67ms (n=1000) to 86.19ms (n=8000) (51.6x for 8x size); consecutive doubling ratios [3.89x, 4.24x] (median 4.07x vs 2.0x linear)."
+        },
+        "candidate": null,
+        "candidateRegexRemoved": true,
+        "summary": "Extracted base regex /\\W*20\\d{2}\\W*/ showed super-linear growth (86.19ms at n=8000, median doubling ratio 4.07x); candidate removed regex literal (removed=true) (enclosing function is framework/Date/hook-coupled and cannot accept arbitrary strings directly). Classified as static_recheck because candidate code was not behaviorally executed on adversarial inputs."
+      }
+    },
+    {
+      "prNumber": 4,
+      "runId": "crew-s8786-match-configured-pat-normalizebasepath-a1308c20",
+      "file": "src/lib/match-configured-path.ts",
+      "line": 14,
+      "symbol": "normalizeBasePath",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "1de043d9ec4bff2c5cc37b127d504367152c735a",
+      "measuredAt": "2026-12-22T00:04:16.436Z",
+      "benchmark": {
+        "reproduced": true,
+        "evidenceKind": "behavioral_replay",
+        "probeMode": "target_function",
+        "targetLabel": "src/lib/match-configured-path.ts#matchesConfiguredPath -> normalizeBasePath",
+        "regexLiteral": "/^\\/+|\\/+$/g",
+        "inputTemplate": "'a' + '/'.repeat(n) + 'a'",
+        "base": {
+          "probeMode": "target_function",
+          "targetLabel": "src/lib/match-configured-path.ts#matchesConfiguredPath -> normalizeBasePath",
+          "regexLiteral": "/^\\/+|\\/+$/g",
+          "inputTemplate": "'a' + '/'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 0.9236,
+              "runsMs": [
+                1.5735,
+                1.8597,
+                0.9236,
+                0.8324,
+                0.8108
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 3.2138,
+              "runsMs": [
+                4.6003,
+                4.5271,
+                3.1504,
+                3.2138,
+                3.1617
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 14.8224,
+              "runsMs": [
+                13.7151,
+                13.474,
+                14.8224,
+                17.4953,
+                15.9983
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 55.7397,
+              "runsMs": [
+                64.6925,
+                52.4917,
+                51.2131,
+                56.3047,
+                55.7397
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            3.48,
+            4.61,
+            3.76
+          ],
+          "medianGrowthRatio": 4.19,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 0.92ms (n=1000) to 55.74ms (n=8000) (60.4x for 8x size); consecutive doubling ratios [4.61x, 3.76x] (median 4.19x vs 2.0x linear)."
+        },
+        "candidate": {
+          "probeMode": "target_function",
+          "targetLabel": "src/lib/match-configured-path.ts#matchesConfiguredPath -> normalizeBasePath",
+          "regexLiteral": "/^\\/+|\\/+$/g",
+          "inputTemplate": "'a' + '/'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 0.0162,
+              "runsMs": [
+                0.0454,
+                0.0693,
+                0.0143,
+                0.0104,
+                0.0162
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 0.0117,
+              "runsMs": [
+                0.0385,
+                0.0452,
+                0.0117,
+                0.008,
+                0.0083
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 0.0084,
+              "runsMs": [
+                0.0702,
+                0.012,
+                0.0084,
+                0.0077,
+                0.0076
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 0.0058,
+              "runsMs": [
+                0.0229,
+                0.0105,
+                0.0058,
+                0.0044,
+                0.0043
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            0.72,
+            0.72,
+            0.69
+          ],
+          "medianGrowthRatio": 0.7,
+          "superLinear": false,
+          "timedOut": false,
+          "reason": "Linear or sub-threshold runtime: n=1000 (0.016ms) -> n=8000 (0.006ms), doubling ratios [0.72x, 0.69x] (median 0.7x)."
+        },
+        "candidateRegexRemoved": true,
+        "summary": "Target function src/lib/match-configured-path.ts#matchesConfiguredPath -> normalizeBasePath showed super-linear growth on base (55.74ms at n=8000, median doubling ratio 4.19x) and linear runtime on candidate (0.006ms at n=8000)."
+      }
+    },
+    {
+      "prNumber": 5,
+      "runId": "crew-s8786-params-filtersobjecttoarray-f016ed8f",
+      "file": "src/lib/params.ts",
+      "line": 79,
+      "symbol": "filtersObjectToArray",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "f1d139eb0373960bb4c3d06cd0353a398339b83c",
+      "measuredAt": "2026-12-22T00:04:24.581Z",
+      "benchmark": {
+        "reproduced": true,
+        "evidenceKind": "behavioral_replay",
+        "probeMode": "target_function",
+        "targetLabel": "src/lib/params.ts#filtersObjectToArray",
+        "regexLiteral": "/\\d+$/",
+        "inputTemplate": "'0'.repeat(n) + 'a'",
+        "base": {
+          "probeMode": "target_function",
+          "targetLabel": "src/lib/params.ts#filtersObjectToArray",
+          "regexLiteral": "/\\d+$/",
+          "inputTemplate": "'0'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 1.1125,
+              "runsMs": [
+                2.3831,
+                1.5623,
+                1.1017,
+                1.1125,
+                0.9829
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 3.5889,
+              "runsMs": [
+                3.4356,
+                3.5889,
+                3.4064,
+                9.1719,
+                6.4909
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 18.2789,
+              "runsMs": [
+                20.6138,
+                21.8921,
+                14.9003,
+                17.9997,
+                18.2789
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 69.783,
+              "runsMs": [
+                85.7945,
+                71.8953,
+                65.3574,
+                55.9804,
+                69.783
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            3.23,
+            5.09,
+            3.82
+          ],
+          "medianGrowthRatio": 4.46,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 1.11ms (n=1000) to 69.78ms (n=8000) (62.7x for 8x size); consecutive doubling ratios [5.09x, 3.82x] (median 4.46x vs 2.0x linear)."
+        },
+        "candidate": {
+          "probeMode": "target_function",
+          "targetLabel": "src/lib/params.ts#filtersObjectToArray",
+          "regexLiteral": "/\\d+$/",
+          "inputTemplate": "'0'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 0.0142,
+              "runsMs": [
+                0.0572,
+                0.0156,
+                0.0127,
+                0.0121,
+                0.0142
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 0.0319,
+              "runsMs": [
+                0.0503,
+                0.0566,
+                0.0319,
+                0.0294,
+                0.0139
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 0.013,
+              "runsMs": [
+                0.0469,
+                0.0192,
+                0.013,
+                0.0092,
+                0.0094
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 0.0056,
+              "runsMs": [
+                0.0538,
+                0.0061,
+                0.0056,
+                0.0056,
+                0.0055
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            2.25,
+            0.41,
+            0.43
+          ],
+          "medianGrowthRatio": 0.42,
+          "superLinear": false,
+          "timedOut": false,
+          "reason": "Linear or sub-threshold runtime: n=1000 (0.014ms) -> n=8000 (0.006ms), doubling ratios [0.41x, 0.43x] (median 0.42x)."
+        },
+        "candidateRegexRemoved": true,
+        "summary": "Target function src/lib/params.ts#filtersObjectToArray showed super-linear growth on base (69.78ms at n=8000, median doubling ratio 4.46x) and linear runtime on candidate (0.006ms at n=8000)."
+      }
+    },
+    {
+      "prNumber": 6,
+      "runId": "crew-s8786-share-excludesharefilterpa-74947e63",
+      "file": "src/lib/share.ts",
+      "line": 17,
+      "symbol": "excludeShareFilterParam",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "ff8187ae0bb35d024dc7028641f52ed155f00606",
+      "measuredAt": "2026-12-22T00:04:32.536Z",
+      "benchmark": {
+        "reproduced": true,
+        "evidenceKind": "behavioral_replay",
+        "probeMode": "target_function",
+        "targetLabel": "src/lib/share.ts#excludeShareFilterParam",
+        "regexLiteral": "/\\d+$/",
+        "inputTemplate": "'0'.repeat(n) + 'a'",
+        "base": {
+          "probeMode": "target_function",
+          "targetLabel": "src/lib/share.ts#excludeShareFilterParam",
+          "regexLiteral": "/\\d+$/",
+          "inputTemplate": "'0'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 2.0852,
+              "runsMs": [
+                0.9202,
+                2.1824,
+                2.1218,
+                1.9674,
+                2.0852
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 4.6242,
+              "runsMs": [
+                5.8335,
+                7.8409,
+                4.6242,
+                3.4746,
+                3.3133
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 13.8227,
+              "runsMs": [
+                16.6837,
+                19.8049,
+                13.2031,
+                13.8227,
+                13.1203
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 54.4907,
+              "runsMs": [
+                53.4127,
+                66.6662,
+                69.9584,
+                54.4907,
+                54.0653
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            2.22,
+            2.99,
+            3.94
+          ],
+          "medianGrowthRatio": 3.46,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 2.09ms (n=1000) to 54.49ms (n=8000) (26.1x for 8x size); consecutive doubling ratios [2.99x, 3.94x] (median 3.46x vs 2.0x linear)."
+        },
+        "candidate": {
+          "probeMode": "target_function",
+          "targetLabel": "src/lib/share.ts#excludeShareFilterParam",
+          "regexLiteral": "/\\d+$/",
+          "inputTemplate": "'0'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 0.005,
+              "runsMs": [
+                0.0362,
+                0.0101,
+                0.0032,
+                0.0032,
+                0.005
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 0.0039,
+              "runsMs": [
+                0.0198,
+                0.0225,
+                0.0039,
+                0.0019,
+                0.0016
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 0.002,
+              "runsMs": [
+                0.0375,
+                0.0029,
+                0.002,
+                0.0019,
+                0.0019
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 0.0018,
+              "runsMs": [
+                0.0304,
+                0.0019,
+                0.0017,
+                0.0018,
+                0.0017
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            0.78,
+            0.4,
+            0.36
+          ],
+          "medianGrowthRatio": 0.38,
+          "superLinear": false,
+          "timedOut": false,
+          "reason": "Linear or sub-threshold runtime: n=1000 (0.005ms) -> n=8000 (0.002ms), doubling ratios [0.4x, 0.36x] (median 0.38x)."
+        },
+        "candidateRegexRemoved": true,
+        "summary": "Target function src/lib/share.ts#excludeShareFilterParam showed super-linear growth on base (54.49ms at n=8000, median doubling ratio 3.46x) and linear runtime on candidate (0.002ms at n=8000)."
+      }
+    },
+    {
+      "prNumber": 7,
+      "runId": "crew-s8786-params-parsepropertyfilters-14c3acf5",
+      "file": "src/lib/params.ts",
+      "line": 155,
+      "symbol": "parsePropertyFilters",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "d28bfa3d418710c31e7e7fde30f5640bebf10ea1",
+      "measuredAt": "2026-12-22T00:04:40.465Z",
+      "benchmark": {
+        "reproduced": true,
+        "evidenceKind": "behavioral_replay",
+        "probeMode": "target_function",
+        "targetLabel": "src/lib/params.ts#parsePropertyFilters",
+        "regexLiteral": "/\\d+$/",
+        "inputTemplate": "'0'.repeat(n) + 'a'",
+        "base": {
+          "probeMode": "target_function",
+          "targetLabel": "src/lib/params.ts#parsePropertyFilters",
+          "regexLiteral": "/\\d+$/",
+          "inputTemplate": "'0'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 0.9332,
+              "runsMs": [
+                0.9332,
+                0.8792,
+                1.2478,
+                0.8993,
+                1.0694
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 3.6767,
+              "runsMs": [
+                3.5216,
+                4.572,
+                4.0228,
+                3.6767,
+                3.3834
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 14.7665,
+              "runsMs": [
+                17.9751,
+                15.0822,
+                14.7665,
+                14.3323,
+                13.6926
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 53.7618,
+              "runsMs": [
+                53.3032,
+                52.6061,
+                53.7618,
+                73.5893,
+                53.9155
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            3.94,
+            4.02,
+            3.64
+          ],
+          "medianGrowthRatio": 3.83,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 0.93ms (n=1000) to 53.76ms (n=8000) (57.6x for 8x size); consecutive doubling ratios [4.02x, 3.64x] (median 3.83x vs 2.0x linear)."
+        },
+        "candidate": {
+          "probeMode": "target_function",
+          "targetLabel": "src/lib/params.ts#parsePropertyFilters",
+          "regexLiteral": "/\\d+$/",
+          "inputTemplate": "'0'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 0.019,
+              "runsMs": [
+                0.0754,
+                0.019,
+                0.0143,
+                0.0133,
+                0.0199
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 0.0315,
+              "runsMs": [
+                0.0608,
+                0.078,
+                0.0315,
+                0.0196,
+                0.0187
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 0.0286,
+              "runsMs": [
+                0.0352,
+                0.046,
+                0.0286,
+                0.0208,
+                0.0196
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 0.0335,
+              "runsMs": [
+                0.0393,
+                0.0353,
+                0.0335,
+                0.0333,
+                0.0325
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            1.66,
+            0.91,
+            1.17
+          ],
+          "medianGrowthRatio": 1.04,
+          "superLinear": false,
+          "timedOut": false,
+          "reason": "Linear or sub-threshold runtime: n=1000 (0.019ms) -> n=8000 (0.034ms), doubling ratios [0.91x, 1.17x] (median 1.04x)."
+        },
+        "candidateRegexRemoved": true,
+        "summary": "Target function src/lib/params.ts#parsePropertyFilters showed super-linear growth on base (53.76ms at n=8000, median doubling ratio 3.83x) and linear runtime on candidate (0.034ms at n=8000)."
+      }
+    },
+    {
+      "prNumber": 9,
+      "runId": "crew-s8786-route-mod-2d890dfa",
+      "file": "src/app/mcp/route.ts",
+      "line": 29,
+      "symbol": "<module>",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "2bdecc72707fc887fff40f6e901abef1ea3f2aeb",
+      "measuredAt": "2026-12-22T00:04:49.153Z",
+      "benchmark": {
+        "reproduced": false,
+        "evidenceKind": "static_recheck",
+        "probeMode": "extracted_regex",
+        "targetLabel": "extracted regex /\\/+$/ from src/app/mcp/route.ts:29",
+        "regexLiteral": "/\\/+$/",
+        "inputTemplate": "'/'.repeat(n) + 'a'",
+        "base": {
+          "probeMode": "extracted_regex",
+          "targetLabel": "extracted regex /\\/+$/ from src/app/mcp/route.ts:29",
+          "regexLiteral": "/\\/+$/",
+          "inputTemplate": "'/'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 1.6601,
+              "runsMs": [
+                1.6189,
+                1.6601,
+                1.6429,
+                1.6902,
+                1.6716
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 6.5372,
+              "runsMs": [
+                6.4614,
+                6.6337,
+                6.5439,
+                6.4844,
+                6.5372
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 21.5404,
+              "runsMs": [
+                23.722,
+                13.5169,
+                19.0584,
+                21.5404,
+                24.9757
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 63.5899,
+              "runsMs": [
+                60.528,
+                88.2739,
+                54.3872,
+                63.5899,
+                66.1466
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            3.94,
+            3.3,
+            2.95
+          ],
+          "medianGrowthRatio": 3.13,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 1.66ms (n=1000) to 63.59ms (n=8000) (38.3x for 8x size); consecutive doubling ratios [3.3x, 2.95x] (median 3.13x vs 2.0x linear)."
+        },
+        "candidate": null,
+        "candidateRegexRemoved": true,
+        "summary": "Extracted base regex /\\/+$/ showed super-linear growth (63.59ms at n=8000, median doubling ratio 3.13x); candidate removed regex literal (removed=true) (enclosing function is framework/Date/hook-coupled and cannot accept arbitrary strings directly). Classified as static_recheck because candidate code was not behaviorally executed on adversarial inputs."
+      }
+    },
+    {
+      "prNumber": 10,
+      "runId": "crew-s8786-request-parserequest-c214f74f",
+      "file": "src/lib/request.ts",
+      "line": 46,
+      "symbol": "parseRequest",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "fdc4129ff501a5dc0a11eb5b72243922264d0931",
+      "measuredAt": "2026-12-22T00:04:56.511Z",
+      "benchmark": {
+        "reproduced": false,
+        "evidenceKind": "static_recheck",
+        "probeMode": "extracted_regex",
+        "targetLabel": "extracted regex /\\d+$/ from src/lib/request.ts:46",
+        "regexLiteral": "/\\d+$/",
+        "inputTemplate": "'0'.repeat(n) + 'a'",
+        "base": {
+          "probeMode": "extracted_regex",
+          "targetLabel": "extracted regex /\\d+$/ from src/lib/request.ts:46",
+          "regexLiteral": "/\\d+$/",
+          "inputTemplate": "'0'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 1.3613,
+              "runsMs": [
+                0.8888,
+                1.1112,
+                1.3613,
+                1.3859,
+                1.4883
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 6.3078,
+              "runsMs": [
+                3.3931,
+                5.2585,
+                6.3078,
+                6.372,
+                6.5078
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 24.3105,
+              "runsMs": [
+                25.5724,
+                24.3105,
+                18.7488,
+                23.2626,
+                25.3427
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 70.1282,
+              "runsMs": [
+                76.403,
+                70.1282,
+                71.0683,
+                60.874,
+                68.0051
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            4.63,
+            3.85,
+            2.88
+          ],
+          "medianGrowthRatio": 3.37,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 1.36ms (n=1000) to 70.13ms (n=8000) (51.5x for 8x size); consecutive doubling ratios [3.85x, 2.88x] (median 3.37x vs 2.0x linear)."
+        },
+        "candidate": null,
+        "candidateRegexRemoved": true,
+        "summary": "Extracted base regex /\\d+$/ showed super-linear growth (70.13ms at n=8000, median doubling ratio 3.37x); candidate removed regex literal (removed=true) (enclosing function is framework/Date/hook-coupled and cannot accept arbitrary strings directly). Classified as static_recheck because candidate code was not behaviorally executed on adversarial inputs."
+      }
+    },
+    {
+      "prNumber": 11,
+      "runId": "crew-s8786-request-getrequestfilters-05746917",
+      "file": "src/lib/request.ts",
+      "line": 118,
+      "symbol": "getRequestFilters",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "744105f9ae3fb731524155008c28e2e525dfcc97",
+      "measuredAt": "2026-12-22T00:05:03.685Z",
+      "benchmark": {
+        "reproduced": false,
+        "evidenceKind": "static_recheck",
+        "probeMode": "extracted_regex",
+        "targetLabel": "extracted regex /\\d+$/ from src/lib/request.ts:118",
+        "regexLiteral": "/\\d+$/",
+        "inputTemplate": "'0'.repeat(n) + 'a'",
+        "base": {
+          "probeMode": "extracted_regex",
+          "targetLabel": "extracted regex /\\d+$/ from src/lib/request.ts:118",
+          "regexLiteral": "/\\d+$/",
+          "inputTemplate": "'0'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 1.0311,
+              "runsMs": [
+                0.9619,
+                0.9137,
+                1.0311,
+                1.0787,
+                1.0936
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 3.4972,
+              "runsMs": [
+                4.6186,
+                3.355,
+                3.4251,
+                3.5486,
+                3.4972
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 15.5322,
+              "runsMs": [
+                13.3998,
+                15.9123,
+                15.5322,
+                15.6565,
+                14.8713
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 56.267,
+              "runsMs": [
+                55.429,
+                60.3528,
+                56.267,
+                53.9046,
+                60.5082
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            3.39,
+            4.44,
+            3.62
+          ],
+          "medianGrowthRatio": 4.03,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 1.03ms (n=1000) to 56.27ms (n=8000) (54.6x for 8x size); consecutive doubling ratios [4.44x, 3.62x] (median 4.03x vs 2.0x linear)."
+        },
+        "candidate": null,
+        "candidateRegexRemoved": true,
+        "summary": "Extracted base regex /\\d+$/ showed super-linear growth (56.27ms at n=8000, median doubling ratio 4.03x); candidate removed regex literal (removed=true) (enclosing function is framework/Date/hook-coupled and cannot accept arbitrary strings directly). Classified as static_recheck because candidate code was not behaviorally executed on adversarial inputs."
+      }
+    },
+    {
+      "prNumber": 12,
+      "runId": "crew-s8786-http-buildpath-f7b1b364",
+      "file": "packages/api-client/src/http.ts",
+      "line": 23,
+      "symbol": "buildPath",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "0518a4ffa5c8844962358ad86dd92bd3897e617a",
+      "measuredAt": "2026-12-22T00:05:11.659Z",
+      "benchmark": {
+        "reproduced": true,
+        "evidenceKind": "behavioral_replay",
+        "probeMode": "target_function",
+        "targetLabel": "packages/api-client/src/http.ts#buildPath",
+        "regexLiteral": "/\\{([^}]+)}/g",
+        "inputTemplate": "'{'.repeat(n)",
+        "base": {
+          "probeMode": "target_function",
+          "targetLabel": "packages/api-client/src/http.ts#buildPath",
+          "regexLiteral": "/\\{([^}]+)}/g",
+          "inputTemplate": "'{'.repeat(n)",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 1.1552,
+              "runsMs": [
+                1.3125,
+                1.1552,
+                1.171,
+                1.0031,
+                1.0448
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 3.9258,
+              "runsMs": [
+                3.9465,
+                3.9258,
+                3.9526,
+                3.861,
+                3.8891
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 15.9822,
+              "runsMs": [
+                15.9822,
+                16.4974,
+                18.0958,
+                15.7495,
+                13.0154
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 50.2208,
+              "runsMs": [
+                50.2208,
+                53.7552,
+                49.6921,
+                50.2319,
+                50.1692
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            3.4,
+            4.07,
+            3.14
+          ],
+          "medianGrowthRatio": 3.61,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 1.16ms (n=1000) to 50.22ms (n=8000) (43.5x for 8x size); consecutive doubling ratios [4.07x, 3.14x] (median 3.61x vs 2.0x linear)."
+        },
+        "candidate": {
+          "probeMode": "target_function",
+          "targetLabel": "packages/api-client/src/http.ts#buildPath",
+          "regexLiteral": "/\\{([^}]+)}/g",
+          "inputTemplate": "'{'.repeat(n)",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 0.0081,
+              "runsMs": [
+                0.0445,
+                0.0092,
+                0.007,
+                0.0062,
+                0.0081
+              ],
+              "threw": true
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 0.0064,
+              "runsMs": [
+                0.011,
+                0.0068,
+                0.0064,
+                0.006,
+                0.0063
+              ],
+              "threw": true
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 0.0066,
+              "runsMs": [
+                0.008,
+                0.0063,
+                0.0066,
+                0.0063,
+                0.0068
+              ],
+              "threw": true
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 0.0071,
+              "runsMs": [
+                0.0082,
+                0.0075,
+                0.0071,
+                0.0067,
+                0.0067
+              ],
+              "threw": true
+            }
+          ],
+          "growthRatios": [
+            0.79,
+            1.03,
+            1.08
+          ],
+          "medianGrowthRatio": 1.06,
+          "superLinear": false,
+          "timedOut": false,
+          "reason": "Linear or sub-threshold runtime: n=1000 (0.008ms) -> n=8000 (0.007ms), doubling ratios [1.03x, 1.08x] (median 1.06x)."
+        },
+        "candidateRegexRemoved": true,
+        "summary": "Target function packages/api-client/src/http.ts#buildPath showed super-linear growth on base (50.22ms at n=8000, median doubling ratio 3.61x) and linear runtime on candidate (0.007ms at n=8000)."
+      }
+    },
+    {
+      "prNumber": 14,
+      "runId": "crew-s8786-usefilters-usefilters-09c1dbbf",
+      "file": "src/components/hooks/useFilters.ts",
+      "line": 65,
+      "symbol": "useFilters",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "headCommit": "95164d1bd4a3de893e8324025122d1165f56020d",
+      "measuredAt": "2026-12-22T00:05:22.049Z",
+      "benchmark": {
+        "reproduced": false,
+        "evidenceKind": "static_recheck",
+        "probeMode": "extracted_regex",
+        "targetLabel": "extracted regex /\\d+$/ from src/components/hooks/useFilters.ts:65",
+        "regexLiteral": "/\\d+$/",
+        "inputTemplate": "'a' + '0'.repeat(n) + 'a'",
+        "base": {
+          "probeMode": "extracted_regex",
+          "targetLabel": "extracted regex /\\d+$/ from src/components/hooks/useFilters.ts:65",
+          "regexLiteral": "/\\d+$/",
+          "inputTemplate": "'a' + '0'.repeat(n) + 'a'",
+          "ladderKind": "polynomial",
+          "measurements": [
+            {
+              "inputLength": 1000,
+              "medianMs": 0.9267,
+              "runsMs": [
+                0.9267,
+                1.1059,
+                0.8717,
+                0.8435,
+                1.0957
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 2000,
+              "medianMs": 3.8859,
+              "runsMs": [
+                4.5104,
+                3.5359,
+                3.8226,
+                3.8859,
+                4.2499
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 4000,
+              "medianMs": 14.3964,
+              "runsMs": [
+                14.0814,
+                14.5026,
+                14.7794,
+                14.3964,
+                13.1918
+              ],
+              "threw": false
+            },
+            {
+              "inputLength": 8000,
+              "medianMs": 59.7463,
+              "runsMs": [
+                59.7463,
+                60.6827,
+                59.6045,
+                57.0437,
+                65.2858
+              ],
+              "threw": false
+            }
+          ],
+          "growthRatios": [
+            4.19,
+            3.7,
+            4.15
+          ],
+          "medianGrowthRatio": 3.93,
+          "superLinear": true,
+          "timedOut": false,
+          "reason": "Quadratic/super-linear growth confirmed: median time grew from 0.93ms (n=1000) to 59.75ms (n=8000) (64.5x for 8x size); consecutive doubling ratios [3.7x, 4.15x] (median 3.93x vs 2.0x linear)."
+        },
+        "candidate": null,
+        "candidateRegexRemoved": true,
+        "summary": "Extracted base regex /\\d+$/ showed super-linear growth (59.75ms at n=8000, median doubling ratio 3.93x); candidate removed regex literal (removed=true) (enclosing function is framework/Date/hook-coupled and cannot accept arbitrary strings directly). Classified as static_recheck because candidate code was not behaviorally executed on adversarial inputs."
+      }
+    }
+  ]
+}
