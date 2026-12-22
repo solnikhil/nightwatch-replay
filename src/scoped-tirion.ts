@@ -40,7 +40,13 @@ export function readParentLinks(): Map<number, number> {
       : ['/bin/ps', ['-A', '-o', 'pid=,ppid=']];
   try {
     const out = execFileSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 15_000 });
-    for (const match of out.matchAll(/^\s*(\d+)\s+(\d+)/gm)) links.set(Number(match[1]), Number(match[2]));
+    for (const line of out.split(/\r?\n/)) {
+      const [pidToken, parentToken] = line.trim().split(/\s+/, 2);
+      if (!pidToken || !parentToken || !/^\d+$/.test(pidToken) || !/^\d+$/.test(parentToken)) continue;
+      const pid = Number(pidToken);
+      const parent = Number(parentToken);
+      if (Number.isSafeInteger(pid) && Number.isSafeInteger(parent)) links.set(pid, parent);
+    }
   } catch {
     // Without links only directly recorded PIDs can be attributed.
   }
