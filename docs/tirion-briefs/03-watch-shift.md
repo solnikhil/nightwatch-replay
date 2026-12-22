@@ -6,10 +6,13 @@ never use `then_run` with a test. Run tests only through this helper, named file
 - `node ../tirion-tools/job.mjs test tests/drift-lane.test.ts` starts the tests and waits up to 20 seconds.
 - If it prints STILL RUNNING, call `node ../tirion-tools/job.mjs wait`, and repeat until FINISHED.
 Pass `yield_time_ms: 30000` on those calls and on `node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit`.
-`npx` is blocked. Do not run the full suite; the reviewer does. The helper now keeps its state in
-`.nightwatch-job/` inside this workspace, so it needs no extra permission. If the helper ever fails, stop
-and report it; do not run tests another way. That is what killed your last session.
-Do not run `npm run build` or touch `.nightwatch-drift-20261222b/`: a long run is using `dist/`.
+`npx` is blocked. Do not run the full suite; the reviewer does. The helper sends a request to a test runner that the reviewer keeps running outside your session, so it
+survives your shell calls. If it says RUNNER DOWN, stop and report it; do not run tests another way.
+Do not run `npm run build` or touch `.nightwatch-drift-20261222c/`: a long run is using `dist/`.
+
+Status: item 1 is committed (1fe23fe, 6296b78) and the reviewer ran both drift test files on it: 28 of 28
+pass. Still missing from item 1: tests for the base control, the text-plus-tests wording and the shared
+file cache. Add those, then do items 2 to 7.
 
 ## Problem
 The last 6-hour shift stopped after 2.5 hours with `stopped_queue_exhausted`. The queue of new fixes ran
