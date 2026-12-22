@@ -49,6 +49,7 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
     replayOutput: data.replay.base.independentEvidenceOutput,
   });
   const isBehavioral = evidenceKind === 'behavioral_replay';
+  const isRerunStats = evidenceKind === 'rerun_statistics';
   const verdictOk = data.replay.differentialVerdict === 'fixed';
   const badgeClass = verdictOk ? 'badge-pass' : 'badge-fail';
   const prBadgeClass = data.prCandidate.prState === 'ready' ? 'badge-pass' : 'badge-draft';
@@ -58,6 +59,42 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
       : data.sonar.status === 'unavailable'
         ? 'badge-warn'
         : 'badge-fail';
+  const rerunStats = data.receipt.rerunStatistics ?? data.replay.rerunStatistics ?? data.evidence.rerunStatistics;
+  let verificationCardTitle = 'Static Re-check Verification';
+  let verificationVerdictLabel: string = verdictOk ? 'static re-check OK' : data.replay.differentialVerdict;
+  let verificationSubline = `Evidence kind: static_recheck · ${data.replay.head.independentEvidencePassed ? 'flagged construct removed' : 'flagged construct still present'}; public tests ${data.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${data.sonar.status === 'passed' ? 'OK' : data.sonar.status}`;
+  if (isBehavioral) {
+    verificationCardTitle = 'Behavioral Differential Replay';
+    verificationVerdictLabel = data.replay.differentialVerdict;
+    verificationSubline = 'Evidence kind: behavioral_replay · Base FAIL -> Head PASS';
+  } else if (isRerunStats) {
+    verificationCardTitle = 'Rerun Statistics Verification';
+    verificationVerdictLabel = verdictOk ? 'rerun_statistics OK' : data.replay.differentialVerdict;
+    verificationSubline = rerunStats
+      ? `Evidence kind: rerun_statistics · Base ${rerunStats.baseFailures}/${rerunStats.baseRuns} failed vs Candidate ${rerunStats.candidateFailures}/${rerunStats.candidateRuns} failed (95% upper bound <= ${rerunStats.zeroFailureUpperBound95 === null ? 'n/a' : `${(rerunStats.zeroFailureUpperBound95 * 100).toFixed(1)}%`})`
+      : 'Evidence kind: rerun_statistics';
+  }
+
+  let matrixTitle = 'Static Re-check Matrix';
+  let matrixColHeader = 'Static Construct Check';
+  let baseCellLabel = data.replay.base.independentEvidencePassed ? 'NOT FOUND' : 'FLAGGED CONSTRUCT PRESENT';
+  let headCellLabel = data.replay.head.independentEvidencePassed ? 'CONSTRUCT REMOVED' : 'STILL PRESENT';
+  if (isBehavioral) {
+    matrixTitle = 'Differential Replay Matrix';
+    matrixColHeader = 'Frozen Independent Evidence';
+    baseCellLabel = data.replay.base.independentEvidencePassed ? 'PASS' : 'FAIL (Reproduced)';
+    headCellLabel = data.replay.head.independentEvidencePassed ? 'PASS (Fixed)' : 'FAIL';
+  } else if (isRerunStats) {
+    matrixTitle = 'Rerun Statistics Matrix';
+    matrixColHeader = 'Rerun Statistics Check';
+    baseCellLabel = rerunStats ? `${rerunStats.baseFailures}/${rerunStats.baseRuns} FAILED` : 'BASE FLAKY';
+    headCellLabel = rerunStats ? `${rerunStats.candidateFailures}/${rerunStats.candidateRuns} FAILED` : 'RERUNS OK';
+  }
+  const baseBadgeCls = data.replay.base.independentEvidencePassed
+    ? 'badge-warn'
+    : isBehavioral
+      ? 'badge-fail'
+      : 'badge-warn';
 
   const cliReplayCommand = `npx tsx src/cli.ts replay --run-id ${data.runId} --state-dir "${data.stateDir}"`;
 
@@ -227,9 +264,9 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
 
     <div class="grid">
       <div class="card">
-        <div class="metric-label">${isBehavioral ? 'Behavioral Differential Replay' : 'Static Re-check Verification'}</div>
-        <div class="metric-val"><span id="verdict-pill" class="pill ${badgeClass}">${esc(isBehavioral ? data.replay.differentialVerdict : (verdictOk ? 'static re-check OK' : data.replay.differentialVerdict))}</span></div>
-        <div class="subtitle">${isBehavioral ? 'Evidence kind: behavioral_replay · Base FAIL -> Head PASS' : `Evidence kind: static_recheck · ${data.replay.head.independentEvidencePassed ? 'flagged construct removed' : 'flagged construct still present'}; public tests ${data.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${data.sonar.status === 'passed' ? 'OK' : data.sonar.status}`}</div>
+        <div class="metric-label">${verificationCardTitle}</div>
+        <div class="metric-val"><span id="verdict-pill" class="pill ${badgeClass}">${esc(verificationVerdictLabel)}</span></div>
+        <div class="subtitle">${esc(verificationSubline)}</div>
       </div>
       <div class="card">
         <div class="metric-label">PR Candidate State</div>
@@ -337,16 +374,16 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
     }
 
     <div class="card section">
-      <h2>${isBehavioral ? 'Differential Replay Matrix' : 'Static Re-check Matrix'}</h2>
+      <h2>${matrixTitle}</h2>
       <table>
         <thead>
-          <tr><th>Commit</th><th>Role</th><th>${isBehavioral ? 'Frozen Independent Evidence' : 'Static Construct Check'}</th><th>Public Protected Tests (TZ=UTC)</th><th>Additive Tests</th><th>Duration</th></tr>
+          <tr><th>Commit</th><th>Role</th><th>${matrixColHeader}</th><th>Public Protected Tests (TZ=UTC)</th><th>Additive Tests</th><th>Duration</th></tr>
         </thead>
         <tbody>
           <tr>
             <td><code>${esc(shortSha(data.replay.baseCommit))}</code></td>
             <td><strong>BASE</strong></td>
-            <td><span class="pill ${data.replay.base.independentEvidencePassed ? 'badge-warn' : (isBehavioral ? 'badge-fail' : 'badge-warn')}">${isBehavioral ? (data.replay.base.independentEvidencePassed ? 'PASS' : 'FAIL (Reproduced)') : (data.replay.base.independentEvidencePassed ? 'NOT FOUND' : 'FLAGGED CONSTRUCT PRESENT')}</span></td>
+            <td><span class="pill ${baseBadgeCls}">${esc(baseCellLabel)}</span></td>
             <td><span class="pill ${data.replay.base.publicTestsPassed ? 'badge-pass' : 'badge-fail'}">${data.replay.base.publicTestsPassed ? 'PASS' : 'FAIL'}</span></td>
             <td>n/a</td>
             <td>${data.replay.base.durationMs} ms</td>
@@ -354,7 +391,7 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
           <tr>
             <td><code>${esc(shortSha(data.replay.headCommit))}</code></td>
             <td><strong>HEAD</strong></td>
-            <td><span class="pill ${data.replay.head.independentEvidencePassed ? 'badge-pass' : 'badge-fail'}">${isBehavioral ? (data.replay.head.independentEvidencePassed ? 'PASS (Fixed)' : 'FAIL') : (data.replay.head.independentEvidencePassed ? 'CONSTRUCT REMOVED' : 'STILL PRESENT')}</span></td>
+            <td><span class="pill ${data.replay.head.independentEvidencePassed ? 'badge-pass' : 'badge-fail'}">${esc(headCellLabel)}</span></td>
             <td><span class="pill ${data.replay.head.publicTestsPassed ? 'badge-pass' : 'badge-fail'}">${data.replay.head.publicTestsPassed ? 'PASS' : 'FAIL'}</span></td>
             <td><span class="pill ${data.replay.head.additiveTestsPassed ? 'badge-pass' : 'badge-fail'}">${data.replay.head.additiveTestsRun.length} (${data.replay.head.additiveTestsPassed ? 'PASS' : 'FAIL'})</span></td>
             <td>${data.replay.head.durationMs} ms</td>

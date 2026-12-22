@@ -477,6 +477,111 @@ function computeCandidateScore(
   return { score, scoreBreakdown: reasons.join(', ') };
 }
 
+const LANE_A_BEHAVIORAL_RULES: ReadonlySet<string> = new Set([
+  'typescript:S7767',
+  'typescript:S8786',
+  'typescript:S2871',
+  'typescript:S6638',
+]);
+
+function computeLaneACandidateScore(
+  priority: number,
+  posixRel: string,
+  issueCount: number,
+  frameworkCoupled: boolean,
+): { score: number; scoreBreakdown: string } {
+  const isFrameworkOrUi = frameworkCoupled || posixRel.endsWith('.tsx');
+  let score = priority;
+  const reasons: string[] = [`rule=${priority}`];
+  if (
+    posixRel.startsWith('src/lib/') ||
+    posixRel.startsWith('src/tracker/') ||
+    posixRel.startsWith('src/openapi/')
+  ) {
+    score += 15;
+    reasons.push('+15(pure-module)');
+  }
+  const multiBonus = Math.min(25, (issueCount - 1) * 5);
+  if (multiBonus > 0) {
+    score += multiBonus;
+    reasons.push(`+${multiBonus}(multi-issue)`);
+  }
+  if (!isFrameworkOrUi) {
+    score += 30;
+    reasons.push('+30(no-db-react)');
+  } else {
+    score -= 20;
+    reasons.push('-20(framework-or-ui)');
+  }
+  return { score, scoreBreakdown: `${reasons.join(', ')}, lane=A(additive_test)` };
+}
+
+function buildLaneACandidate(params: {
+  hostUrl: string;
+  projectKey: string;
+  posixRel: string;
+  rule: string;
+  symbol: string;
+  issues: readonly SonarRawIssue[];
+  sf: ts.SourceFile | null;
+  frameworkCoupled: boolean;
+}): SonarScoutCandidate {
+  const { hostUrl, projectKey, posixRel, rule, symbol, issues, sf, frameworkCoupled } = params;
+  const ruleMeta = SUPPORTED_SAFE_RULES[rule]!;
+  const firstIssue = issues[0]!;
+  const issueLine = firstIssue.line ?? firstIssue.textRange?.startLine ?? 1;
+  const { score, scoreBreakdown } = computeLaneACandidateScore(
+    ruleMeta.priority,
+    posixRel,
+    issues.length,
+    frameworkCoupled,
+  );
+  const sonarLines = Array.from(
+    new Set(
+      issues
+        .map((i) => i.line ?? i.textRange?.startLine)
+        .filter((l): l is number => l !== undefined),
+    ),
+  ).sort((a, b) => a - b);
+
+  const evidenceSnippet = extractEvidenceSnippet(sf, issueLine, firstIssue.message);
+  const fingerprint = `${rule}::${posixRel}::${symbol}::${issueLine}`;
+  const findingId = `sonar_lanea_${fingerprint.replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 44)}`;
+
+  const finding: StaticFinding = {
+    findingId,
+    ruleId: rule,
+    severity: 'medium',
+    file: posixRel,
+    symbol,
+    line: issueLine,
+    column: firstIssue.textRange?.startOffset ?? 0,
+    title: firstIssue.message,
+    summary: `[Lane A: additive regression test] ${issues.length} SonarCloud issue(s) for rule ${rule} in ${posixRel}#${symbol}`,
+    evidenceSnippet,
+    rootCause: ruleMeta.rootCause,
+    expectedContract: ruleMeta.expectedContract,
+    fingerprint,
+    source: 'sonarcloud' as FindingSource,
+    sonarIssueKey: firstIssue.key,
+    relatedSonarIssueKeys: issues.slice(1).map((i) => i.key),
+    sonarLines: sonarLines.length > 0 ? sonarLines : undefined,
+    sonarProjectKey: projectKey,
+    sonarIssueUrl: buildSonarIssueUrl(hostUrl, projectKey, firstIssue.key),
+    sonarType: firstIssue.type,
+    sonarSeverity: firstIssue.severity,
+    workLane: 'lane_a_additive_test',
+  };
+
+  return {
+    finding,
+    issueCount: issues.length,
+    score,
+    scoreBreakdown,
+    publicTestFile: '',
+  };
+}
+
 function buildReplayableGroupEntries(params: {
   hostUrl: string;
   projectKey: string;
@@ -648,6 +753,7 @@ export function rankAllSonarIssues(params: {
   }
 
   const candidates: SonarScoutCandidate[] = [];
+  const laneACandidates: SonarScoutCandidate[] = [];
 
   for (const group of groups.values()) {
     const publicTestFile = findPublicTestFile(repoRoot, group.posixRel);
@@ -656,6 +762,20 @@ export function rankAllSonarIssues(params: {
 
     if (!publicTestFile) {
       rejected.missingPublicTest++;
+      if (LANE_A_BEHAVIORAL_RULES.has(group.rule)) {
+        laneACandidates.push(
+          buildLaneACandidate({
+            hostUrl,
+            projectKey,
+            posixRel: group.posixRel,
+            rule: group.rule,
+            symbol: group.symbol,
+            issues: group.issues,
+            sf,
+            frameworkCoupled,
+          }),
+        );
+      }
       for (const issue of group.issues) {
         recordSkipReason('missing_public_test');
         unranked.push(
@@ -666,7 +786,9 @@ export function rankAllSonarIssues(params: {
             posixRel: group.posixRel,
             symbol: group.symbol,
             skipReasonCode: 'missing_public_test',
-            skipReason: `Skipped: no co-located public unit test file found for '${group.posixRel}' to guard against regressions`,
+            skipReason: LANE_A_BEHAVIORAL_RULES.has(group.rule)
+              ? `No co-located public unit test for '${group.posixRel}' (eligible for Lane A additive regression test authoring)`
+              : `Skipped: no co-located public unit test file found for '${group.posixRel}' to guard against regressions`,
             frameworkCoupled,
           }),
         );
@@ -695,6 +817,12 @@ export function rankAllSonarIssues(params: {
       a.finding.file.localeCompare(b.finding.file) ||
       a.finding.line - b.finding.line,
   );
+  laneACandidates.sort(
+    (a, b) =>
+      b.score - a.score ||
+      a.finding.file.localeCompare(b.finding.file) ||
+      a.finding.line - b.finding.line,
+  );
 
   unranked.sort(compareRankedIssues);
   const rankedIssues: SonarRankedIssue[] = unranked.map((item, idx) => ({
@@ -717,6 +845,7 @@ export function rankAllSonarIssues(params: {
     skipReasonBreakdown,
     rejected,
     eligibleCandidates: candidates,
+    laneACandidates,
     selectedCandidate: candidates[0] ?? null,
     rankedIssues,
   };
@@ -752,6 +881,7 @@ export function triageSonarIssues(params: {
     rankedIssues: full.rankedIssues,
     rejected: full.rejected,
     eligibleCandidates: full.eligibleCandidates,
+    laneACandidates: full.laneACandidates,
     selectedCandidate: full.selectedCandidate,
   };
 }

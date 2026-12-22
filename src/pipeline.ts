@@ -8,7 +8,22 @@ import {
   publishOrReconcileGitHubDraftPr,
   updateGitHubPrBody,
 } from './github-publisher.js';
-import { minimizeIndependentInput } from './input-minimizer.js';
+import {
+  makeNotApplicableMinimization,
+  minimizeIndependentInput,
+} from './input-minimizer.js';
+import {
+  authorAdditiveTestWithTirion,
+  deriveProposedAdditiveTestPath,
+  freezeAdditiveEvidenceBundle,
+  generateDeterministicAdditiveTest,
+  validateAdditiveRegressionTest,
+  type AuthoredAdditiveTestDraft,
+} from './lane-a-additive-test.js';
+import {
+  buildRerunStatisticsEvidence,
+  freezeFlakyEvidenceBundle,
+} from './lane-b-flaky-test.js';
 import { scoutSonarRepository } from './sonar-scout.js';
 import { sha256String } from './isolation.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
@@ -22,6 +37,7 @@ import type {
   CommitBoundReceipt,
   ControllerLockHandle,
   DifferentialReplayResult,
+  FlakyDiagnosisRecord,
   FrozenEvidenceBundle,
   PipelineConfig,
   PipelineRunSummary,
@@ -67,24 +83,74 @@ export function buildPrBodyMarkdown(params: {
     replayOutput: params.replay.base.independentEvidenceOutput,
   });
 
-  const verificationLine =
-    evidenceKind === 'behavioral_replay'
-      ? `- **Differential Replay Verdict:** \`${params.replay.differentialVerdict}\` (base reproduced defect: ${!params.replay.base.independentEvidencePassed}, head fixed: ${params.replay.head.independentEvidencePassed}, public protected tests passed: ${params.replay.head.publicTestsPassed})`
-      : `- **Verification Result:** static re-check: ${params.replay.differentialVerdict === 'fixed' && params.replay.head.independentEvidencePassed ? 'flagged construct removed' : `verdict ${params.replay.differentialVerdict}`}; public tests ${params.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${params.sonar.status === 'passed' ? 'OK' : params.sonar.status}`;
+  const rerunStats = params.replay.rerunStatistics ?? params.evidence.rerunStatistics;
+  const laneAProv =
+    params.replay.additiveTestProvenance ??
+    params.evidence.additiveTestProvenance ??
+    f.additiveTestProvenance;
+  const isFixtureRepair = params.repair.attempts.some(
+    (a) => a.usage?.provider === 'deterministic_test_patch',
+  );
+
+  let verificationLine: string;
+  if (evidenceKind === 'behavioral_replay') {
+    verificationLine = `- **Differential Replay Verdict:** \`${params.replay.differentialVerdict}\` (base reproduced defect: ${!params.replay.base.independentEvidencePassed}, head fixed: ${params.replay.head.independentEvidencePassed}, public protected tests passed: ${params.replay.head.publicTestsPassed})`;
+  } else if (evidenceKind === 'rerun_statistics' && rerunStats) {
+    const basePct = (rerunStats.baseFlakeRate * 100).toFixed(1);
+    const candPct =
+      rerunStats.candidateFlakeRate === null
+        ? 'n/a'
+        : `${(rerunStats.candidateFlakeRate * 100).toFixed(1)}%`;
+    const ubPct =
+      rerunStats.zeroFailureUpperBound95 === null
+        ? 'n/a'
+        : `${(rerunStats.zeroFailureUpperBound95 * 100).toFixed(1)}%`;
+    verificationLine = `- **Rerun Statistics Verdict:** base flake rate ${rerunStats.baseFailures}/${rerunStats.baseRuns} (${basePct}%) vs candidate ${rerunStats.candidateFailures}/${rerunStats.candidateRuns} (${candPct}); 95% upper bound <= ${ubPct}; p-value under base rate = ${rerunStats.pValueUnderBaseRate ?? 'n/a'}; public tests ${params.replay.head.publicTestsPassed ? 'pass' : 'fail'}`;
+  } else {
+    verificationLine = `- **Verification Result:** static re-check: ${params.replay.differentialVerdict === 'fixed' && params.replay.head.independentEvidencePassed ? 'flagged construct removed' : `verdict ${params.replay.differentialVerdict}`}; public tests ${params.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${params.sonar.status === 'passed' ? 'OK' : params.sonar.status}`;
+  }
 
   const lines: string[] = [
     `## Nightwatch Replay Candidate (${params.prState.toUpperCase()})`,
     ``,
+    ...(isFixtureRepair
+      ? [
+          `> **FIXTURE REPAIR (ZERO-SPEND SMOKE TEST ONLY):** This repair was applied by the deterministic local smoke fixture (\`deterministic_test_patch\`), NOT a live Tirion LLM session. Do not count this as a real repair.`,
+          ``,
+        ]
+      : []),
     `- **Run ID:** \`${params.runId}\``,
     `- **Evidence Kind:** \`${evidenceKind}\``,
+    ...(f.workLane ? [`- **Work Lane:** \`${f.workLane}\``] : []),
     `- **Finding:** \`${f.findingId}\` — ${f.title}`,
     `- **File / Symbol:** \`${f.file}:${f.line}\` (\`${f.symbol}\`)`,
     `- **Commits:** \`${params.analysis.baseCommit.slice(0, 12)}\` -> \`${(params.repair.headCommit ?? '').slice(0, 12)}\``,
     `- **Frozen Evidence SHA-256:** \`${params.evidence.evidenceSha256}\``,
     verificationLine,
     `- **Protected Tests Preserved:** ${params.replay.protectedTestsAudit.passed} (+${params.replay.protectedTestsAudit.additiveTestFiles.length} additive)`,
+    `- **Diff Policy:** production <= 150 lines; additive regression test lines counted separately (<= 300 lines)`,
     `- **Sonar PR Candidate Gate:** \`${params.sonar.status}\`${params.sonar.commitBound && params.sonar.analyzedCommitSha ? ` (SHA-bound to \`${params.sonar.analyzedCommitSha.slice(0, 12)}\`)` : ''} — ${params.sonar.reason}`,
   ];
+  if (laneAProv) {
+    lines.push('', '### Lane A — Additive Regression Test Provenance');
+    lines.push(`- **Authoring Method:** \`${laneAProv.authoringMethod}\`${laneAProv.authoringSessionId ? ` (session \`${laneAProv.authoringSessionId}\`, cost $${laneAProv.authoringCostUsd.toFixed(4)})` : ''}`);
+    lines.push(`- **Expected Behavior Sources:** ${laneAProv.expectedBehaviorSources.map((s) => `\`${s}\``).join(', ')}`);
+    lines.push(`- **Contract Rationale:** ${laneAProv.expectedBehaviorRationale}`);
+    lines.push(`- **Additive Test File:** \`${laneAProv.proposedPrTestPath}\` (${laneAProv.testLineCount} lines, SHA-256 \`${laneAProv.frozenTestSha256.slice(0, 16)}\`)`);
+    lines.push(`- **Pre-Freeze Validation:** negative control=${laneAProv.validation.negativeControlPassed}, base failure kind=\`${laneAProv.validation.baseDefectFailureKind}\`, V8 flagged-line hits=${laneAProv.validation.coverageLineHits ?? 0}, source-text read detected=${laneAProv.validation.sourceTextReadDetected}`);
+  }
+  if (rerunStats) {
+    lines.push('', '### Lane B — Flaky Test Rerun Statistics & Diagnosis');
+    lines.push(`- **Suite:** \`${rerunStats.suiteFile}\``);
+    lines.push(`- **Statistical Rule:** \`${rerunStats.statisticalRule.ruleName}\` (${rerunStats.statisticalRule.description})`);
+    lines.push(`- **Base Rerun Rate (TZ=UTC):** ${rerunStats.baseFailures}/${rerunStats.baseRuns} (${(rerunStats.baseFlakeRate * 100).toFixed(1)}%, 95% Wilson CI [${(rerunStats.baseWilsonCi95[0] * 100).toFixed(1)}%, ${(rerunStats.baseWilsonCi95[1] * 100).toFixed(1)}%])`);
+    lines.push(`- **Candidate Rerun Rate (TZ=UTC):** ${rerunStats.candidateFailures}/${rerunStats.candidateRuns} (${rerunStats.candidateFlakeRate === null ? 'n/a' : `${(rerunStats.candidateFlakeRate * 100).toFixed(1)}%`})`);
+    if (rerunStats.zeroFailureUpperBound95 !== null) {
+      lines.push(`- **95% Upper Bound on Remaining Flake Rate:** <= ${(rerunStats.zeroFailureUpperBound95 * 100).toFixed(1)}% (p-value under base rate: ${rerunStats.pValueUnderBaseRate ?? 'n/a'})`);
+    }
+    lines.push(`- **Root Cause Location:** \`${rerunStats.diagnosis.rootCauseLocation}\``);
+    lines.push(`- **Diagnosis Summary:** ${rerunStats.diagnosis.summary}`);
+  }
   if (f.source === 'sonarcloud') {
     lines.push('', '### SonarCloud Metadata');
     lines.push(`- **Rule ID:** \`${f.ruleId}\``);
@@ -183,8 +249,12 @@ export function acquireControllerLock(stateDir: string): ControllerLockHandle {
 }
 
 export async function runNightwatchPipeline(config: PipelineConfig): Promise<PipelineRunSummary> {
-  if (config.repairDriver === 'deterministic_test_patch' && process.env.VITEST !== 'true') {
-    throw new Error('Fixture repairs are available only in the test suite');
+  if (
+    config.repairDriver === 'deterministic_test_patch' &&
+    process.env.VITEST !== 'true' &&
+    config.allowFixtureSmokeMode !== true
+  ) {
+    throw new Error('Fixture repairs are available only in the test suite or explicit --allow-fixture-smoke mode');
   }
   if (config.runId !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(config.runId)) {
     throw new Error('Invalid run identifier');
@@ -202,6 +272,197 @@ export async function runNightwatchPipeline(config: PipelineConfig): Promise<Pip
   } finally {
     lock.close();
   }
+}
+
+async function prepareStageTwoEvidence(params: {
+  readonly runId: string;
+  readonly repoRoot: string;
+  readonly stateDir: string;
+  readonly analysis: AnalysisResult;
+  readonly config: PipelineConfig;
+  readonly repairDriver: 'tirion' | 'deterministic_test_patch';
+  readonly perAttemptReserveUsd: number;
+  readonly tirionProviderProfile: string;
+  readonly tirionModel: string;
+  readonly maxModelRequests: number;
+  readonly attemptTimeoutSec: number;
+  readonly ledger: NightwatchLedgerStore;
+  readonly processRegistry: ProcessTreeRegistry;
+}): Promise<{ readonly evidence: FrozenEvidenceBundle; readonly analysis: AnalysisResult; readonly diagnosisOnly: boolean }> {
+  const worktreeRootDir = path.resolve(params.stateDir, 'worktrees');
+  const selected = params.analysis.selectedFinding;
+
+  if (selected.workLane === 'lane_b_flaky_test' && selected.flakyDetection && selected.flakyDiagnosis) {
+    const evidence = freezeFlakyEvidenceBundle({
+      runId: params.runId,
+      stateDir: params.stateDir,
+      worktreeRootDir,
+      analysis: params.analysis,
+      detection: selected.flakyDetection,
+      diagnosis: selected.flakyDiagnosis,
+      candidateRuns: params.config.laneBCandidateReruns,
+    });
+    params.ledger.saveEvidenceBundle(evidence);
+
+    const diagRecord: FlakyDiagnosisRecord = {
+      diagnosisId: `diag_${crypto.randomBytes(6).toString('hex')}`,
+      runId: params.runId,
+      suiteFile: selected.flakyDetection.suiteFile,
+      baseCommit: params.analysis.baseCommit,
+      classification: selected.flakyDetection.classification,
+      rootCauseLocation: selected.flakyDiagnosis.rootCauseLocation,
+      repairEligible: selected.flakyDiagnosis.repairEligible,
+      diagnosisOnly: !selected.flakyDiagnosis.repairEligible,
+      evidenceKind: 'rerun_statistics',
+      rerunStatistics:
+        evidence.rerunStatistics ??
+        buildRerunStatisticsEvidence({
+          detection: selected.flakyDetection,
+          diagnosis: selected.flakyDiagnosis,
+          candidateRuns: 0,
+          candidateFailures: 0,
+          diagnosisOnly: !selected.flakyDiagnosis.repairEligible,
+        }),
+      diagnosisMarkdownPath: path.join(evidence.evidenceDir, 'diagnosis.md'),
+      createdAt: new Date().toISOString(),
+    };
+    params.ledger.saveFlakyDiagnosis(diagRecord);
+    return {
+      evidence,
+      analysis: params.analysis,
+      diagnosisOnly: !selected.flakyDiagnosis.repairEligible,
+    };
+  }
+
+  if (selected.workLane === 'lane_a_additive_test') {
+    const draft = await resolveLaneADraft(params);
+    if (!draft) {
+      const naMin = makeNotApplicableMinimization(
+        selected,
+        'Lane A additive test could not be authored -> downgraded to static_recheck.',
+      );
+      const evidence = freezeIndependentEvidence({
+        runId: params.runId,
+        stateDir: params.stateDir,
+        worktreeRootDir,
+        analysis: params.analysis,
+        minimization: naMin,
+      });
+      params.ledger.saveEvidenceBundle(evidence);
+      return { evidence, analysis: params.analysis, diagnosisOnly: false };
+    }
+
+    const validation = await validateAdditiveRegressionTest({
+      repoRoot: params.repoRoot,
+      baseCommit: params.analysis.baseCommit,
+      stateDir: params.stateDir,
+      finding: selected,
+      testSource: draft.testSource,
+      proposedPrTestPath: draft.proposedPrTestPath,
+      processRegistry: params.processRegistry,
+    });
+    if (validation.passed) {
+      const evidence = freezeAdditiveEvidenceBundle({
+        runId: params.runId,
+        stateDir: params.stateDir,
+        worktreeRootDir,
+        analysis: params.analysis,
+        draft,
+        validation,
+      });
+      params.ledger.saveEvidenceBundle(evidence);
+      return {
+        evidence,
+        analysis: {
+          ...params.analysis,
+          selectedFinding: {
+            ...selected,
+            additiveTestProvenance: evidence.additiveTestProvenance,
+          },
+        },
+        diagnosisOnly: false,
+      };
+    }
+
+    const naMin = makeNotApplicableMinimization(
+      selected,
+      `Lane A additive test failed validation -> downgraded to static_recheck: ${validation.rejectionReason ?? 'validation failed'}`,
+    );
+    const evidence = freezeIndependentEvidence({
+      runId: params.runId,
+      stateDir: params.stateDir,
+      worktreeRootDir,
+      analysis: params.analysis,
+      minimization: naMin,
+    });
+    params.ledger.saveEvidenceBundle(evidence);
+    return { evidence, analysis: params.analysis, diagnosisOnly: false };
+  }
+
+  const minimization = await minimizeIndependentInput({
+    repoRoot: params.repoRoot,
+    finding: selected,
+    processRegistry: params.processRegistry,
+  });
+  const evidence = freezeIndependentEvidence({
+    runId: params.runId,
+    stateDir: params.stateDir,
+    worktreeRootDir,
+    analysis: params.analysis,
+    minimization,
+  });
+  params.ledger.saveEvidenceBundle(evidence);
+  return { evidence, analysis: params.analysis, diagnosisOnly: false };
+}
+
+async function resolveLaneADraft(params: {
+  readonly runId: string;
+  readonly repoRoot: string;
+  readonly stateDir: string;
+  readonly analysis: AnalysisResult;
+  readonly config: PipelineConfig;
+  readonly repairDriver: 'tirion' | 'deterministic_test_patch';
+  readonly perAttemptReserveUsd: number;
+  readonly tirionProviderProfile: string;
+  readonly tirionModel: string;
+  readonly maxModelRequests: number;
+  readonly attemptTimeoutSec: number;
+  readonly ledger: NightwatchLedgerStore;
+  readonly processRegistry: ProcessTreeRegistry;
+}): Promise<AuthoredAdditiveTestDraft | null> {
+  const selected = params.analysis.selectedFinding;
+  if (params.config.laneAAuthoredTest) {
+    return {
+      testSource: params.config.laneAAuthoredTest.testSource,
+      authoringMethod: params.config.laneAAuthoredTest.authoringMethod,
+      authoringSessionId: params.config.laneAAuthoredTest.authoringSessionId ?? null,
+      authoringCostUsd: params.config.laneAAuthoredTest.authoringCostUsd ?? 0,
+      expectedBehaviorSources: params.config.laneAAuthoredTest.expectedBehaviorSources,
+      expectedBehaviorRationale: params.config.laneAAuthoredTest.expectedBehaviorRationale,
+      proposedPrTestPath:
+        params.config.laneAAuthoredTest.proposedPrTestPath ?? deriveProposedAdditiveTestPath(selected),
+    };
+  }
+  const deterministic = generateDeterministicAdditiveTest(params.repoRoot, selected);
+  if (params.repairDriver === 'deterministic_test_patch' || deterministic) {
+    return deterministic;
+  }
+  return authorAdditiveTestWithTirion({
+    runId: params.runId,
+    repoRoot: params.repoRoot,
+    baseCommit: params.analysis.baseCommit,
+    stateDir: params.stateDir,
+    finding: selected,
+    ledger: params.ledger,
+    processRegistry: params.processRegistry,
+    perSessionCapUsd: params.perAttemptReserveUsd,
+    shiftBudgetCapUsd: params.config.shiftBudgetCapUsd,
+    tirionProviderProfile: params.tirionProviderProfile,
+    tirionModel: params.tirionModel,
+    maxModelRequests: params.maxModelRequests,
+    timeoutSec: params.attemptTimeoutSec,
+    abortSignal: params.config.abortSignal,
+  });
 }
 
 async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRunSummary> {
@@ -333,7 +594,11 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
           baseAnalysis = analyzeUmamiRepository(repoRoot);
         }
       }
-      if (baseAnalysis.liveV8Coverage) {
+      if (
+        baseAnalysis.liveV8Coverage ||
+        baseAnalysis.selectedFinding.workLane === 'lane_a_additive_test' ||
+        baseAnalysis.selectedFinding.workLane === 'lane_b_flaky_test'
+      ) {
         analysis = baseAnalysis;
       } else {
         const coverageDir = path.join(stateDir, 'v8-coverage', runId);
@@ -360,22 +625,52 @@ async function runExclusivePipeline(config: PipelineConfig): Promise<PipelineRun
       }
     }
 
-    // STAGE 2: Minimize & freeze independent evidence strictly OUTSIDE editable worktree
+    // STAGE 2: Minimize / Author & Validate (Lane A/B) & Freeze independent evidence strictly OUTSIDE editable worktree
     let evidence: FrozenEvidenceBundle;
     if (state.stagePayloads.evidence_frozen) {
       evidence = state.stagePayloads.evidence_frozen as unknown as FrozenEvidenceBundle;
     } else {
       await maybeDelay('evidence_frozen');
-      const worktreeRootDir = path.resolve(stateDir, 'worktrees');
-      const minimization = await minimizeIndependentInput({ repoRoot, finding: analysis.selectedFinding, processRegistry });
-      evidence = freezeIndependentEvidence({
+      const prepared = await prepareStageTwoEvidence({
         runId,
+        repoRoot,
         stateDir,
-        worktreeRootDir,
         analysis,
-        minimization,
+        config,
+        repairDriver,
+        perAttemptReserveUsd,
+        tirionProviderProfile,
+        tirionModel,
+        maxModelRequests,
+        attemptTimeoutSec,
+        ledger,
+        processRegistry,
       });
-      ledger.saveEvidenceBundle(evidence);
+      evidence = prepared.evidence;
+      analysis = prepared.analysis;
+
+      if (prepared.diagnosisOnly) {
+        await checkpointAndCheckStop('evidence_frozen', asJson(evidence));
+        await omega.markSucceeded(omegaRunId, {
+          runId,
+          workLane: 'lane_b_flaky_test',
+          evidenceKind: 'rerun_statistics',
+          diagnosisOnly: true,
+          prCreated: false,
+          suiteFile: analysis.selectedFinding.flakyDetection?.suiteFile ?? analysis.selectedFinding.file,
+          rootCauseLocation: analysis.selectedFinding.flakyDiagnosis?.rootCauseLocation ?? 'existing_test_file',
+        });
+        return {
+          runId,
+          omegaRunId,
+          status: 'succeeded',
+          resumedFromStage,
+          completedStages: state.completedStages,
+          analysis,
+          evidence,
+        };
+      }
+
       if (await checkpointAndCheckStop('evidence_frozen', asJson(evidence))) {
         return {
           runId,

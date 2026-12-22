@@ -25,3 +25,5 @@ export * from './shift-runner.js';
 export * from './preflight.js';
 export * from './recovery-proof.js';
 export * from './e2e-replay.js';
+export * from './lane-a-additive-test.js';
+export * from './lane-b-flaky-test.js';

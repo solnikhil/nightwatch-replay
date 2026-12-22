@@ -68,6 +68,20 @@ export async function issueCommitBoundReceipt(params: {
     replayOutput: params.replay.base.independentEvidenceOutput,
   });
 
+  const isFixtureRepair = params.repair.attempts.some(
+    (a) => a.usage?.provider === 'deterministic_test_patch',
+  );
+  const workLane =
+    params.replay.workLane ??
+    params.evidence.workLane ??
+    params.analysis.selectedFinding.workLane;
+  const additiveTestProvenance =
+    params.replay.additiveTestProvenance ??
+    params.evidence.additiveTestProvenance ??
+    params.analysis.selectedFinding.additiveTestProvenance;
+  const rerunStatistics =
+    params.replay.rerunStatistics ?? params.evidence.rerunStatistics;
+
   const unsignedWithoutOmegaProof: Omit<CommitBoundReceipt, 'omegaProofReceiptId' | 'receiptDigest'> = {
     receiptId,
     schemaVersion: 1,
@@ -97,6 +111,10 @@ export async function issueCommitBoundReceipt(params: {
     prIdempotencyKey: params.prCandidate.idempotencyKey,
     spendSummary: params.spendSummary,
     issuedAt,
+    ...(workLane ? { workLane } : {}),
+    ...(additiveTestProvenance ? { additiveTestProvenance } : {}),
+    ...(rerunStatistics ? { rerunStatistics } : {}),
+    ...(isFixtureRepair ? { isFixtureRepair: true } : {}),
   };
 
   const omegaProofRecord = await params.omegaEngine.recordOmegaProofReceipt(
@@ -186,11 +204,15 @@ export function evaluateCandidateReadiness(params: {
 }): CandidateReadinessEvaluation {
   const blockers: string[] = [];
 
-  const isBehavioral = (params.replay.evidenceKind ?? 'behavioral_replay') === 'behavioral_replay';
+  const kind = params.replay.evidenceKind ?? 'behavioral_replay';
   if (params.replay.differentialVerdict !== 'fixed') {
-    blockers.push(
-      `${isBehavioral ? 'Behavioral replay' : 'Static re-check'} did not pass (verdict=${params.replay.differentialVerdict}).`,
-    );
+    const kindLabel =
+      kind === 'behavioral_replay'
+        ? 'Behavioral replay'
+        : kind === 'rerun_statistics'
+          ? 'Rerun statistics check'
+          : 'Static re-check';
+    blockers.push(`${kindLabel} did not pass (verdict=${params.replay.differentialVerdict}).`);
   }
   if (!params.replay.protectedTestsAudit.passed) {
     blockers.push('Protected tests integrity check failed.');
