@@ -68,6 +68,8 @@ export interface ControllerConfig {
 }
 
 export interface ControllerHandlers {
+  /** Called once, after acquisition, to enqueue initial work. */
+  onStart?(): Promise<void> | void;
   /** One unit of work. True when it did something, false when idle, 'waiting' when it only waited for work to come. */
   step(ctx: StepContext): Promise<boolean | 'waiting'>;
   /** Accounts for time spent in controller waits, including failure backoff. */
@@ -95,10 +97,11 @@ export function stopFileReason(stopFile: string): string | null {
   }
 }
 
-export async function runController(config: ControllerConfig, handlers: ControllerHandlers): Promise<ControllerResult> {
+export async function runController(config: ControllerConfig, handlers: ControllerHandlers, acquired?: RunLease): Promise<ControllerResult> {
   const now = config.now ?? Date.now;
   const stopFile = path.resolve(config.stopFilePath ?? path.join(config.stateDir, 'STOP'));
-  const lease = RunLease.acquire(path.join(config.stateDir, 'controller.lease'), config.owner, config.leaseMs ?? DEFAULT_LEASE_MS, now);
+  const lease = acquired ?? RunLease.acquire(path.join(config.stateDir, 'controller.lease'), config.owner, config.leaseMs ?? DEFAULT_LEASE_MS, now);
+  acquired?.verify(config.stateDir);
   const abort = new AbortController();
   const log = config.log;
   let reason: StopReason | undefined;
@@ -135,6 +138,7 @@ export async function runController(config: ControllerConfig, handlers: Controll
 
   try {
     log?.write('controller', '-', 'start', `owner ${config.owner}, deadline ${new Date(config.deadlineMs).toISOString()}`);
+    await handlers.onStart?.();
     while (reason === undefined) {
       const stop = stopFileReason(stopFile);
       if (stop !== null) {
@@ -183,12 +187,13 @@ export async function runController(config: ControllerConfig, handlers: Controll
     log?.write('controller', '-', 'stopping', reason);
     if (reason === 'stop_file' || reason === 'lease_lost') await handlers.onStop?.(reason);
   } finally {
-    clearInterval(heartbeat);
     clearInterval(stopWatch);
     try {
-      await handlers.finish(reason ?? 'step_error');
+      if (lease.held()) await handlers.finish(reason ?? 'step_error');
+      else reason = 'lease_lost';
     } finally {
-      lease.release();
+      clearInterval(heartbeat);
+      if (!acquired) lease.release();
     }
   }
   return { reason: reason ?? 'step_error', steps, ...(error ? { error } : {}) };

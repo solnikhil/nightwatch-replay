@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseDurationMs } from '../../spend-pacing.js';
 import { runCrew, type CrewRunResult } from '../crew.js';
+import { RunLease } from '../lease.js';
 import { DEFAULT_WATCH_INTERVAL_MIN, ShiftExtras } from '../../watch-shift.js';
 import { buildCrewTools, type CrewToolsDeps } from './index.js';
 import { git, ToolState, type CrewToolsConfig, type RepairDriver } from './shared.js';
@@ -61,8 +62,19 @@ export async function runCrewShift(options: CrewShiftOptions, deps: CrewToolsDep
   if (!(perJobCapUsd > 0) || perJobCapUsd > options.budgetUsd) throw new Error(`Invalid perSessionCapUsd: ${perJobCapUsd}`);
   const durationMs = parseDurationMs(options.duration);
   const stateDir = path.resolve(options.stateDir);
-  fs.mkdirSync(stateDir, { recursive: true });
+  const lease = RunLease.acquire(path.join(stateDir, 'controller.lease'), `${options.shiftId ?? 'shift'}:${process.pid}`);
+  try {
+    return await runLeasedShift(options, deps, stateDir, durationMs, perJobCapUsd, repairDriver, lease);
+  } finally {
+    lease.release();
+  }
+}
 
+async function runLeasedShift(
+  options: CrewShiftOptions, deps: CrewToolsDeps, stateDir: string, durationMs: number, perJobCapUsd: number,
+  repairDriver: RepairDriver, lease: RunLease,
+): Promise<CrewRunResult> {
+  lease.verify(stateDir);
   const tools = buildCrewTools(
     {
       ...options,
@@ -133,8 +145,9 @@ export async function runCrewShift(options: CrewShiftOptions, deps: CrewToolsDep
           : {}),
       },
       tools,
+      lease,
     );
-    if (result.reason === 'idle_done' || result.reason === 'deadline') run.finish();
+    if (lease.held() && (result.reason === 'idle_done' || result.reason === 'deadline')) run.finish();
     return result;
   } finally {
     tools.close();
