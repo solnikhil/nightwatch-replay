@@ -39,14 +39,16 @@ describe('real kill of a controller in the middle of mailbox, journal and budget
     const barrier = path.join(dir, 'BARRIER');
     for (let i = 0; i < 400 && !fs.existsSync(barrier); i++) await sleep(100);
     expect(fs.existsSync(barrier)).toBe(true);
+    const leaseFile = path.join(dir, 'controller.lease');
+    expect(() => RunLease.acquire(leaseFile, 'intruder')).toThrow(LeaseHeldError);
     await sleep(Math.floor(Math.random() * 150)); // land somewhere inside the next job's writes
     run.child.kill('SIGKILL'); // hard kill: no handlers, no release, no finish
     const killed = await run.exited;
     expect(killed.signal).toBe('SIGKILL');
     expect(fs.existsSync(path.join(dir, 'finished.log'))).toBe(false);
 
-    // A second controller started right away must be refused while the dead one's lease is still live.
-    expect(() => RunLease.acquire(path.join(dir, 'controller.lease'), 'intruder', 1500)).toThrow(LeaseHeldError);
+    // The lease would still have minutes remaining without dead-PID detection.
+    expect(JSON.parse(fs.readFileSync(leaseFile, 'utf8')).expiresAtMs - Date.now()).toBeGreaterThan(120_000);
 
     // What the killed run had durably recorded before it died.
     const journalBefore = CrewJournal.open(path.join(dir, 'journal.jsonl'), 1500);
@@ -59,8 +61,7 @@ describe('real kill of a controller in the middle of mailbox, journal and budget
       nightCapUsd: 100000, perJobCapUsd: 1, startedAtMs: 0, durationMs: 1,
     }).committedUsd();
 
-    // Restart (a new process takes over the expired lease) and finish the first 60 jobs.
-    await sleep(1700);
+    // Restart without waiting for the killed controller's lease to expire.
     const resume = startChild(dir, 'resume', 60);
     const result = await Promise.race([resume.exited, sleep(100_000).then(() => 'timeout' as const)]);
     expect(result).not.toBe('timeout');
