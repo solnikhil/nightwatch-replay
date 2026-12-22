@@ -917,6 +917,8 @@ export interface DriftOutcomeRecord {
   readonly conflictFiles: readonly string[];
   readonly carriedFromCommit: string | null;
   readonly carriedFromOutcome: DriftOutcome | null;
+  /** For inconclusive outcomes: transient reasons are retried, settled ones carry forward. */
+  readonly inconclusiveKind?: 'transient' | 'settled' | null;
   readonly detail: Readonly<Record<string, unknown>>;
   readonly checkedAt: string;
 }
