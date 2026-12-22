@@ -12,7 +12,7 @@ import { sha256String } from './isolation.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
 import { exportMorningReportArtifacts } from './morning-report-html.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
-import { buildPrBodyMarkdown } from './pipeline.js';
+import { buildPrBodyMarkdown } from './pr-markdown.js';
 import { issueCommitBoundReceipt, verifyCommitBoundReceipt } from './receipt.js';
 import { writeNineAmReportArtifacts } from './report-html.js';
 import { evaluateSonarPrCandidateGate } from './sonar-gate.js';

@@ -5,7 +5,6 @@ import { resolveExecutable } from './executable-resolver.js';
 import { redactSecrets } from './isolation.js';
 import { checkCrewState } from './crew/preflight-state.js';
 import { scopedTirionPids } from './scoped-tirion.js';
-import { acquireControllerLock } from './pipeline.js';
 import { parseDurationMs } from './spend-pacing.js';
 import type { PublishTargetMode } from './types.js';
 
@@ -436,7 +435,7 @@ function checkTargetBaseline(
   }
 }
 
-function checkStateDirAndLock(opts: PreflightOptions): PreflightCheckItem[] {
+function checkStateDirFresh(opts: PreflightOptions): PreflightCheckItem {
   const stateDir = path.resolve(opts.stateDir);
   const exists = fs.existsSync(stateDir);
   const entries = exists ? fs.readdirSync(stateDir) : [];
@@ -468,37 +467,7 @@ function checkStateDirAndLock(opts: PreflightOptions): PreflightCheckItem[] {
     };
   }
 
-  const lockFile = path.join(stateDir, 'controller-lock.sqlite');
-  let lockCheck: PreflightCheckItem;
-  if (!fs.existsSync(lockFile)) {
-    lockCheck = {
-      id: 'controller_lock',
-      label: 'Controller Lock',
-      status: 'pass',
-      summary: 'No controller-lock.sqlite present.',
-    };
-  } else {
-    try {
-      const handle = acquireControllerLock(stateDir);
-      handle.close();
-      lockCheck = {
-        id: 'controller_lock',
-        label: 'Controller Lock',
-        status: opts.allowExistingStateDir ? 'warn' : 'fail',
-        summary:
-          'controller-lock.sqlite exists on disk (not actively held, likely from a previous run or crash).',
-      };
-    } catch {
-      lockCheck = {
-        id: 'controller_lock',
-        label: 'Controller Lock',
-        status: 'fail',
-        summary: 'controller-lock.sqlite is actively held by another running Nightwatch controller.',
-      };
-    }
-  }
-
-  return [stateCheck, lockCheck];
+  return stateCheck;
 }
 
 export function parseWindowsTasklistPids(csvOutput: string): number[] {
@@ -833,7 +802,7 @@ export async function runPreflightChecks(options: PreflightOptions): Promise<Pre
     await checkSonarApiAccess(options, fetchFn),
     checkDiskSpace(options, statfsFn),
     checkTargetBaseline(options, execFn, resolveFn),
-    ...checkStateDirAndLock(options),
+    checkStateDirFresh(options),
     ...(await checkCrewState(options.stateDir, options.stopFilePath)),
     checkOrphanedTirionProcesses(platform, execFn, options.stateDir),
     checkBudgetConfig(options),

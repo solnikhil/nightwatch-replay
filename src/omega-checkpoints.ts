@@ -34,10 +34,6 @@ export interface OmegaRunState {
   readonly nextStage: PipelineStage | null;
 }
 
-function stageReason(stage: PipelineStage): string {
-  return `stage:${stage}`;
-}
-
 function parseStageFromReason(reason: string): PipelineStage | null {
   if (!reason.startsWith('stage:')) return null;
   const candidate = reason.slice('stage:'.length) as PipelineStage;
@@ -135,156 +131,12 @@ export class OmegaCheckpointEngine {
     return all.find((r) => r.metadata?.nightwatchRunId === nightwatchRunId);
   }
 
-  async getByOmegaId(omegaRunId: string): Promise<DurableRunRecord | undefined> {
-    return this.runStore.get(omegaRunId);
-  }
-
   async listRuns(): Promise<DurableRunRecord[]> {
     return this.runStore.list();
   }
 
   /**
-   * Claims a queued run, or recovers a stale/crashed `running` run via `SqliteDurableRunStore.recoverStale`
-   * before re-claiming it. Returns the claimed `DurableRunRecord`.
-   */
-  async claimOrRecover(
-    omegaRunId: string,
-    workerId: string,
-    options: { recoverIfRunning?: boolean; staleBeforeMs?: number } = {},
-  ): Promise<{ record: DurableRunRecord; recoveredFromCrash: boolean }> {
-    const current = await this.runStore.get(omegaRunId);
-    if (!current) {
-      throw new Error(`Omega run ${omegaRunId} not found.`);
-    }
-
-    if (current.status === 'succeeded') {
-      return { record: current, recoveredFromCrash: false };
-    }
-
-    let recoveredFromCrash = false;
-
-    if (current.status === 'running' && options.recoverIfRunning !== false) {
-      const recovered = await this.runStore.recoverStale(
-        omegaRunId,
-        current.startedAt,
-        {
-          status: 'queued',
-          reason: `recovered_stale:${workerId}`,
-          metadata: {
-            recoveredBy: workerId,
-            previousStartedAt: current.startedAt ?? null,
-            recoveredAt: new Date().toISOString(),
-          },
-        },
-        {
-          status: 'queued',
-          metadata: {
-            ...(current.metadata ?? {}),
-            recoveredBy: workerId,
-            recoveredAt: new Date().toISOString(),
-          },
-        },
-        options.staleBeforeMs,
-      );
-      if (recovered) {
-        recoveredFromCrash = true;
-      }
-    } else if (current.status === 'failed' || current.status === 'paused') {
-      await this.runStore.checkpoint(omegaRunId, {
-        status: 'queued',
-        reason: `requeued:${workerId}`,
-        metadata: {
-          previousStatus: current.status,
-          requeuedAt: new Date().toISOString(),
-        },
-      });
-      await this.runStore.update(omegaRunId, { status: 'queued' });
-      recoveredFromCrash = true;
-    }
-
-    const claimed = await this.runStore.claim(
-      omegaRunId,
-      {
-        status: 'running',
-        startedAt: new Date().toISOString(),
-        metadata: {
-          ...(current.metadata ?? {}),
-          activeWorkerId: workerId,
-          claimedAt: new Date().toISOString(),
-        },
-      },
-      'queued',
-    );
-
-    return { record: claimed.claimed, recoveredFromCrash };
-  }
-
-  async heartbeat(omegaRunId: string, expectedStartedAt: string | undefined): Promise<DurableRunRecord> {
-    return this.runStore.heartbeat(omegaRunId, expectedStartedAt);
-  }
-
-  /**
-   * Appends an authoritative stage checkpoint to Omega's `SqliteDurableRunStore`.
-   */
-  async checkpointStage(
-    omegaRunId: string,
-    stage: PipelineStage,
-    payload: JsonObject,
-  ): Promise<DurableRunRecord> {
-    return this.runStore.checkpoint(omegaRunId, {
-      status: 'running',
-      reason: stageReason(stage),
-      metadata: {
-        stage,
-        payload,
-        recordedAt: new Date().toISOString(),
-      },
-    });
-  }
-
-  async markSucceeded(omegaRunId: string, summary: JsonObject): Promise<DurableRunRecord> {
-    const current = await this.runStore.get(omegaRunId);
-    await this.runStore.checkpoint(omegaRunId, {
-      status: 'succeeded',
-      reason: 'run:completed',
-      metadata: summary,
-    });
-    return this.runStore.update(omegaRunId, {
-      status: 'succeeded',
-      endedAt: new Date().toISOString(),
-      output: {
-        id: omegaRunId,
-        agentId: current?.agent.id ?? 'nightwatch-replay-controller',
-        sessionId: current?.sessionId ?? omegaRunId,
-        traceId: current?.traceId ?? omegaRunId,
-        content: JSON.stringify(summary),
-        messages: [],
-        toolResults: [],
-        learningItems: [],
-        memoriesWritten: [],
-      },
-      metadata: {
-        ...(current?.metadata ?? {}),
-        finalSummary: summary,
-      },
-    });
-  }
-
-  async markFailed(omegaRunId: string, errorMessage: string, metadata?: JsonObject): Promise<DurableRunRecord> {
-    await this.runStore.checkpoint(omegaRunId, {
-      status: 'failed',
-      reason: 'run:failed',
-      metadata: { error: errorMessage, ...(metadata ?? {}) },
-    });
-    return this.runStore.update(omegaRunId, {
-      status: 'failed',
-      endedAt: new Date().toISOString(),
-      error: errorMessage,
-    });
-  }
-
-  /**
-   * Reconstructs authoritative pipeline state from Omega's stored checkpoints.
+   * Reconstructs pipeline state from Omega's stored checkpoints, including those of older single-loop runs.
    */
   extractState(record: DurableRunRecord): OmegaRunState {
     const stagePayloads: Partial<Record<PipelineStage, JsonObject>> = {};

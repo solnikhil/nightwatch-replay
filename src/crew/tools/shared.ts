@@ -35,7 +35,7 @@ export interface CrewToolsConfig {
   readonly fetchImpl?: typeof fetch;
 }
 
-/** Local mode is anything that may not write to GitHub. Same rule as the single-controller pipeline. */
+/** Local mode is anything that may not write to GitHub. */
 export const publishesToGitHub = (config: CrewToolsConfig): boolean =>
   config.publishMode !== 'local' && Boolean(config.githubPublishRepo);
 

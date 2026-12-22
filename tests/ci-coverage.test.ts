@@ -15,11 +15,11 @@ import {
   parseTirionUsage,
   replayStoredRun,
   resolveExecutable,
-  runNightwatchPipeline,
   startReportServer,
   terminateProcessTree,
   verifyCommitBoundReceipt,
 } from '../src/index.js';
+import { runToolChain } from './tool-chain.js';
 
 const tmpDirs: string[] = [];
 
@@ -190,34 +190,15 @@ describe('date helpers', () => {
       expect(fs.existsSync(bundle.reproTestPath)).toBe(true);
     }
 
-    // Run full local_static pipeline
+    // Run the whole local_static tool chain
     process.env.VITEST = 'true';
-    const summary = await runNightwatchPipeline({
-      repoRoot,
-      stateDir,
-      runId: 'ci-local-date-1',
-      findingSource: 'local_static',
-      repairDriver: 'deterministic_test_patch',
-      maxBudgetUsd: 1.5,
-      maxAttempts: 2,
-    });
+    const summary = await runToolChain({ repoRoot, stateDir, runId: 'ci-local-date-1' });
 
-    expect(summary.status).toBe('succeeded');
     expect(summary.replay?.differentialVerdict).toBe('fixed');
     expect(summary.receipt).toBeDefined();
     expect(
       verifyCommitBoundReceipt(summary.receipt!, path.join(stateDir, 'mirror.git')).valid,
     ).toBe(true);
-
-    // Re-running an already succeeded run returns cached succeeded state
-    const rerun = await runNightwatchPipeline({
-      repoRoot,
-      stateDir,
-      runId: 'ci-local-date-1',
-      findingSource: 'local_static',
-      repairDriver: 'deterministic_test_patch',
-    });
-    expect(rerun.status).toBe('succeeded');
 
     // Exercise replayStoredRun + HTTP report server endpoints end-to-end
     const directReplay = await replayStoredRun(stateDir, 'ci-local-date-1');
@@ -407,18 +388,14 @@ process.stdout.write(JSON.stringify(payload) + '\\n');
         );
       }) as typeof fetch;
 
-      const summary = await runNightwatchPipeline({
+      const summary = await runToolChain({
         repoRoot,
         stateDir,
         runId: 'ci-tirion-stub-1',
-        findingSource: 'sonarcloud',
         sonarProjectKey: 'stub-proj',
         repairDriver: 'tirion',
         fetchImpl: mockFetch,
-        maxBudgetUsd: 1.0,
-        maxAttempts: 1,
       });
-      expect(summary.status).toBe('succeeded');
       expect(summary.repair?.attempts[0]?.tirionSessionId).toBe('sess_stub_001');
       expect(summary.repair?.totalCostUsd).toBeCloseTo(0.012, 4);
     }

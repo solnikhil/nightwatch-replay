@@ -17,6 +17,7 @@ import {
   sanitizeExternalUrl,
 } from '../src/morning-report-html.js';
 import { OmegaCheckpointEngine } from '../src/omega-checkpoints.js';
+import { claimRun } from './fixtures/omega-run.mjs';
 import { computeReceiptDigest } from '../src/receipt.js';
 import type { NineAmReportData } from '../src/report-html.js';
 import { startReportServer } from '../src/report-server.js';
@@ -603,8 +604,8 @@ describe('Morning Report builder, priority ordering, and real/missing data handl
     const omegaRec = await OmegaCheckpointEngine.open(recoveryDir);
     try {
       const { record } = await omegaRec.ensureRun('run-ready-pr', '/fake/repo', { maxBudgetUsd: 1.5 });
-      await omegaRec.claimOrRecover(record.id, 'worker-1');
-      await omegaRec.claimOrRecover(record.id, 'worker-2', { recoverIfRunning: true });
+      await claimRun(omegaRec, record.id, 'worker-1');
+      await claimRun(omegaRec, record.id, 'worker-2');
     } finally {
       omegaRec.close();
     }

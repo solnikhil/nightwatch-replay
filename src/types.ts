@@ -745,15 +745,8 @@ export interface PipelineConfig {
   readonly preselectedAnalysis?: AnalysisResult;
   readonly abortSignal?: AbortSignal;
   readonly manageProcessSignals?: boolean;
-  readonly existingControllerLock?: ControllerLockHandle;
   readonly onProcessRegistered?: (pid: number) => void;
   readonly onProcessUnregistered?: (pid: number) => void;
-}
-
-export interface ControllerLockHandle {
-  readonly stateDir: string;
-  readonly lockPath: string;
-  close(): void;
 }
 
 export type ShiftStatus =
