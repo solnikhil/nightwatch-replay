@@ -91,7 +91,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
   const dispatch = (role: Role, message: CrewMessage, context: RoleContext): Promise<Outgoing[]> => {
     if (role === 'scout') {
       const note = (jobId: string, text: string) => log.write('scout', jobId, 'skipped', text);
-      return scout.handle(message, { ...context, tools: tools.scout, maxJobs: config.maxJobs, note });
+      return scout.handle(message, { ...context, tools: tools.scout, runId: config.runId, maxJobs: config.maxJobs, note });
     }
     if (role === 'fixer') return fixer.handle(message, { ...context, tools: tools.fixer });
     if (role === 'verifier') return verifier.handle(message, { ...context, tools: tools.verifier });
