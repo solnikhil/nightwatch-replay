@@ -50,11 +50,14 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
   const mailbox = await CrewMailbox.open(file('mailbox.json'), config.runId);
   const journal = CrewJournal.open(file('journal.json'));
   const waits = new publisher.WaitStore(file('sonar-waits.json'));
+  // Pacing is measured from the first start, so a restart does not count as a new shift.
+  if (!fs.existsSync(file('shift-start'))) fs.writeFileSync(file('shift-start'), String(now()));
+  const startedAtMs = Number(fs.readFileSync(file('shift-start'), 'utf8')) || now();
   const budget = new CrewBudget(file('budget.jsonl'), {
     nightCapUsd: config.nightCapUsd,
     perJobCapUsd: config.perJobCapUsd,
-    startedAtMs: now(),
-    durationMs: Math.max(1, config.deadlineMs - now()),
+    startedAtMs,
+    durationMs: Math.max(1, config.deadlineMs - startedAtMs),
     now,
   });
   const policy = config.sonarWait ?? publisher.DEFAULT_SONAR_WAIT;
@@ -86,7 +89,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
     }
   };
 
-  const step = async (ctx: StepContext): Promise<boolean> => {
+  const step = async (ctx: StepContext): Promise<boolean | 'waiting'> => {
     const context: RoleContext = { journal, budget, now, signal: ctx.signal };
     const due = waits.due(now());
     if (due) {
@@ -96,7 +99,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
       return true;
     }
     for (const role of ORDER) {
-      if (role === 'fixer' && !ctx.acceptNewFixerJobs) continue;
+      if (role === 'fixer' && (!ctx.acceptNewFixerJobs || budget.mustWait())) continue;
       const claim = await mailbox.claimNext(role, config.claimLeaseMs, new Date(now()).toISOString());
       if (!claim) continue;
       const stopRenewing = mailbox.keepAlive(claim.deliveryId, config.claimLeaseMs);
@@ -117,7 +120,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
     );
     if (!pending && Object.keys(waits.all()).length === 0) return false;
     await ctx.sleep(config.idleMs ?? 2_000);
-    return true;
+    return 'waiting';
   };
 
   await send('controller', [
