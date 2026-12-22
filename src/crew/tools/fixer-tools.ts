@@ -102,7 +102,7 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
       return { failed: `diagnosis only: ${prepared.analysis.selectedFinding.flakyDiagnosis?.summary ?? 'not repairable'}` };
     }
     const reason = await checkBase(input, prepared, repoRoot, state, deps.baseEvidenceCheck);
-    if (reason) return { notReproduced: reason };
+    if (reason) return reason.startsWith('not_run: ') ? { failed: reason } : { notReproduced: reason };
   }
 
   return {

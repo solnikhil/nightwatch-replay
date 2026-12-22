@@ -26,6 +26,7 @@ import type {
   PipelineConfig,
   StaticFinding,
 } from './types.js';
+import { isBugRule } from './sonar-bug-target.js';
 import type { ProcessTreeRegistry } from './win-process-tree.js';
 
 export type EvidencePrepConfig = Pick<
@@ -68,6 +69,7 @@ export async function prepareStageTwoEvidence(params: EvidencePrepParams): Promi
     return prepareFlaky(params, selected.flakyDetection, selected.flakyDiagnosis);
   }
   if (selected.workLane === 'lane_a_additive_test') return prepareAdditive(params, selected);
+  if (isBugRule(selected.ruleId)) return freezeStatic(params, undefined);
 
   const minimization = await minimizeIndependentInput({
     repoRoot: params.repoRoot,

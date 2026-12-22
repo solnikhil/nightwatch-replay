@@ -367,7 +367,7 @@ function evaluatePreGroupGate(params: {
     };
   }
 
-  const isSourceDir = posixRel.startsWith('src/') || posixRel.startsWith('packages/');
+  const isSourceDir = (posixRel.startsWith('src/') || posixRel.startsWith('packages/')) && !posixRel.split('/').includes('..');
   if (!isSourceDir) {
     return {
       code: 'non_source_or_script',

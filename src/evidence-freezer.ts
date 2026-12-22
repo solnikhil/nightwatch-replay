@@ -7,6 +7,7 @@ import {
   resolveS8786TargetInvocation,
 } from './input-minimizer.js';
 import { assertEvidenceOutsideWorktree, sha256File, sha256String } from './isolation.js';
+import { isBugRule, STATIC_METHOD } from './sonar-bug-target.js';
 import type {
   AnalysisResult,
   EvidenceKind,
@@ -132,6 +133,9 @@ function countOccurrences(haystack: string, needle: string): number {
  * On a fixed `headCommit`, all checks PASS.
  */
 function generateIndependentReproScript(analysis: AnalysisResult, minimization?: MinimizationProvenance): string {
+  if (isBugRule(analysis.selectedFinding.ruleId)) {
+    return `// static_recheck — ${STATIC_METHOD}\nthrow new Error('Use the trusted Nightwatch Verifier for this compiler check');\n`;
+  }
   // Branch 1: typescript:S7767 (parseTime rule)
   if (analysis.selectedFinding.ruleId === 'typescript:S7767') {
     const targetFile = analysis.selectedFinding.file;

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { sha256String, snapshotProtectedTests, verifyProtectedTestsIntegrity } from '../../isolation.js';
 import { OmegaCheckpointEngine } from '../../omega-checkpoints.js';
 import { issueCommitBoundReceipt } from '../../receipt.js';
+import { compilerDetails, compilerVerdict } from '../../sonar-compiler.js';
 import type { DifferentialReplayResult, PrCandidateRecord, ProtectedTestAudit } from '../../types.js';
 import { runDifferentialReplay } from '../../verifier.js';
 import {
@@ -170,12 +171,12 @@ export function verifierTools(config: CrewToolsConfig, state: ToolState, deps: V
       const verdict = replay.differentialVerdict;
       // Killed or unstartable checks say nothing about the commit.
       const unrunnable = [replay.base, replay.head].some((c) => [-1, 127].includes(c.independentEvidenceExitCode));
-      const run: TestRun =
+      const run: TestRun = compilerVerdict(replay) ?? (
         verdict === 'fixed'
           ? { outcome: 'pass' }
           : unrunnable
             ? notRun(`the evidence check could not run (${verdict})`)
-            : { outcome: 'fail', reason: verdict };
+            : { outcome: 'fail', reason: verdict });
       const additive = prepared.evidence.additiveTestProvenance;
       return {
         run,
@@ -183,6 +184,7 @@ export function verifierTools(config: CrewToolsConfig, state: ToolState, deps: V
           verdict,
           baseCommit: base,
           replayEvidenceKind: replay.evidenceKind,
+          ...compilerDetails(replay),
           replayProvenance: additive
             ? `${job.finding.provenance}; additive test ${additive.authoringMethod}`
             : job.finding.provenance,

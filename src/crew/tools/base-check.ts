@@ -31,9 +31,12 @@ export async function checkBase(input: FixCheckInput, prepared: Prepared, repoRo
     const mirrorDir = ensureLocalMirror(repoRoot, stateDir);
     const dir = checkoutDetachedReplayWorktree({ mirrorDir, repoRoot, stateDir, commit: base, tag: 'pre-repair-base' });
     try {
-      const result = await abortable(input.signal, (processRegistry) => check({ worktreeDir: dir, evidence, processRegistry }));
+      const result = await abortable(input.signal, (processRegistry) => check({ worktreeDir: dir, evidence, processRegistry, compilerPhase: 'base' }));
       if (!reproducesFrozenFinding(evidence.findingId, result.exitCode, result.output)) {
-        reason = result.passed ? 'the frozen check passes on base' : `the frozen check did not demonstrate the finding on base (exit ${result.exitCode})`;
+        const observation = result.compilerObservation;
+        reason = observation ? `${observation.check.status === 'not_run' ? 'not_run: ' : ''}${observation.check.reason} (${observation.types})`
+          : result.passed ? 'the frozen check passes on base' : `the frozen check did not demonstrate the finding on base (exit ${result.exitCode})`;
+        if (observation?.check.status === 'not_run') return reason;
       }
     } finally {
       removeWorktree(mirrorDir, dir);

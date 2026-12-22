@@ -575,6 +575,7 @@ export interface ReplayCheckResult {
   readonly independentEvidencePassed: boolean;
   readonly independentEvidenceExitCode: number;
   readonly independentEvidenceOutput: string;
+  readonly compilerObservation?: import('./sonar-compiler.js').CompilerObservation;
   /** True only when the outcome is `pass`. `not_run` is false here; read `publicTestsOutcome` (or `publicOutcome()`). */
   readonly publicTestsPassed: boolean;
   /** Tri-state outcome. Absent on rows written before the honesty fix; `publicOutcome()` reads those. */
@@ -600,6 +601,7 @@ export interface DifferentialReplayResult {
   readonly evidenceSha256: string;
   readonly base: ReplayCheckResult;
   readonly head: ReplayCheckResult;
+  readonly typeScriptCheck?: import('./sonar-compiler.js').CompilerComparison;
   readonly differentialVerdict: 'fixed' | 'unfixed' | 'not_reproduced_on_base' | 'regressed' | 'integrity_failed';
   readonly protectedTestsAudit: ProtectedTestAudit;
   readonly workLane?: WorkLane;

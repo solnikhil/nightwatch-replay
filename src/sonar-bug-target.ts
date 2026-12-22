@@ -10,6 +10,8 @@ export interface BugTarget {
   readonly scope: readonly string[];
   readonly text: string;
   readonly expression: string;
+  readonly statementShell?: string;
+  readonly otherStatements?: readonly string[];
 }
 
 type Fn = ts.SignatureDeclaration & { body: ts.Node };
@@ -72,6 +74,21 @@ function shape(rule: BugRule, node: ts.Node): node is ts.Expression {
   return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.BarBarToken;
 }
 
+export function enclosingStatement(node: ts.Node): ts.Statement | undefined {
+  for (let current: ts.Node | undefined = node; current && !isFunction(current); current = current.parent) {
+    if (ts.isStatement(current)) return current;
+  }
+}
+
+export function statementShell(expr: ts.Expression): string | undefined {
+  const statement = enclosingStatement(expr);
+  if (!statement) return;
+  const source = expr.getSourceFile();
+  const prefix = source.text.slice(statement.getStart(), expr.getStart());
+  const suffix = source.text.slice(expr.end, statement.end);
+  return code(ts.createSourceFile('statement.tsx', `${prefix}__nightwatch_expression__${suffix}`, ts.ScriptTarget.Latest, true));
+}
+
 export function captureBugTarget(sf: ts.SourceFile, rule: BugRule, line: number, column?: number): BugTarget | undefined {
   const starts = sf.getLineStarts();
   const lo = starts[line - 1];
@@ -90,7 +107,17 @@ export function captureBugTarget(sf: ts.SourceFile, rule: BugRule, line: number,
   if (pick.length !== 1) return;
   const node = pick[0]!;
   const expression = rule === 'typescript:S9383' ? promiseOperation(node) : node;
-  return expression && { scope: scopeOf(expression).scope, text: node.getText(sf), expression: code(expression) };
+  if (!expression) return;
+  const scope = scopeOf(expression).scope;
+  const target = { scope, text: node.getText(sf), expression: code(expression) };
+  if (rule === 'typescript:S9383') return target;
+  const containing = enclosingStatement(expression);
+  const otherStatements = new Set<string>();
+  visit(sf, (other) => {
+    if (ts.isStatement(other) && other !== containing && !ts.isBlock(other) &&
+        JSON.stringify(scopeOf(other).scope) === JSON.stringify(scope)) otherStatements.add(code(other));
+  });
+  return { ...target, statementShell: statementShell(expression), otherStatements: [...otherStatements] };
 }
 
 export function timingReview(file: string, fn: Fn | undefined): string | undefined {
