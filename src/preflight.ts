@@ -4,6 +4,7 @@ import path from 'node:path';
 import { resolveExecutable } from './executable-resolver.js';
 import { redactSecrets } from './isolation.js';
 import { checkCrewState } from './crew/preflight-state.js';
+import { scopedTirionPids } from './scoped-tirion.js';
 import { acquireControllerLock } from './pipeline.js';
 import { parseDurationMs } from './spend-pacing.js';
 import type { PublishTargetMode } from './types.js';
@@ -519,6 +520,7 @@ export function parseWindowsTasklistPids(csvOutput: string): number[] {
 function checkOrphanedTirionProcesses(
   platform: NodeJS.Platform,
   execFn: (file: string, args: readonly string[], cwd?: string) => string,
+  stateDir: string,
 ): PreflightCheckItem {
   if (platform === 'win32') {
     try {
@@ -529,20 +531,20 @@ function checkOrphanedTirionProcesses(
         'CSV',
         '/NH',
       ]);
-      const pids = parseWindowsTasklistPids(out);
+      const pids = scopedTirionPids(stateDir, parseWindowsTasklistPids(out));
       if (pids.length > 0) {
         return {
           id: 'orphan_tirion',
           label: 'Orphaned Tirion Processes',
           status: 'fail',
-          summary: `Found ${pids.length} running tirion.exe process(es): PID ${pids.join(', ')}.`,
+          summary: `Found ${pids.length} running tirion.exe process(es) from this run: PID ${pids.join(', ')}.`,
         };
       }
       return {
         id: 'orphan_tirion',
         label: 'Orphaned Tirion Processes',
         status: 'pass',
-        summary: '0 running tirion.exe processes detected.',
+        summary: '0 running tirion.exe processes from this run detected.',
       };
     } catch (err) {
       return {
@@ -556,7 +558,7 @@ function checkOrphanedTirionProcesses(
 
   try {
     const out = execFn('/usr/bin/pgrep', ['-x', 'tirion']).trim();
-    const pids = out.split(/\r?\n/).filter((s) => /^\d+$/.test(s.trim()));
+    const pids = scopedTirionPids(stateDir, out.split(/\r?\n/).filter((s) => /^\d+$/.test(s.trim())).map(Number));
     if (pids.length > 0) {
       return {
         id: 'orphan_tirion',
@@ -833,7 +835,7 @@ export async function runPreflightChecks(options: PreflightOptions): Promise<Pre
     checkTargetBaseline(options, execFn, resolveFn),
     ...checkStateDirAndLock(options),
     ...(await checkCrewState(options.stateDir, options.stopFilePath)),
-    checkOrphanedTirionProcesses(platform, execFn),
+    checkOrphanedTirionProcesses(platform, execFn, options.stateDir),
     checkBudgetConfig(options),
     ...checkDriftWatchConfig(options),
   ];

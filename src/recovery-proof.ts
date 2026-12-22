@@ -5,6 +5,7 @@ import path from 'node:path';
 import { resolveExecutable } from './executable-resolver.js';
 import { listOpenGitHubPrs, type OpenGitHubPrInfo } from './github-publisher.js';
 import { redactSecrets } from './isolation.js';
+import { scopedTirionPids } from './scoped-tirion.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { parseWindowsTasklistPids } from './preflight.js';
@@ -384,7 +385,7 @@ export async function captureRecoverySnapshot(params: {
     ledgerPrCandidates,
     openGitHubPrs,
     liveProcessTree: inspectTree(params.controllerPid ?? null),
-    liveTirionPids: inspectTirion(),
+    liveTirionPids: scopedTirionPids(stateDir, inspectTirion(), [params.controllerPid]),
   };
 }
 

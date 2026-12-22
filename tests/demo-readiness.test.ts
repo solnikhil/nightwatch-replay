@@ -41,6 +41,7 @@ import {
   type StaticFinding,
 } from '../src/index.js';
 import type { NineAmReportData } from '../src/report-html.js';
+import { writePidRecord } from '../src/scoped-tirion.js';
 
 const tmpDirs: string[] = [];
 
@@ -188,6 +189,7 @@ describe('Preflight checks & parsers', () => {
     const repoDir = makeTempDir('nw-pre-dirty-');
     const stateDir = makeTempDir('nw-pre-used-');
     fs.writeFileSync(path.join(stateDir, 'existing.txt'), 'not fresh');
+    writePidRecord(stateDir, { controllers: [], pids: [4242] });
     const lock = acquireControllerLock(stateDir);
 
     try {
@@ -446,6 +448,7 @@ describe('Recovery proof snapshot & post-recovery invariant verifier', () => {
         maxAttempts: 2,
       });
       ledger.recordWorkerLease(99999, 'run-a');
+      writePidRecord(stateDir, { controllers: [11111], pids: [99999] });
 
       const { record } = await omega.ensureRun('run-a', '/fake');
       await omega.claimOrRecover(record.id, 'worker-1');

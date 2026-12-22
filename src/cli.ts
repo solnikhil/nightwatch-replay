@@ -30,7 +30,7 @@ import { replayStoredRun, startReportServer } from './report-server.js';
 import { runOvernightShift } from './shift-runner.js';
 import { fetchSonarOpenIssues, rankAllSonarIssues } from './sonar-scout.js';
 import type { PipelineStage, PublishTargetMode, WorkLane } from './types.js';
-import { ProcessTreeRegistry } from './win-process-tree.js';
+import { ProcessTreeRegistry, recordSpawnedPids } from './win-process-tree.js';
 
 function parseArgs(argv: string[]): {
   command: string;
@@ -659,6 +659,7 @@ Commands:
     const laneScheduleRaw = strFlag(flags, 'lane-schedule');
     const laneSchedule = laneScheduleRaw === 'priority' ? 'priority' : 'interleaved';
 
+    recordSpawnedPids(path.resolve(stateDir));
     // The crew is the default; --legacy is the escape hatch until the old core is deleted.
     if (flags['crew'] && flags['legacy']) throw new Error('--crew and --legacy cannot be combined');
     if (!flags['legacy']) {
