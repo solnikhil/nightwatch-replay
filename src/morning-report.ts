@@ -1094,8 +1094,11 @@ function evaluateApprovalEligibility(params: {
   if (!params.receiptValid) {
     blockers.push(`Receipt invalid: ${params.receiptIssues.join('; ') || 'verification failed'}`);
   }
+  const isBehavioral = (params.receipt.evidenceKind ?? 'behavioral_replay') === 'behavioral_replay';
   if (params.receipt.differentialVerdict !== 'fixed') {
-    blockers.push(`Differential replay verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`);
+    blockers.push(
+      `${isBehavioral ? 'Behavioral replay' : 'Static re-check'} verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`,
+    );
   }
   if (!params.receipt.protectedTestsPreserved) {
     blockers.push('Protected tests were modified or deleted.');
@@ -1328,6 +1331,13 @@ function buildCandidateCard(params: {
     ? receipt.sonarGate.analyzedCommitSha === receipt.headCommit
     : null;
 
+  let baseEvidencePassed: boolean | null = null;
+  if (latestReplay) {
+    baseEvidencePassed = latestReplay.base.independentEvidencePassed;
+  } else if (evidenceKind === 'behavioral_replay') {
+    baseEvidencePassed = !receipt.baseReproducedDefect;
+  }
+
   return {
     candidateKey,
     runId: receipt.runId,
@@ -1360,7 +1370,7 @@ function buildCandidateCard(params: {
       verdict: latestReplay?.differentialVerdict ?? receipt.differentialVerdict,
       baseCommit: latestReplay?.baseCommit ?? receipt.baseCommit,
       headCommit: latestReplay?.headCommit ?? receipt.headCommit,
-      baseEvidencePassed: latestReplay ? latestReplay.base.independentEvidencePassed : !receipt.baseReproducedDefect,
+      baseEvidencePassed,
       baseExitCode: latestReplay?.base.independentEvidenceExitCode ?? null,
       baseDurationMs: latestReplay?.base.durationMs ?? null,
       headEvidencePassed: latestReplay ? latestReplay.head.independentEvidencePassed : receipt.headFixedDefect,
@@ -1634,8 +1644,11 @@ function collectApprovePrecheckBlockers(params: {
       `Stale receipt: expected head ${params.expectedHeadCommit.slice(0, 12)} does not match receipt head ${params.receipt.headCommit.slice(0, 12)}.`,
     );
   }
+  const isBehavioral = (params.receipt.evidenceKind ?? 'behavioral_replay') === 'behavioral_replay';
   if (params.receipt.differentialVerdict !== 'fixed') {
-    blockers.push(`Replay verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`);
+    blockers.push(
+      `${isBehavioral ? 'Behavioral replay' : 'Static re-check'} verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`,
+    );
   }
   if (!params.receipt.protectedTestsPreserved || !params.receipt.headPublicTestsPassed) {
     blockers.push('Protected tests or public tests did not pass.');

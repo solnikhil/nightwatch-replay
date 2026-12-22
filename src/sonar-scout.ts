@@ -72,8 +72,8 @@ export const SUPPORTED_SAFE_RULES: Readonly<Record<string, RuleMeta>> = {
   },
   'typescript:S8786': {
     priority: 80,
-    rootCause: 'Polynomial regex backtracking — regex has exponential worst-case complexity',
-    expectedContract: 'Simplify regex to linear-time equivalent without nested quantifiers',
+    rootCause: 'Super-linear (polynomial or exponential) regex backtracking worst-case complexity',
+    expectedContract: 'Simplify regex to linear-time equivalent without nested or overlapping quantifiers',
   },
   'typescript:S2871': {
     priority: 75,
@@ -83,8 +83,9 @@ export const SUPPORTED_SAFE_RULES: Readonly<Record<string, RuleMeta>> = {
   },
   'typescript:S7773': {
     priority: 65,
-    rootCause: '`parseInt`/`parseFloat` global can produce surprising results without radix',
-    expectedContract: 'Prefer `Number.parseInt` / `Number.parseFloat` for explicit intent',
+    rootCause:
+      'Prefer ES6 Number.parseInt / Number.parseFloat over global parseInt / parseFloat (identical runtime semantics; maintainability modernization)',
+    expectedContract: 'Prefer `Number.parseInt` / `Number.parseFloat` for explicit ES6 namespace usage',
   },
   'typescript:S6638': {
     priority: 60,

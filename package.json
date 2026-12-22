@@ -17,6 +17,7 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "cli": "tsx src/cli.ts",
+    "e2e": "node tools/run-e2e.mjs",
     "check:coverage": "node tools/check-lcov-threshold.mjs coverage/lcov.info 80"
   },
   "dependencies": {
