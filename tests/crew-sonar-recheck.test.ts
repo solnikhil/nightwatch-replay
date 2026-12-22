@@ -106,7 +106,7 @@ describe('persisted Sonar evaluations', () => {
 
     gate = 'limited';
     await expect(tools.gate(pr, commit, signal)).rejects.toMatchObject({ name: 'ServiceLimitError', service: 'sonarqube' });
-    expect(history.latest(pr, commit)).toMatchObject({ sequence: 5, result: { status: 'unavailable' } });
+    expect(history.latest(pr, commit)).toMatchObject({ sequence: 5, result: { status: 'not_checked' } });
     expect(fs.readFileSync(path.join(stateDir, 'sonar-gates', String(pr), Buffer.from(commit).toString('hex'), '1.json'), 'utf8'))
       .not.toContain('test-token');
   });
@@ -133,7 +133,7 @@ describe('Publisher rechecks', () => {
     const dir = temp();
     const gate = vi.fn<PublisherTools['gate']>()
       .mockResolvedValueOnce({ status: 'unavailable', qualityGateStatus: 'NONE' })
-      .mockResolvedValueOnce({ status: 'unavailable', analyzedCommitSha: older })
+      .mockResolvedValueOnce({ status: 'unavailable', qualityGateStatus: 'OK', analyzedCommitSha: older })
       .mockResolvedValueOnce({ status: 'passed', commitBound: true, analyzedCommitSha: commit });
     const updateBody = vi.fn<PublisherTools['updateBody']>().mockResolvedValue(undefined);
     const markReady = vi.fn<PublisherTools['markReady']>()

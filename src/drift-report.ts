@@ -1,10 +1,14 @@
 import type { DriftOutcome, DriftOutcomeRecord, EvidenceKind } from './types.js';
+import type { SonarWaitOutcome } from './crew/honest.js';
+
+type GateObservation = { readonly status: SonarWaitOutcome; readonly reason: string };
 
 export interface DriftReportSubject {
   readonly prId: string;
   readonly baseCommit: string;
   readonly headCommit: string;
   readonly evidenceKind: EvidenceKind | null;
+  readonly sonarGate?: GateObservation;
   readonly sourceStateDir: string;
 }
 
@@ -20,6 +24,7 @@ export interface DriftReportEntry {
   readonly headCommit: string;
   readonly sourceStateDir: string;
   readonly evidenceKind: EvidenceKind | null;
+  readonly sonarGate?: GateObservation;
   /** Effective outcome; `null` means nothing has changed since the original receipt. */
   readonly currentOutcome: DriftOutcome | 'not_checked' | null;
   readonly description: string;
@@ -130,6 +135,7 @@ export function buildDriftEntry(subject: DriftReportSubject, records: readonly D
     headCommit: subject.headCommit,
     sourceStateDir: subject.sourceStateDir,
     evidenceKind: subject.evidenceKind,
+    ...(subject.sonarGate ? { sonarGate: subject.sonarGate } : {}),
     currentOutcome,
     description: describe({ outcome: currentOutcome, kind: subject.evidenceKind, last, atBase: lastRealCheckAtBase }),
     lastCheckedCommit: last ? last.upstreamCommit : null,
@@ -187,6 +193,7 @@ export function renderDriftReportMarkdown(report: DriftReport): string {
   for (const e of report.entries) {
     out.push(`### ${e.prId}`, '');
     out.push(`- Outcome: ${e.description}`);
+    if (e.sonarGate) out.push(`- SonarQube (PR head only): ${e.sonarGate.status}: ${e.sonarGate.reason}`);
     out.push(`- Head \`${short(e.headCommit)}\`, base \`${short(e.baseCommit)}\`, evidence kind ${e.evidenceKind ?? 'unknown'}, from \`${e.sourceStateDir}\``);
     out.push(`- Last upstream commit processed: \`${short(e.lastCheckedCommit)}\``);
     if (e.currentOutcome !== null && e.currentOutcome !== 'not_checked') {

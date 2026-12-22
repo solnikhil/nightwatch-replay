@@ -611,7 +611,7 @@ export interface DifferentialReplayResult {
 }
 
 export interface SonarGateResult {
-  readonly status: 'passed' | 'failed' | 'unavailable';
+  readonly status: 'passed' | 'failed' | 'unavailable' | 'not_checked';
   readonly graphAvailable: boolean;
   readonly commitBound: boolean;
   readonly expectedHeadCommit: string | null;

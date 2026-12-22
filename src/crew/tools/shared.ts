@@ -37,7 +37,7 @@ export interface CrewToolsConfig {
 }
 
 /** Local mode is anything that may not write to GitHub. */
-export const publishesToGitHub = (config: CrewToolsConfig): boolean =>
+export const publishesToGitHub = (config: Pick<CrewToolsConfig, 'publishMode' | 'githubPublishRepo'>): boolean =>
   config.publishMode !== 'local' && Boolean(config.githubPublishRepo);
 
 /** Frozen before any repair worker starts; the Verifier reads this, never the Fixer's messages. */

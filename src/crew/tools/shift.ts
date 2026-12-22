@@ -1,6 +1,9 @@
 /** `shift --crew`: turns the shift flags into a crew run over the real tools. */
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveSonarSettings, type SonarSettings } from '../../sonar-settings.js';
+import { probeSonarPrGate } from '../../sonar-gate.js';
+import { assertAllowedPublishTarget } from '../../github-publisher.js';
 import { parseDurationMs } from '../../spend-pacing.js';
 import { DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES } from '../../lane-b-flaky-test.js';
 import { exportRunsDir } from '../../runs-export.js';
@@ -9,7 +12,7 @@ import { RunLease } from '../lease.js';
 import { DEFAULT_WATCH_INTERVAL_MIN, ShiftExtras } from '../../watch-shift.js';
 import { buildCrewTools, type CrewToolsDeps } from './index.js';
 import { openRun } from './run-state.js';
-import { git, ToolState, type CrewToolsConfig, type RepairDriver } from './shared.js';
+import { git, publishesToGitHub, ToolState, type CrewToolsConfig, type RepairDriver } from './shared.js';
 
 export interface CrewShiftOptions
   extends Omit<CrewToolsConfig, 'deadlineMs' | 'repairDriver' | 'tirionProviderProfile' | 'tirionModel' | 'maxModelRequests' | 'attemptTimeoutSec' | 'lanes'> {
@@ -35,6 +38,7 @@ export interface CrewShiftOptions
   readonly maxModelRequests?: number;
   readonly attemptTimeoutSec?: number;
   readonly lanes?: CrewToolsConfig['lanes'];
+  readonly sonarProbePr?: string;
   readonly sonarPollAttempts?: number;
   readonly sonarPollIntervalMs?: number;
 }
@@ -48,10 +52,19 @@ export async function runCrewShift(options: CrewShiftOptions, deps: CrewToolsDep
   const perJobCapUsd = options.perSessionCapUsd ?? Math.min(0.35, options.budgetUsd);
   if (!(perJobCapUsd > 0) || perJobCapUsd > options.budgetUsd) throw new Error(`Invalid perSessionCapUsd: ${perJobCapUsd}`);
   const durationMs = parseDurationMs(options.duration);
+  const sonar = resolveSonarSettings(options);
+  if (publishesToGitHub(options)) {
+    assertAllowedPublishTarget(options.githubPublishRepo!);
+    try {
+      await probeSonarPrGate(sonar, { pullRequestKey: options.sonarProbePr, fetchImpl: options.fetchImpl });
+    } catch (error) {
+      throw new Error(`GitHub publishing requires working SonarQube PR gate access: ${(error as Error).message}`);
+    }
+  }
   const stateDir = path.resolve(options.stateDir);
   const lease = RunLease.acquire(path.join(stateDir, 'controller.lease'), `${options.shiftId ?? 'shift'}:${process.pid}`);
   try {
-    return await runLeasedShift(options, deps, stateDir, durationMs, perJobCapUsd, repairDriver, lease);
+    return await runLeasedShift(options, deps, stateDir, durationMs, perJobCapUsd, repairDriver, lease, sonar);
   } finally {
     lease.release();
   }
@@ -59,7 +72,7 @@ export async function runCrewShift(options: CrewShiftOptions, deps: CrewToolsDep
 
 async function runLeasedShift(
   options: CrewShiftOptions, deps: CrewToolsDeps, stateDir: string, durationMs: number, perJobCapUsd: number,
-  repairDriver: RepairDriver, lease: RunLease,
+  repairDriver: RepairDriver, lease: RunLease, sonar: SonarSettings,
 ): Promise<CrewRunResult> {
   lease.verify(stateDir);
   const lanes = options.lanes?.length ? options.lanes : (['sonar_public_test', 'lane_a_additive_test', 'lane_b_flaky_test'] as const);
@@ -80,6 +93,7 @@ async function runLeasedShift(
       lanes,
     },
     deps,
+    sonar,
   );
   let watchState: ToolState | undefined;
   try {

@@ -13,6 +13,9 @@ import { inferLegacyEvidenceKind, verifyFrozenEvidenceIntegrity } from './eviden
 import { resolveExecutable } from './executable-resolver.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
 import { verifyCommitBoundReceipt } from './receipt.js';
+import { evaluateSonarPrCandidateGate } from './sonar-gate.js';
+import type { SonarSettings } from './sonar-settings.js';
+import { classifySonarWait } from './crew/honest.js';
 import type { DriftOutcomeRecord } from './types.js';
 import { ProcessTreeRegistry } from './win-process-tree.js';
 
@@ -204,6 +207,9 @@ export interface DriftCommandOptions {
   readonly maxSteps?: number;
   readonly prPrefixRepo?: string;
   readonly fetch?: DriftFetchFn;
+  /** Observe gates for published PR heads; never use a gate to decide upstream drift. */
+  readonly sonarSettings?: SonarSettings;
+  readonly sonarFetch?: typeof fetch;
 }
 
 export interface DriftCommandResult {
@@ -356,17 +362,25 @@ export async function runDriftCommand(options: DriftCommandOptions): Promise<Dri
       },
     });
 
-    const reportSubjects: DriftReportSubject[] = usable.map((s) => ({
-      prId: s.subject.prId,
-      baseCommit: s.subject.baseCommit,
-      headCommit: s.subject.headCommit,
-      sourceStateDir: s.sourceStateDir,
-      evidenceKind: inferLegacyEvidenceKind({
-        evidenceKind: s.subject.bundle.evidenceKind,
-        findingId: s.subject.bundle.findingId,
-        ruleId: s.subject.bundle.minimization?.ruleId ?? null,
-      }),
-    }));
+    const reportSubjects: DriftReportSubject[] = [];
+    for (const s of usable) {
+      const gate = options.sonarSettings ? await evaluateSonarPrCandidateGate({
+        settings: options.sonarSettings, pullRequestKey: String(s.prNumber),
+        expectedHeadCommit: s.subject.headCommit, fetchImpl: options.sonarFetch, signal: AbortSignal.timeout(10_000),
+      }) : undefined;
+      reportSubjects.push({
+        prId: s.subject.prId,
+        baseCommit: s.subject.baseCommit,
+        headCommit: s.subject.headCommit,
+        sourceStateDir: s.sourceStateDir,
+        evidenceKind: inferLegacyEvidenceKind({
+          evidenceKind: s.subject.bundle.evidenceKind,
+          findingId: s.subject.bundle.findingId,
+          ruleId: s.subject.bundle.minimization?.ruleId ?? null,
+        }),
+        ...(gate ? { sonarGate: { status: classifySonarWait(gate, false), reason: gate.reason } } : {}),
+      });
+    }
     const report = buildDriftReport({
       upstreamRef: options.upstreamRef,
       upstreamHead,

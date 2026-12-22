@@ -217,7 +217,7 @@ describe('Sonar PR candidate analysis graph gate (fail-closed)', () => {
       projectKey: '',
       token: '',
     });
-    expect(res.status).toBe('unavailable');
+    expect(res.status).toBe('not_checked');
     expect(res.graphAvailable).toBe(false);
     expect(res.recommendedPrState).toBe('draft');
   });
@@ -231,7 +231,7 @@ describe('Sonar PR candidate analysis graph gate (fail-closed)', () => {
       expectedHeadCommit: 'abc123head',
       fetchImpl: async () => new Response('service unavailable', { status: 503 }),
     });
-    expect(unavailable.status).toBe('unavailable');
+    expect(unavailable.status).toBe('not_checked');
     expect(unavailable.recommendedPrState).toBe('draft');
 
     // Unbound OK (missing revision / mismatched commit SHA) MUST stay draft!

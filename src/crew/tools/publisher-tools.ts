@@ -12,6 +12,7 @@ import {
 } from '../../github-publisher.js';
 import { sha256String } from '../../isolation.js';
 import { evaluateCandidateReadiness } from '../../receipt.js';
+import { resolveSonarSettings, type SonarSettings } from '../../sonar-settings.js';
 import { evaluateSonarPrCandidateGate } from '../../sonar-gate.js';
 import { limitedSync, limitFrom } from '../limits.js';
 import { SonarGateStore } from '../sonar-gates.js';
@@ -24,7 +25,7 @@ export interface PublisherDeps {
   readonly gitRunner?: (args: string[], cwd: string) => string;
 }
 
-export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: PublisherDeps = {}): PublisherTools {
+export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: PublisherDeps = {}, settings: SonarSettings = resolveSonarSettings(config)): PublisherTools {
   if (!publishesToGitHub(config)) return localPublisher(state);
   const repo = config.githubPublishRepo!;
   assertAllowedPublishTarget(repo);
@@ -75,7 +76,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
       headCommit: commit,
       branchName: publishBranch(jobId),
       prState: pr.isDraft ? 'draft' : 'ready',
-      sonarStatus: 'unavailable',
+      sonarStatus: 'not_checked',
       title,
       bodyMarkdown: body,
       publishMode: 'github_draft_pr',
@@ -149,9 +150,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
 
     async gate(pr, commit, signal) {
       const result = await evaluateSonarPrCandidateGate({
-        hostUrl: config.sonarHostUrl,
-        projectKey: config.sonarProjectKey,
-        token: config.sonarToken,
+        settings,
         pullRequestKey: String(pr),
         expectedHeadCommit: commit,
         fetchImpl: config.fetchImpl,
@@ -163,7 +162,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
         ? { ...result, status: 'unavailable' as const, recommendedPrState: 'draft' as const }
         : result;
       const { sequence } = gates.append(pr, commit, gate);
-      const limit = gate.status === 'unavailable' ? limitFrom('sonarqube', gate.reason) : undefined;
+      const limit = gate.status === 'not_checked' ? limitFrom('sonarqube', gate.reason) : undefined;
       if (limit) throw limit;
       return { ...gate, evaluationSequence: sequence };
     },

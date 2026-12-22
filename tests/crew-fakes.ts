@@ -113,7 +113,7 @@ export function fakeTools(dir: string, options: FakeOptions = {}): CrewTools {
       async gate() {
         count('gate');
         await hold('publisher-waiting');
-        return options.gate === 'never_analysed' ? { status: 'unavailable' } : { status: 'passed' };
+        return options.gate === 'never_analysed' ? { status: 'unavailable', qualityGateStatus: 'NONE' } : { status: 'passed' };
       },
     },
   };

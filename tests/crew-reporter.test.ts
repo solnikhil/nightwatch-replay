@@ -34,7 +34,7 @@ function gate(pr: number, status: 'unavailable' | 'passed', sha: string, seconds
   return {
     status, expectedHeadCommit: sha, pullRequestKey: String(pr), graphAvailable: passed, commitBound: passed,
     analyzedCommitSha: passed ? sha : null, hostUrl: null, projectKey: null,
-    qualityGateStatus: passed ? 'OK' : null, reason: passed ? 'exact commit passed' : 'no analysis recorded',
+    qualityGateStatus: passed ? 'OK' : 'NONE', reason: passed ? 'exact commit passed' : 'no analysis recorded',
     recommendedPrState: passed ? 'ready' : 'draft', checkedAt: new Date(seconds * 1000).toISOString(),
   };
 }

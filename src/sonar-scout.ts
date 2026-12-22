@@ -5,6 +5,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import { resolveSonarSettings } from './sonar-settings.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -151,8 +152,10 @@ export async function fetchSonarOpenIssues(options: {
   pageDelayMs?: number;
   onRateLimitWait?: (waitMs: number, reason: string) => void | Promise<void>;
 }): Promise<{ issues: SonarRawIssue[]; total: number; analyzedBranchSha: string | null; branch: string }> {
-  const hostUrl = (options.hostUrl ?? 'https://sonarcloud.io').replace(/\/$/, '');
-  const { projectKey, token, branch, fetchImpl = fetch } = options;
+  const { sonarHostUrl: hostUrl, sonarProjectKey: projectKey, sonarToken: token, sonarBranch: branch } = resolveSonarSettings({
+    sonarHostUrl: options.hostUrl, sonarProjectKey: options.projectKey, sonarToken: options.token, sonarBranch: options.branch,
+  });
+  const { fetchImpl = fetch } = options;
   const timeoutMs = options.timeoutMs ?? 30000;
   const pageDelayMs = options.pageDelayMs ?? (options.fetchImpl ? 0 : 250);
 
@@ -963,8 +966,9 @@ export async function scoutSonarRepository(options: {
   preferredFile?: string;
   fetchImpl?: typeof fetch;
 }): Promise<AnalysisResult> {
-  const hostUrl = (options.hostUrl ?? 'https://sonarcloud.io').replace(/\/$/, '');
-  const projectKey = options.projectKey ?? 'solnikhil_umami';
+  const { sonarHostUrl: hostUrl, sonarProjectKey: projectKey, sonarBranch, sonarToken } = resolveSonarSettings({
+    sonarHostUrl: options.hostUrl, sonarProjectKey: options.projectKey, sonarBranch: options.branch, sonarToken: options.token,
+  });
   const resolvedRoot = path.resolve(options.repoRoot);
 
   // Get current HEAD commit
@@ -980,8 +984,8 @@ export async function scoutSonarRepository(options: {
   const { issues: rawIssues, analyzedBranchSha, branch } = await fetchSonarOpenIssues({
     hostUrl,
     projectKey,
-    token: options.token,
-    branch: options.branch,
+    token: sonarToken,
+    branch: sonarBranch,
     fetchImpl: options.fetchImpl,
   });
 

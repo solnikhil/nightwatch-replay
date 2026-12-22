@@ -7,6 +7,7 @@ import { buildFlakyTestFinding, buildRerunStatisticsEvidence, diagnoseFlakySuite
 import { flakyHandoffId } from '../../watch-shift.js';
 import { deriveDeterministicTaskId } from './task-id.js';
 import { fetchSonarIssuePage, rankAllSonarIssues, SONAR_ISSUE_PAGE_SIZE } from '../../sonar-scout.js';
+import type { SonarSettings } from '../../sonar-settings.js';
 import type { AnalysisResult, SonarFullRankingReport, StaticFinding, WorkLane as ShiftLane } from '../../types.js';
 import { mapPublicTestCoverage } from '../../umami-analyzer.js';
 import { limited, limitedSync } from '../limits.js';
@@ -27,19 +28,18 @@ const LANES: Record<ShiftLane, WorkLane> = {
   lane_b_flaky_test: 'flaky',
 };
 
-function rankingLoader(): NonNullable<ScoutDeps['scoutLoader']> {
+function rankingLoader(settings: SonarSettings): NonNullable<ScoutDeps['scoutLoader']> {
   let page = 1;
   return async (config, signal) => {
     if (config.scoutRankingPath && fs.existsSync(config.scoutRankingPath)) {
       return JSON.parse(fs.readFileSync(config.scoutRankingPath, 'utf8')) as SonarFullRankingReport;
     }
-    const hostUrl = (config.sonarHostUrl ?? 'https://sonarcloud.io').replace(/\/$/, '');
-    const projectKey = config.sonarProjectKey ?? 'solnikhil_umami';
+    const { sonarHostUrl: hostUrl, sonarProjectKey: projectKey, sonarBranch: branch, sonarToken: token } = settings;
     const fetched = await fetchSonarIssuePage({
-      hostUrl, projectKey, branch: config.sonarBranch, token: config.sonarToken, fetchImpl: config.fetchImpl, signal, page,
+      hostUrl, projectKey, branch, token, fetchImpl: config.fetchImpl, signal, page,
     });
     const report = rankAllSonarIssues({
-      repoRoot: path.resolve(config.repoRoot), hostUrl, projectKey, branch: config.sonarBranch ?? 'main',
+      repoRoot: path.resolve(config.repoRoot), hostUrl, projectKey, branch,
       analyzedBranchSha: null, rawIssues: fetched.issues,
       preferredRule: config.preferredSonarRule, preferredFile: config.preferredTargetFile,
     });
@@ -91,10 +91,10 @@ function interleave(lanes: readonly (readonly Finding[])[]): Finding[] {
   return out;
 }
 
-export function scoutTools(config: CrewToolsConfig, state: ToolState, deps: ScoutDeps = {}): ScoutTools {
+export function scoutTools(config: CrewToolsConfig & SonarSettings, state: ToolState, deps: ScoutDeps = {}): ScoutTools {
   const repoRoot = path.resolve(config.repoRoot);
   const currentCommit = () => git(['-C', repoRoot, 'rev-parse', 'HEAD']);
-  const loadRanking = deps.scoutLoader ?? rankingLoader();
+  const loadRanking = deps.scoutLoader ?? rankingLoader(config);
 
   return {
     async listFindings(signal) {

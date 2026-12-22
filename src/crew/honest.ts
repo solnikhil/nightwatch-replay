@@ -138,17 +138,17 @@ export function describeRun(label: string, run: TestRun): string {
   return `${label}: ${outcomeWord(run.outcome)}${run.reason ? ` (${run.reason})` : ''}`;
 }
 
-export type SonarWaitOutcome = 'passed' | 'failed' | 'pending' | 'never_analysed';
+export type SonarWaitOutcome = 'passed' | 'failed' | 'pending' | 'never_analysed' | 'not_checked';
 
 /**
- * Turns a gate result plus "has the bounded wait ended" into one of four words. Sonar PR entries that were never
- * analysed come back with no gate status, no analysed commit and no analysis date, and the GitHub check stays queued;
- * those are `never_analysed` once the wait is over, and `pending` only while it is still open.
+ * Only an explicit NONE from the PR gate, without a commit or analysis date, supports never_analysed.
+ * Legacy unavailable receipts with no gate response do not support a conclusion about analysis.
  */
 export function classifySonarWait(
   result: {
     readonly status: string;
     readonly commitBound?: boolean;
+    readonly reason?: string;
     readonly qualityGateStatus?: string | null;
     readonly analyzedCommitSha?: string | null;
     readonly analysisDate?: string | null;
@@ -157,10 +157,8 @@ export function classifySonarWait(
 ): SonarWaitOutcome {
   if (result.status === 'passed') return 'passed';
   if (result.status === 'failed') return 'failed';
-  const nothingAnalysed =
-    !result.analysisDate &&
-    !result.analyzedCommitSha &&
-    (!result.qualityGateStatus || result.qualityGateStatus === 'NONE');
+  if (result.status === 'not_checked' || !result.qualityGateStatus) return 'not_checked';
+  const nothingAnalysed = !result.analysisDate && !result.analyzedCommitSha && result.qualityGateStatus === 'NONE';
   if (!waitEnded) return 'pending';
   return nothingAnalysed ? 'never_analysed' : 'pending';
 }
