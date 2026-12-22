@@ -7,9 +7,11 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import ts from 'typescript';
 import { resolveExecutable } from './executable-resolver.js';
 import { fetchWithRateLimitBackoff, interruptibleSleep } from './rate-limit.js';
+import { captureBugTarget, isBugRule, isTypeScriptSource } from './sonar-bug-target.js';
 import { mapPublicTestCoverage } from './umami-analyzer.js';
 import type {
   AnalysisResult,
@@ -64,6 +66,21 @@ interface RuleMeta {
 }
 
 export const SUPPORTED_SAFE_RULES: Readonly<Record<string, RuleMeta>> = {
+  'typescript:S9383': {
+    priority: 220,
+    rootCause: 'A promise is discarded without a rejection handler',
+    expectedContract: 'Preserve the call and handle rejection by awaiting, returning, or attaching a substantive terminal rejection handler',
+  },
+  'typescript:S7727': {
+    priority: 210,
+    rootCause: 'Passing a function directly to map can accidentally pass the index and array as extra arguments',
+    expectedContract: 'Adapt the callback so it receives only the intended mapped value',
+  },
+  'typescript:S3923': {
+    priority: 200,
+    rootCause: 'The conditional expression returns the same value in both branches',
+    expectedContract: 'Restore the intended distinct branch behavior, or simplify the redundant conditional without dropping side effects',
+  },
   'typescript:S7767': {
     priority: 100,
     rootCause:
@@ -88,7 +105,7 @@ export const SUPPORTED_SAFE_RULES: Readonly<Record<string, RuleMeta>> = {
     expectedContract: 'Prefer `Number.parseInt` / `Number.parseFloat` for explicit ES6 namespace usage',
   },
   'typescript:S6638': {
-    priority: 60,
+    priority: 190,
     rootCause: 'Constant truthiness on LHS of `||` makes the right side unreachable',
     expectedContract: 'Remove the constant-truthy LHS or restructure the conditional',
   },
@@ -286,7 +303,7 @@ function buildSonarIssueUrl(hostUrl: string, projectKey: string, issueKey: strin
 }
 
 function replayOracleKindForRule(rule: string): ReplayOracleKind {
-  return rule === 'typescript:S7767' ? 'behavioral_minimized' : 'static_plus_public_test';
+  return isBugRule(rule) ? 'static_recheck' : rule === 'typescript:S7767' ? 'behavioral_minimized' : 'static_plus_public_test';
 }
 
 function findPublicTestFile(repoRoot: string, posixRel: string): string | null {
@@ -341,7 +358,7 @@ function evaluatePreGroupGate(params: {
   }
 
   const isTestFile =
-    /\.(test|spec)\.(ts|tsx|js|jsx)$/.test(posixRel) || /\.(test|spec)\//.test(posixRel);
+    /\.(test|spec)\.[cm]?[jt]sx?$/i.test(posixRel) || /(?:\.(?:test|spec)|(?:^|\/)(?:__tests__|tests))\//i.test(posixRel);
   if (isTestFile) {
     return {
       code: 'test_file',
@@ -359,7 +376,12 @@ function evaluatePreGroupGate(params: {
     };
   }
 
-  if (!(issue.rule in SUPPORTED_SAFE_RULES)) {
+  if (isBugRule(issue.rule) && (!isTypeScriptSource(posixRel) ||
+      /(?:^|\/)(?:__generated__|generated|dist|build|node_modules|\.next)(?:\/|$)|\.generated\./i.test(posixRel))) {
+    return { code: 'non_source_or_script', reason: 'Skipped: requires non-generated TypeScript source', rejectionBucket: 'nonSourceOrScript' };
+  }
+
+  if (!Object.hasOwn(SUPPORTED_SAFE_RULES, issue.rule)) {
     return {
       code: 'unsupported_rule',
       reason: `Skipped: rule '${issue.rule}' has no verified Nightwatch repair contract or independent replay oracle`,
@@ -506,7 +528,6 @@ const LANE_A_BEHAVIORAL_RULES: ReadonlySet<string> = new Set([
   'typescript:S7767',
   'typescript:S8786',
   'typescript:S2871',
-  'typescript:S6638',
 ]);
 
 function computeLaneACandidateScore(
@@ -639,8 +660,11 @@ function buildReplayableGroupEntries(params: {
   ).sort((a, b) => a - b);
 
   const evidenceSnippet = extractEvidenceSnippet(sf, issueLine, firstIssue.message);
-  const fingerprint = `${rule}::${posixRel}::${symbol}::${issueLine}`;
-  const findingId = `sonar_${fingerprint.replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 48)}`;
+  const bugTarget = sf && isBugRule(rule) ? captureBugTarget(sf, rule, issueLine, firstIssue.textRange?.startOffset) : undefined;
+  const fingerprint = `${rule}::${posixRel}::${symbol}::${isBugRule(rule) ? firstIssue.key : issueLine}`;
+  const findingId = isBugRule(rule)
+    ? `sonar_bug_${crypto.createHash('sha256').update(fingerprint).digest('hex').slice(0, 24)}`
+    : `sonar_${fingerprint.replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 48)}`;
 
   const finding: StaticFinding = {
     findingId,
@@ -664,7 +688,8 @@ function buildReplayableGroupEntries(params: {
     sonarIssueUrl: buildSonarIssueUrl(hostUrl, projectKey, firstIssue.key),
     sonarType: firstIssue.type,
     sonarSeverity: firstIssue.severity,
-    targetTestFile: publicTestFile,
+    targetTestFile: publicTestFile || undefined,
+    ...(bugTarget ? { bugTarget } : {}),
   };
 
   const oracleKind = replayOracleKindForRule(rule);
@@ -684,7 +709,7 @@ function buildReplayableGroupEntries(params: {
     scoreBreakdown,
     skipReasonCode: null,
     skipReason: null,
-    publicTestFile,
+    publicTestFile: publicTestFile || null,
     frameworkCoupled,
     candidateFindingId: findingId,
     sonarIssueUrl: buildSonarIssueUrl(hostUrl, projectKey, issue.key),
@@ -767,8 +792,21 @@ export function rankAllSonarIssues(params: {
 
     const sf = loadSourceFileCached(repoRoot, rel, astCache);
     const issueLine = issue.line ?? issue.textRange?.startLine ?? 1;
-    const symbol = sf ? findEnclosingSymbol(sf, issueLine) : '<module>';
-    const key = `${rel}::${issue.rule}::${symbol}`;
+    const anchor = sf && isBugRule(issue.rule) ? captureBugTarget(sf, issue.rule, issueLine, issue.textRange?.startOffset) : undefined;
+    const symbol = anchor ? anchor.scope.join('.') || '<module>' : sf ? findEnclosingSymbol(sf, issueLine) : '<module>';
+    if (isBugRule(issue.rule)) {
+      const generated = sf && /(?:@generated|automatically generated|auto-generated|do not edit)/i.test(sf.text.slice(0, 500).split(/\r?\n/).filter((line) => /^\s*(?:\/\/|\/\*|\*)/.test(line)).join('\n'));
+      if (!anchor || generated) {
+        const code = generated ? 'non_source_or_script' : 'unlocatable_bug_target';
+        rejected[generated ? 'nonSourceOrScript' : 'unsupportedRule']++;
+        recordSkipReason(code);
+        unranked.push(buildSkippedRankedIssue({ issue, hostUrl, projectKey, posixRel, symbol,
+          skipReasonCode: code, skipReason: generated ? 'Skipped: generated source header' : 'Skipped: no unambiguous TypeScript expression at the Sonar location',
+          frameworkCoupled: false }));
+        continue;
+      }
+    }
+    const key = `${rel}::${issue.rule}::${isBugRule(issue.rule) ? issue.key : symbol}`;
     const existingGroup = groups.get(key);
     if (existingGroup) {
       existingGroup.issues.push(issue);
@@ -785,7 +823,7 @@ export function rankAllSonarIssues(params: {
     const sf = loadSourceFileCached(repoRoot, group.relFile, astCache);
     const frameworkCoupled = sf ? /prisma|clickhouse|react/i.test(sf.getText()) : false;
 
-    if (!publicTestFile) {
+    if (!publicTestFile && !isBugRule(group.rule)) {
       rejected.missingPublicTest++;
       if (LANE_A_BEHAVIORAL_RULES.has(group.rule)) {
         laneACandidates.push(
@@ -828,7 +866,7 @@ export function rankAllSonarIssues(params: {
       rule: group.rule,
       symbol: group.symbol,
       issues: group.issues,
-      publicTestFile,
+      publicTestFile: publicTestFile ?? '',
       sf,
       frameworkCoupled,
     });

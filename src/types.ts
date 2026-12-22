@@ -303,6 +303,7 @@ export interface StaticFinding {
   readonly sonarIssueKey?: string;
   readonly relatedSonarIssueKeys?: readonly string[];
   readonly sonarLines?: readonly number[];
+  readonly bugTarget?: import('./sonar-bug-target.js').BugTarget;
   readonly sonarProjectKey?: string;
   readonly sonarIssueUrl?: string;
   readonly sonarType?: string;
@@ -335,9 +336,10 @@ export type SonarSkipReasonCode =
   | 'unsupported_rule'
   | 'filtered_by_preference'
   | 'missing_local_file'
-  | 'missing_public_test';
+  | 'missing_public_test'
+  | 'unlocatable_bug_target';
 
-export type ReplayOracleKind = 'behavioral_minimized' | 'static_plus_public_test';
+export type ReplayOracleKind = 'behavioral_minimized' | 'static_plus_public_test' | 'static_recheck';
 
 export interface SonarRankedIssue {
   readonly rank: number;
