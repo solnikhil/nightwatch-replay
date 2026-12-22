@@ -36,6 +36,6 @@ coverage/
 sonar-ci-report.json
 artifacts/
 .tirion/
-.nightwatch-*/
+.nightwatch-*
 *.sqlite-journal
 .agents/

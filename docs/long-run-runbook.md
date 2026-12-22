@@ -13,7 +13,7 @@
 - **Total Hard Budget Cap:** `$8.00` (enforced atomically via SQLite WAL prelaunch reservations; unsettled crash reservations stay counted against cap)
 - **Per-Session Cap (`TIRION_SESSION_COST_CAP_USD`):** `$0.35`
 - **Publish Mode:** `--publish github --github-repo solnikhil/umami --github-base master` (draft PRs only; reuses existing open PRs via `gh pr list --head`; never merges, closes, or promotes)
-- **Work Lanes (`--lanes sonar,lane-a,lane-b --lane-schedule interleaved`):**
+- **Work Lanes (`--lanes sonar,lane-a,lane-b`):**
   1. **Sonar Public-Test Lane (`sonar_public_test`):** 27 eligible open SonarCloud candidates total (17 already have open draft PRs `#1`–`#17` reused at `$0.00` spend, 3 previously quarantined, ~7 remaining).
   2. **Lane A (`lane_a_additive_test`):** **21 candidates** ranked from SonarCloud `missing_public_test` issues after removing all finding-specific pre-written tests and per-finding tables:
      - **1 `template_generated`** (`s8786_exported_string_fn_timing@1.0.0`, `$0` authoring spend, timing-based check kept strictly as frozen controller evidence only — never committed to PR diff): `src/tracker/error-utils.ts#scrubErrorText`.
@@ -78,13 +78,11 @@ node dist/cli.js recovery-proof run `
   --budget-usd 8 `
   --per-session-cap-usd 0.35 `
   --publish github `
-  --source sonarcloud `
   --sonar-project solnikhil_umami `
   --sonar-branch master `
   --github-repo solnikhil/umami `
   --github-base master `
   --lanes sonar,lane-a,lane-b `
-  --lane-schedule interleaved `
   --flaky-runs 20 `
   --flaky-candidate-runs 20 `
   --tirion-model claude-haiku-4-5-20251001 `
@@ -138,13 +136,11 @@ node dist/cli.js recovery-proof run `
   --budget-usd 8 `
   --per-session-cap-usd 0.35 `
   --publish github `
-  --source sonarcloud `
   --sonar-project solnikhil_umami `
   --sonar-branch master `
   --github-repo solnikhil/umami `
   --github-base master `
   --lanes sonar,lane-a,lane-b `
-  --lane-schedule interleaved `
   --flaky-runs 20 `
   --flaky-candidate-runs 20 `
   --tirion-model claude-haiku-4-5-20251001 `
