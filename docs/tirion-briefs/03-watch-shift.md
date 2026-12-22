@@ -6,7 +6,10 @@ never use `then_run` with a test. Run tests only through this helper, named file
 - `node ../tirion-tools/job.mjs test tests/drift-lane.test.ts` starts the tests and waits up to 20 seconds.
 - If it prints STILL RUNNING, call `node ../tirion-tools/job.mjs wait`, and repeat until FINISHED.
 Pass `yield_time_ms: 30000` on those calls and on `node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit`.
-`npx` is blocked. Do not run the full suite; the reviewer does.
+`npx` is blocked. Do not run the full suite; the reviewer does. The helper now keeps its state in
+`.nightwatch-job/` inside this workspace, so it needs no extra permission. If the helper ever fails, stop
+and report it; do not run tests another way. That is what killed your last session.
+Do not run `npm run build` or touch `.nightwatch-drift-20261222b/`: a long run is using `dist/`.
 
 ## Problem
 The last 6-hour shift stopped after 2.5 hours with `stopped_queue_exhausted`. The queue of new fixes ran
@@ -18,10 +21,15 @@ src/drift-lane.ts, src/lane-b-flaky-test.ts, src/morning-report.ts, src/morning-
 src/recovery-proof.ts, src/cli.ts.
 
 ## Build
-1. **Gap in the drift command.** It never sets `publicTestFiles`, so `checkDrift` never runs upstream's own
-   tests on the merged tree. Fill it from the finding's recorded target test file and the existing public
-   test mapping. Ignore files that do not exist on the upstream commit being checked, and record in the
-   outcome's detail which test files ran. "No public tests ran" must be visible in the report.
+1. **Finish the drift verdicts.** `tests/drift-verdicts.test.ts` is written, uncommitted and passing (all 36
+   drift tests pass): commit it first. Then fix, with tests:
+   - Benchmark control: before `obsolete` or `still_valid` by `function_benchmark`, the original base
+     function must be slow under the same probe. If it is not, the inputs do not trigger the defect there,
+     so fall back to text comparison and say why. Cache the base result per PR.
+   - A text-comparison record says "nothing was executed" even when public tests then ran. The reason and
+     the `executed` flag must agree, and say which part was text and which was tests.
+   - Speed: a carried-forward step costs about 0.9 s because each PR starts several git processes. Compute
+     the upstream step's changed files once and share them across PRs, and compute each PR's files once.
 2. **Drift lane in the shift**, enabled by `--receipts`, `--upstream-url` and `--upstream-ref`. Reuse the
    drift command's loading and mirror code; do not copy it. Interleave it with the other lanes, one
    upstream step at a time, so heartbeats, stop conditions, the deadline and aborts keep working. It costs
