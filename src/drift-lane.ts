@@ -89,11 +89,25 @@ export function listUpstreamCommits(params: {
   );
 }
 
+/** Commits are immutable, so a file list for a commit pair is computed once and shared across PRs. */
+const changedFilesCache = new Map<string, readonly string[]>();
+const CHANGED_FILES_CACHE_MAX = 4000;
+
 function changedFilesBetween(gitDir: string, from: string, to: string): string[] {
-  return lines(gitOk(gitDir, ['diff', '--name-only', '--no-renames', from, to])).map((f) =>
-    f.replaceAll('\\', '/'),
-  );
+  const key = `${gitDir}\0${from}\0${to}`;
+  let hit = changedFilesCache.get(key);
+  if (!hit) {
+    hit = lines(gitOk(gitDir, ['diff', '--name-only', '--no-renames', from, to])).map((f) =>
+      f.replaceAll('\\', '/'),
+    );
+    if (changedFilesCache.size >= CHANGED_FILES_CACHE_MAX) changedFilesCache.clear();
+    changedFilesCache.set(key, hit);
+  }
+  return [...hit];
 }
+
+/** Whether the original base function is slow under the benchmark probe; one measurement per PR. */
+const baseControlCache = new Map<string, { readonly slow: boolean; readonly why: string }>();
 
 const ENV_FAILURE =
   /timed out|spawn error|Cannot find (module|package)|ERR_MODULE_NOT_FOUND|ERR_REQUIRE|ERR_UNKNOWN|ERR_INVALID|SyntaxError|ENOENT|EPERM|EACCES|not available|integrity check failed/i;
@@ -443,6 +457,7 @@ export async function checkDrift(params: {
       return { kind: 'broken' };
     };
 
+    let benchmarkFallback: string | null = null;
     /** Real-function benchmark for S8786 findings; null when the function cannot run standalone. */
     const functionBenchmark = async (): Promise<Verdict | null> => {
       const selected = readSelectedFinding(subject.bundle);
@@ -469,6 +484,22 @@ export async function checkDrift(params: {
         ...extra,
       });
       const noisy = (why: string) => fb('inconclusive', why, { inconclusiveKind: 'transient' });
+      // Control: the original base function must be slow under the same probe, otherwise these inputs
+      // do not trigger the defect there and a verdict from them would mean nothing.
+      const controlKey = `${gitDir}\0${subject.prId}\0${subject.baseCommit}\0${subject.headCommit}`;
+      let control = baseControlCache.get(controlKey);
+      if (!control) {
+        const b = await probe(baseDir);
+        control =
+          b.status === 'measured'
+            ? { slow: b.growth.superLinear, why: b.growth.reason }
+            : { slow: false, why: `the base function could not be timed: ${b.reason}` };
+        baseControlCache.set(controlKey, control);
+      }
+      if (!control.slow) {
+        benchmarkFallback = `benchmark control failed: the original base function is not slow under the same probe (${control.why}), so the inputs do not trigger the defect there; fell back to text comparison`;
+        return null;
+      }
       if (!u.growth.superLinear) {
         const again = await probe(upDir);
         if (again.status === 'measured' && !again.growth.superLinear) {
@@ -499,15 +530,17 @@ export async function checkDrift(params: {
         upstream,
         merged: mergedCommit,
       });
+      const why = benchmarkFallback ? `${benchmarkFallback}; ${c.reason}` : c.reason;
+      const detail = { ...c.detail, ...(benchmarkFallback ? { benchmarkFallback } : {}) };
       return c.verdict === 'still_valid'
-        ? { outcome: 'still_valid', method: 'text_comparison', reason: c.reason, executed: false, detail: { ...c.detail } }
+        ? { outcome: 'still_valid', method: 'text_comparison', reason: why, executed: false, detail }
         : {
             outcome: 'inconclusive',
             method: 'text_comparison',
-            reason: c.reason,
+            reason: why,
             executed: false,
             inconclusiveKind: 'settled',
-            detail: { ...c.detail },
+            detail,
           };
     };
 
@@ -524,11 +557,18 @@ export async function checkDrift(params: {
         }
         if (p.kind === 'flaky') return inconclusive(p.reason, { kind: 'transient', method: 'public_tests' });
       }
+      let reason = v.reason;
+      if (v.method === 'text_comparison' && pub.ran) {
+        // The text comparison alone executed nothing; the public tests did. Say which part was which.
+        reason =
+          `${reason.replace(/,? ?nothing was executed\)/, ')')}; ` +
+          `part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: ${pub.result})`;
+      }
       return rec(v.outcome, v.method, {
         executed: v.executed || pub.ran,
-        reason: v.reason,
+        reason,
         inconclusiveKind: v.inconclusiveKind ?? null,
-        detail: v.detail,
+        detail: { ...(v.detail ?? {}), ...(v.method === 'text_comparison' && pub.ran ? { textPart: 'verdict', testsPart: 'public_tests_ran' } : {}) },
       });
     };
 
