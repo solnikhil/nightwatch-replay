@@ -370,6 +370,7 @@ Commands:
   e2e            [--repo <path>] [--out-dir <path>] [--skip-live-sonar]
   recovery-proof <run|snapshot|verify> --state-dir <path>
                  [--min-kill-delay-min 30 --max-kill-delay-min 300] [--min-kill-delay-sec 5 --max-kill-delay-sec 20]
+                 [--recovery-timeout-sec 1200] (run/verify exit 1 on FAIL)
                  [--kills 1|2] [shift or verification options]
   shift          --repo <path> --state-dir <path> --duration <1h|30m|...> --budget-usd <usd>
                  [--per-session-cap-usd 0.35] [--publish local|github] [--lanes sonar,lane-a,lane-b|all]
