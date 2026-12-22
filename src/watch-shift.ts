@@ -264,13 +264,19 @@ export class ShiftExtras {
     writeWatchState(this.o.stateDir, this.state);
   }
 
+  private readonly activeTimers = new Set<() => void>();
+
   /** Runs `fn` and adds its elapsed time to one bucket; the total is persisted even when `fn` throws. */
   async track<T>(bucket: TimeBucket, fn: () => Promise<T>): Promise<T> {
     const start = this.o.now();
+    const close = () => {
+      if (this.activeTimers.delete(close)) this.addTime(bucket, this.o.now() - start);
+    };
+    this.activeTimers.add(close);
     try {
       return await fn();
     } finally {
-      this.addTime(bucket, this.o.now() - start);
+      close();
     }
   }
 
@@ -315,35 +321,38 @@ export class ShiftExtras {
   // ---- drift ----
 
   /** Loads receipts, prepares the mirror and fetches upstream once. A failure disables nothing permanently. */
-  async initDrift(): Promise<void> {
+  async initDrift(signal?: AbortSignal): Promise<void> {
     if (!this.driftEnabled) return;
     await this.progress('drift', 'Drift: initial upstream fetch', async (report) => {
       try {
         ensureBareMirror(this.driftGitDir);
-        const head = this.fetchUpstream('initial');
+        const head = await this.fetchUpstream('initial', signal);
         if (head === null) return report(`fetch failed: ${this.state.drift.lastError}`);
         this.stepper = new DriftStepper({
           env: { gitDir: this.driftGitDir, repoRoot: this.o.repoRoot },
           ledger: this.o.ledger,
           upstreamRef: 'refs/nightwatch/upstream',
         });
-        this.syncPrs(true);
+        await this.syncPrs(true, signal);
         report(`upstream ${head.slice(0, 12)}; ${this.stepper.subjectCount} PR(s) to watch`);
       } catch (err) {
+        if (signal?.aborted) return report('interrupted; upstream initialization remains pending');
         this.o.log({ event: 'drift_init_failed', error: errText(err) });
         report(`initialization failed: ${errText(err)}`);
       }
     });
   }
 
-  private fetchUpstream(why: string): string | null {
+  private async fetchUpstream(why: string, signal?: AbortSignal): Promise<string | null> {
     try {
-      const head = fetchUpstreamHead({
+      const head = await fetchUpstreamHead({
         gitDir: this.driftGitDir,
         upstreamUrl: this.o.upstreamUrl!,
         upstreamRef: this.o.upstreamRef!,
         fetch: this.o.fetch,
+        signal,
       });
+      signal?.throwIfAborted();
       this.lastFetchMs = this.o.now();
       this.state = {
         ...this.state,
@@ -359,6 +368,7 @@ export class ShiftExtras {
       this.o.log({ event: 'upstream_fetched', why, head });
       return head;
     } catch (err) {
+      signal?.throwIfAborted();
       this.lastFetchMs = this.o.now();
       this.state = {
         ...this.state,
@@ -371,29 +381,31 @@ export class ShiftExtras {
   }
 
   /** Loads PRs from the receipt directories and from this shift's own state, so new PRs join. */
-  private syncPrs(force: boolean): void {
+  private async syncPrs(force: boolean, signal?: AbortSignal): Promise<void> {
     if (!this.stepper) return;
     const dirs = [...(this.o.receiptDirs ?? []), this.o.stateDir];
     const key = `${this.o.ledger.listReceipts().length}`;
     if (!force && key === this.lastSyncKey) return;
     this.lastSyncKey = key;
     const loaded = loadDriftSubjects({ receiptDirs: dirs });
-    const prepared = prepareDriftSubjects({
+    const prepared = await prepareDriftSubjects({
       gitDir: this.driftGitDir,
       loaded: loaded.subjects,
       upstreamUrl: this.o.upstreamUrl!,
       fetch: this.o.fetch,
+      signal,
     });
+    signal?.throwIfAborted();
     const added = this.stepper.addSubjects(prepared.usable.map((s) => s.subject));
     this.cachedPending = null;
     if (added > 0) this.o.log({ event: 'drift_prs_added', added, total: this.stepper.subjectCount });
   }
 
   /** Called after a repair task: a PR opened during this shift joins the drift lane. */
-  syncNewPrs(): void {
+  async syncNewPrs(): Promise<void> {
     if (!this.stepper) return;
     try {
-      this.syncPrs(false);
+      await this.syncPrs(false);
     } catch (err) {
       this.o.log({ event: 'drift_sync_failed', error: errText(err) });
     }
@@ -479,9 +491,9 @@ export class ShiftExtras {
   }
 
   /** Fetches upstream again and queues any new steps. A failure is logged and retried at the next interval. */
-  async fetchAgain(): Promise<void> {
+  async fetchAgain(signal?: AbortSignal): Promise<void> {
     await this.progress('drift', 'Drift: refresh upstream', async (report) => {
-      const head = this.fetchUpstream('interval');
+      const head = await this.fetchUpstream('interval', signal);
       if (head === null) return report(`fetch failed: ${this.state.drift.lastError}`);
       if (!this.stepper) {
         // The first fetch failed earlier; start the lane now.
@@ -491,7 +503,7 @@ export class ShiftExtras {
           upstreamRef: 'refs/nightwatch/upstream',
         });
         try {
-          this.syncPrs(true);
+          await this.syncPrs(true, signal);
           report(`upstream ${head.slice(0, 12)}; ${this.stepper.subjectCount} PR(s) to watch`);
         } catch (err) {
           report(`initialization failed: ${errText(err)}`);
@@ -634,6 +646,7 @@ export class ShiftExtras {
 
   /** Writes the time accounting to the run log. */
   logAccounting(): void {
+    for (const close of this.activeTimers) close();
     this.o.log({ event: 'time_accounting', ...this.accountingReport() });
   }
 

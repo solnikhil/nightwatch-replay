@@ -190,6 +190,7 @@ export async function runController(config: ControllerConfig, handlers: Controll
         }
         worked = result;
       } catch (caught) {
+        if (now() >= config.deadlineMs) stop('deadline');
         if (abort.signal.aborted) break;
         error = caught instanceof Error ? caught.message : String(caught);
         failures += 1;

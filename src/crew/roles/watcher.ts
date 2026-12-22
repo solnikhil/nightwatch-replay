@@ -49,6 +49,7 @@ export class Watcher {
   private driftStarted = false;
   private readonly turns = new Turns();
   private accounting: WatchStateFile | undefined;
+  private readonly activeTimers = new Set<() => void>();
 
   constructor(
     private readonly config: WatchConfig,
@@ -137,11 +138,11 @@ export class Watcher {
       async () => {
         if (!this.driftStarted) {
           this.driftStarted = true;
-          await extras.initDrift();
+          await extras.initDrift(signal);
           return true;
         }
         if (!extras.fetchDue()) return false;
-        await extras.fetchAgain();
+        await extras.fetchAgain(signal);
         return true;
       },
       async () => {
@@ -162,18 +163,22 @@ export class Watcher {
     if (this.extras) return this.extras.track(bucket, work);
     const { now, stateDir } = this.context;
     const started = now();
+    const close = () => {
+      if (!this.activeTimers.delete(close) || !this.accounting) return;
+      const at = now();
+      this.accounting = { ...addWatchTime(this.accounting, bucket, at - started), updatedAt: new Date(at).toISOString() };
+      writeWatchState(stateDir, this.accounting);
+    };
+    this.activeTimers.add(close);
     try {
       return await work();
     } finally {
-      if (this.accounting) {
-        const at = now();
-        this.accounting = { ...addWatchTime(this.accounting, bucket, at - started), updatedAt: new Date(at).toISOString() };
-        writeWatchState(stateDir, this.accounting);
-      }
+      close();
     }
   }
 
   finish(): void {
+    for (const close of this.activeTimers) close();
     if (this.extras) this.extras.logAccounting();
     else this.context.note('-', 'time_accounting', JSON.stringify(this.accounting?.accounting));
   }

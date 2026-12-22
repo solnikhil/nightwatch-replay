@@ -12,7 +12,7 @@ import { mapPublicTestCoverage } from '../../umami-analyzer.js';
 import { limited, limitedSync } from '../limits.js';
 import type { Finding, WorkLane } from '../roles/role.js';
 import { jobIdFor, type ScoutTools } from '../roles/scout.js';
-import { abortable, git, publishBranch, publishesToGitHub, type CrewToolsConfig, type ToolState } from './shared.js';
+import { abortable, crewNetworkRunner, git, publishBranch, publishesToGitHub, type CrewToolsConfig, type ToolState } from './shared.js';
 
 export interface ScoutDeps {
   readonly scoutLoader?: (config: CrewToolsConfig, signal: AbortSignal) => Promise<SonarFullRankingReport>;
@@ -142,7 +142,8 @@ export function scoutTools(config: CrewToolsConfig, state: ToolState, deps: Scou
       if (!publishesToGitHub(config)) return () => null;
       // A failed lookup throws: spending on a finding that may already have a PR is worse than retrying.
       const openPrs = limitedSync('github', () =>
-        listOpenGitHubPrs({ repoFullName: config.githubPublishRepo!, cwd: repoRoot, ghRunner: deps.ghRunner }),
+        listOpenGitHubPrs({ repoFullName: config.githubPublishRepo!, cwd: repoRoot,
+          ghRunner: deps.ghRunner ?? crewNetworkRunner('gh', config.deadlineMs) }),
       );
       return (finding) => {
         const source = (finding.data?.['analysis'] as AnalysisResult | undefined)?.selectedFinding;

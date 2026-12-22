@@ -2,9 +2,7 @@
  * Real Publisher tools. In local mode nothing reaches GitHub: the candidate is written to the state directory.
  * In GitHub mode only PRs on allowed forks that carry this job's crew marker are edited.
  */
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { resolveExecutable } from '../../executable-resolver.js';
 import {
   assertAllowedPublishTarget,
   listOpenGitHubPrs,
@@ -18,7 +16,7 @@ import { evaluateSonarPrCandidateGate } from '../../sonar-gate.js';
 import { limitedSync, limitFrom } from '../limits.js';
 import { SonarGateStore } from '../sonar-gates.js';
 import { crewMarker, type PublisherTools } from '../roles/publisher.js';
-import { publishBranch, publishesToGitHub, type CrewToolsConfig, type ToolState } from './shared.js';
+import { crewNetworkRunner, publishBranch, publishesToGitHub, type CrewToolsConfig, type ToolState } from './shared.js';
 import type { Verification } from './verifier-tools.js';
 
 export interface PublisherDeps {
@@ -30,10 +28,8 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
   if (!publishesToGitHub(config)) return localPublisher(state);
   const repo = config.githubPublishRepo!;
   assertAllowedPublishTarget(repo);
-  const raw =
-    deps.ghRunner ??
-    ((args: string[], cwd: string) =>
-      execFileSync(resolveExecutable('gh'), args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 }));
+  const raw = deps.ghRunner ?? crewNetworkRunner('gh', config.deadlineMs);
+  const gitRunner = deps.gitRunner ?? crewNetworkRunner('git', config.deadlineMs);
   const gh = (args: string[], cwd: string): string => limitedSync('github', () => raw(args, cwd));
   const cwd = state.mirrorDir;
   const gates = new SonarGateStore(state.stateDir);
@@ -120,7 +116,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
         title,
         bodyMarkdown: body,
         ghRunner: gh,
-        gitRunner: deps.gitRunner,
+        gitRunner,
       });
       recordCandidate(input, result);
       return { pr: result.prNumber };

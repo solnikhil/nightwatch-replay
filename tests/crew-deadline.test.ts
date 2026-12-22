@@ -58,9 +58,13 @@ describe('crew deadline', () => {
     expect(result.reason).toBe('deadline');
     expect(fs.readFileSync(result.reportPath, 'utf8')).toContain('ended: deadline');
     expect(fs.readFileSync(result.logPath, 'utf8')).toContain('step_abandoned');
+    const watchFile = path.join(config.stateDir, 'watch-state.json');
+    const watch = fs.readFileSync(watchFile, 'utf8');
+    expect(JSON.parse(watch).accounting.repairMs).toBeGreaterThan(100);
     complete();
     await new Promise((resolve) => setImmediate(resolve));
     const box = await CrewMailbox.open(path.join(config.stateDir, 'mailbox.json'), config.runId);
     expect((await box.deliveries()).some((d) => d.message.to.id === 'verifier')).toBe(false);
+    expect(fs.readFileSync(watchFile, 'utf8')).toBe(watch);
   }, 15_000);
 });

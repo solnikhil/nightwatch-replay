@@ -13,6 +13,7 @@ export type RepairDriver = 'tirion' | 'deterministic_test_patch';
 export interface CrewToolsConfig {
   readonly repoRoot: string;
   readonly stateDir: string;
+  readonly deadlineMs?: number;
   readonly publishMode?: PublishTargetMode;
   readonly githubPublishRepo?: string;
   readonly githubBaseBranch?: string;
@@ -54,6 +55,16 @@ export function analysisOf(job: JobRecord): AnalysisResult {
   const analysis = job.finding.data?.['analysis'] as AnalysisResult | undefined;
   if (!analysis?.selectedFinding) throw new Error(`job for ${job.finding.findingId} carries no analysis`);
   return analysis;
+}
+
+/** Bound the legacy synchronous publishing CLI so it cannot hide the deadline from the controller. */
+export function crewNetworkRunner(executable: 'git' | 'gh', deadlineMs?: number): (args: string[], cwd: string) => string {
+  return (args, cwd) => {
+    const remaining = deadlineMs === undefined ? 2 ** 31 - 1 : deadlineMs - Date.now();
+    if (remaining <= 0) throw new Error('crew deadline reached before starting a network command');
+    return execFileSync(resolveExecutable(executable), args, { cwd, encoding: 'utf8', windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024, timeout: Math.min(2 ** 31 - 1, remaining), killSignal: 'SIGKILL' });
+  };
 }
 
 export function git(args: readonly string[], cwd?: string): string {

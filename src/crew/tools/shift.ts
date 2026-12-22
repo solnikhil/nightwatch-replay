@@ -12,7 +12,7 @@ import { openRun } from './run-state.js';
 import { git, ToolState, type CrewToolsConfig, type RepairDriver } from './shared.js';
 
 export interface CrewShiftOptions
-  extends Omit<CrewToolsConfig, 'repairDriver' | 'tirionProviderProfile' | 'tirionModel' | 'maxModelRequests' | 'attemptTimeoutSec' | 'lanes'> {
+  extends Omit<CrewToolsConfig, 'deadlineMs' | 'repairDriver' | 'tirionProviderProfile' | 'tirionModel' | 'maxModelRequests' | 'attemptTimeoutSec' | 'lanes'> {
   readonly duration: string;
   readonly budgetUsd: number;
   readonly runsDir?: string;
@@ -65,10 +65,13 @@ async function runLeasedShift(
   const lanes = options.lanes?.length ? options.lanes : (['sonar_public_test', 'lane_a_additive_test', 'lane_b_flaky_test'] as const);
   const flakySuites = lanes.includes('lane_b_flaky_test')
     ? [...new Set((options.flakySuites ?? DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES).map((suite) => suite.replaceAll('\\', '/')))] : [];
+  const run = openRun(stateDir, options.shiftId, durationMs, options.budgetUsd);
+  const { deadlineMs, startedAtMs } = run;
   const tools = buildCrewTools(
     {
       ...options,
       stateDir,
+      deadlineMs,
       repairDriver,
       tirionProviderProfile: options.tirionProviderProfile ?? 'claude_code',
       tirionModel: options.tirionModel ?? 'claude-haiku-4-5-20251001',
@@ -81,8 +84,6 @@ async function runLeasedShift(
   let watchState: ToolState | undefined;
   try {
     lease.verify(stateDir);
-    const run = openRun(stateDir, options.shiftId, durationMs, options.budgetUsd);
-    const { deadlineMs, startedAtMs } = run;
     const drift = Boolean(options.driftReceiptDirs?.length && options.driftUpstreamUrl && options.driftUpstreamRef);
     const extrasState = options.watch || drift || flakySuites.length ? new ToolState(stateDir) : undefined;
     watchState = extrasState;

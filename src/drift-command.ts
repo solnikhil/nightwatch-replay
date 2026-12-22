@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { runDriftLane, type DriftSubject } from './drift-lane.js';
@@ -14,6 +14,7 @@ import { resolveExecutable } from './executable-resolver.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
 import { verifyCommitBoundReceipt } from './receipt.js';
 import type { DriftOutcomeRecord } from './types.js';
+import { ProcessTreeRegistry } from './win-process-tree.js';
 
 export const SOURCE_LEDGER_FILE = 'nightwatch-ledger.sqlite';
 
@@ -22,10 +23,27 @@ export type DriftFetchFn = (params: {
   readonly gitDir: string;
   readonly url: string;
   readonly refspecs: readonly string[];
-}) => void;
+  readonly signal?: AbortSignal;
+}) => void | Promise<void>;
 
-export const gitFetch: DriftFetchFn = ({ gitDir, url, refspecs }) => {
-  runGit(['--git-dir', gitDir, 'fetch', '--no-tags', '--quiet', url, ...refspecs]);
+export const gitFetch: DriftFetchFn = async ({ gitDir, url, refspecs, signal }) => {
+  signal?.throwIfAborted();
+  const registry = new ProcessTreeRegistry();
+  let cleanup: Promise<void> | undefined;
+  const abort = () => { cleanup = registry.abort('drift-fetch-abort'); };
+  signal?.addEventListener('abort', abort, { once: true });
+  try {
+    const long = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
+    await new Promise<void>((resolve, reject) => {
+      const child = execFile(resolveExecutable('git'), [...long, '--git-dir', gitDir, 'fetch', '--no-tags', '--quiet', url, ...refspecs],
+        { windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (error) => error ? reject(error) : resolve());
+      registry.register(child);
+    });
+    signal?.throwIfAborted();
+  } finally {
+    signal?.removeEventListener('abort', abort);
+    await cleanup;
+  }
 };
 
 function runGit(args: readonly string[]): string {
@@ -205,18 +223,21 @@ export function ensureBareMirror(gitDir: string): void {
 }
 
 /** Fetches the upstream ref into the mirror and returns the commit it now points at. */
-export function fetchUpstreamHead(params: {
+export async function fetchUpstreamHead(params: {
   readonly gitDir: string;
   readonly upstreamUrl: string;
   readonly upstreamRef: string;
   readonly fetch?: DriftFetchFn;
-}): string {
+  readonly signal?: AbortSignal;
+}): Promise<string> {
   const fetchFn = params.fetch ?? gitFetch;
-  fetchFn({
+  await fetchFn({
     gitDir: params.gitDir,
     url: params.upstreamUrl,
     refspecs: [`+refs/heads/${params.upstreamRef}:${UPSTREAM_LOCAL_REF}`],
+    signal: params.signal,
   });
+  params.signal?.throwIfAborted();
   if (!hasCommit(params.gitDir, UPSTREAM_LOCAL_REF)) {
     throw new Error(`upstream ref ${params.upstreamRef} is not available after fetching ${params.upstreamUrl}`);
   }
@@ -227,12 +248,13 @@ export function fetchUpstreamHead(params: {
  * Brings the PR base and head commits of `loaded` into `gitDir` (from the source mirrors, else upstream).
  * PRs whose commits cannot be found are returned in `skipped`.
  */
-export function prepareDriftSubjects(params: {
+export async function prepareDriftSubjects(params: {
   readonly gitDir: string;
   readonly loaded: readonly LoadedSubject[];
   readonly upstreamUrl: string;
   readonly fetch?: DriftFetchFn;
-}): { readonly usable: LoadedSubject[]; readonly skipped: DriftSkippedSubject[] } {
+  readonly signal?: AbortSignal;
+}): Promise<{ readonly usable: LoadedSubject[]; readonly skipped: DriftSkippedSubject[] }> {
   const { gitDir } = params;
   const fetchFn = params.fetch ?? gitFetch;
   const skipped: DriftSkippedSubject[] = [];
@@ -241,14 +263,16 @@ export function prepareDriftSubjects(params: {
   const usable: LoadedSubject[] = [];
   let copied = 0;
   for (const s of params.loaded) {
+    params.signal?.throwIfAborted();
     const { subject } = s;
     const need = [subject.baseCommit, subject.headCommit];
     if (need.some((c) => !hasCommit(gitDir, c))) {
       const srcMirror = path.join(s.sourceStateDir, 'mirror.git');
       if (fs.existsSync(path.join(srcMirror, 'HEAD'))) {
         try {
-          fetchFn({ gitDir, url: srcMirror, refspecs: [`+refs/*:refs/nightwatch-src/${copied}/*`] });
+          await fetchFn({ gitDir, url: srcMirror, refspecs: [`+refs/*:refs/nightwatch-src/${copied}/*`], signal: params.signal });
         } catch {
+          params.signal?.throwIfAborted();
           // fall through to the remote fetch
         }
         copied += 1;
@@ -257,8 +281,9 @@ export function prepareDriftSubjects(params: {
     for (const c of need) {
       if (hasCommit(gitDir, c)) continue;
       try {
-        fetchFn({ gitDir, url: options.upstreamUrl, refspecs: [c] });
+        await fetchFn({ gitDir, url: options.upstreamUrl, refspecs: [c], signal: params.signal });
       } catch {
+        params.signal?.throwIfAborted();
         // reported below
       }
     }
@@ -286,7 +311,7 @@ export async function runDriftCommand(options: DriftCommandOptions): Promise<Dri
   fs.mkdirSync(stateDir, { recursive: true });
   const gitDir = path.join(stateDir, 'mirror.git');
   ensureBareMirror(gitDir);
-  const prepared = prepareDriftSubjects({
+  const prepared = await prepareDriftSubjects({
     gitDir,
     loaded: loaded.subjects,
     upstreamUrl: options.upstreamUrl,
@@ -294,7 +319,7 @@ export async function runDriftCommand(options: DriftCommandOptions): Promise<Dri
   });
   const usable = prepared.usable;
   const skipped = [...loaded.skipped, ...prepared.skipped];
-  const upstreamHead = fetchUpstreamHead({
+  const upstreamHead = await fetchUpstreamHead({
     gitDir,
     upstreamUrl: options.upstreamUrl,
     upstreamRef: options.upstreamRef,

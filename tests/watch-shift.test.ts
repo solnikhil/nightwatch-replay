@@ -253,6 +253,37 @@ describe('watch counts (pure)', () => {
 });
 
 describe('drift in the shift', () => {
+  it('passes deadline cancellation to an in-progress upstream fetch', async () => {
+    const stateDir = tmp('watch-fetch-abort-');
+    const ledger = new NightwatchLedgerStore(path.join(stateDir, 'nightwatch-ledger.sqlite'));
+    const abort = new AbortController();
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const { clock } = makeClock();
+    try {
+      const extras = new ShiftExtras({
+        stateDir, repoRoot: stateDir, shiftId: 'fetch-abort', ledger,
+        now: () => clock.t, deadlineMs: clock.t + HOUR, log: () => {},
+        receiptDirs: [stateDir], upstreamUrl: stateDir, upstreamRef: 'main',
+        currentCommit: () => 'x', shouldStop: () => false,
+        fetch: ({ signal }) => {
+          expect(signal).toBe(abort.signal);
+          entered();
+          return new Promise<void>((_, reject) => {
+            signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+          });
+        },
+      });
+      const initializing = extras.initDrift(abort.signal);
+      await started;
+      abort.abort();
+      await initializing;
+      expect(extras.snapshot.drift).toMatchObject({ fetches: 0, fetchFailures: 0, initialUpstreamHead: null });
+    } finally {
+      ledger.close();
+    }
+  });
+
   it('a PR opened during the shift joins the drift lane', () => {
     const up = makeUpstream();
     const stateDir = tmp('watch-state-join-');
