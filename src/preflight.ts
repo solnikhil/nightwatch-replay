@@ -43,6 +43,13 @@ export interface PreflightOptions {
   readonly publishMode?: PublishTargetMode;
   readonly githubPublishRepo?: string;
   readonly allowExistingStateDir?: boolean;
+  /** Drift lane and watch settings of the shift being checked. */
+  readonly driftReceiptDirs?: readonly string[];
+  readonly driftUpstreamUrl?: string;
+  readonly driftUpstreamRef?: string;
+  readonly watch?: boolean;
+  readonly watchIntervalMin?: number;
+  readonly runsDir?: string;
   readonly minDiskFreeGb?: number;
   readonly warnDiskFreeGb?: number;
   /** Injectable test seams (defaults use real host OS / network). */
@@ -760,6 +767,51 @@ function checkWindowsPowerSettings(
   };
 }
 
+/** Validates the drift lane, watch and runs-dir settings without fetching anything. */
+export function checkDriftWatchConfig(options: PreflightOptions): PreflightCheckItem[] {
+  const receipts = options.driftReceiptDirs ?? [];
+  const given = [receipts.length > 0, Boolean(options.driftUpstreamUrl), Boolean(options.driftUpstreamRef)];
+  const anyDrift = given.some(Boolean);
+  if (!anyDrift && !options.watch && !options.runsDir) return [];
+  const problems: string[] = [];
+  const details: string[] = [];
+  if (anyDrift && !given.every(Boolean)) {
+    problems.push('the drift lane needs --receipts, --upstream-url and --upstream-ref together');
+  }
+  for (const dir of receipts) {
+    if (!fs.existsSync(path.join(dir, 'nightwatch-ledger.sqlite'))) {
+      problems.push(`receipts directory ${dir} has no nightwatch-ledger.sqlite`);
+    }
+  }
+  if (options.watchIntervalMin !== undefined && !(options.watchIntervalMin > 0)) {
+    problems.push(`--watch-interval-min must be above 0 (got ${options.watchIntervalMin})`);
+  }
+  if (options.watch && !(anyDrift && given.every(Boolean))) {
+    details.push('--watch without a drift lane only reruns flaky suites and waits; no upstream fetches.');
+  }
+  if (options.runsDir) {
+    let probe = path.resolve(options.runsDir);
+    while (!fs.existsSync(probe) && path.dirname(probe) !== probe) probe = path.dirname(probe);
+    try {
+      fs.accessSync(probe, fs.constants.W_OK);
+    } catch {
+      problems.push(`--runs-dir ${options.runsDir} cannot be created (no write access to ${probe})`);
+    }
+  }
+  details.push(
+    `drift=${anyDrift && given.every(Boolean) ? 'on' : 'off'}, watch=${options.watch ? 'on' : 'off'}, interval=${options.watchIntervalMin ?? 15}min, runs-dir=${options.runsDir ?? 'none'}`,
+  );
+  return [
+    {
+      id: 'drift_watch_config',
+      label: 'Drift lane and watch settings',
+      status: problems.length > 0 ? 'fail' : 'pass',
+      summary: problems.length > 0 ? problems.join('; ') : 'drift, watch and runs-dir settings are consistent.',
+      details,
+    },
+  ];
+}
+
 /**
  * Runs all unattended-shift preflight checks (read-only; never changes OS power settings
  * and never spends Tirion budget or creates PRs).
@@ -780,6 +832,7 @@ export async function runPreflightChecks(options: PreflightOptions): Promise<Pre
     ...checkStateDirAndLock(options),
     checkOrphanedTirionProcesses(platform, execFn),
     checkBudgetConfig(options),
+    ...checkDriftWatchConfig(options),
   ];
 
   const power = checkWindowsPowerSettings(platform, execFn);
