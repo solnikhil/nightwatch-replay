@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CrewBudget } from '../src/crew/budget.js';
-import { runController } from '../src/crew/controller.js';
+import { runController, StepFailure } from '../src/crew/controller.js';
 import { CrewJournal, JournalBusyError, JournalStepError } from '../src/crew/journal.js';
 import { LeaseHeldError, RunLease } from '../src/crew/lease.js';
 import { CrewMailbox } from '../src/crew/mailbox.js';
@@ -248,7 +248,7 @@ describe('controller', () => {
   it('finishes (Reporter) even when a step throws', async () => {
     let finished = false;
     const result = await runController(
-      { stateDir: tmp(), owner: 'c', deadlineMs: Date.now() + 5000, graceMs: 0 },
+      { stateDir: tmp(), owner: 'c', deadlineMs: Date.now() + 5000, graceMs: 0, maxConsecutiveFailures: 1 },
       {
         step: () => Promise.reject(new Error('role crashed')),
         finish: () => void (finished = true),
@@ -256,6 +256,31 @@ describe('controller', () => {
     );
     expect(result).toMatchObject({ reason: 'step_error', error: 'role crashed' });
     expect(finished).toBe(true);
+  });
+
+  it('keeps going after one bad job and stops only after N failures in a row', async () => {
+    let calls = 0;
+    const seen: Array<[string, string, boolean]> = [];
+    const result = await runController(
+      { stateDir: tmp(), owner: 'c', deadlineMs: Date.now() + 5000, graceMs: 0, maxConsecutiveFailures: 3, errorBackoffMs: 1 },
+      {
+        step: async () => {
+          calls++;
+          if (calls === 2) return true;
+          throw new StepFailure('fixer', `job${calls}`, 'bad job');
+        },
+        onStepError: (f) => void seen.push([f.role, f.jobId, f.giveUp]),
+        finish: () => undefined,
+      },
+    );
+    expect(result.reason).toBe('step_error');
+    expect(calls).toBe(5);
+    expect(seen).toEqual([
+      ['fixer', 'job1', false],
+      ['fixer', 'job3', false],
+      ['fixer', 'job4', false],
+      ['fixer', 'job5', true],
+    ]);
   });
 
   it('a second controller on the same state dir exits with LeaseHeldError and runs nothing', async () => {
