@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DurableRunRecord } from '@future-agi/omega-core';
+import { inferLegacyEvidenceKind } from './evidence-freezer.js';
 import {
   fetchGitHubPrHeadState,
   promoteGitHubDraftPrIfReady,
@@ -14,10 +15,14 @@ import type { NineAmReportData } from './report-html.js';
 import type {
   CommitBoundReceipt,
   DifferentialReplayResult,
+  EvidenceKind,
   FrozenEvidenceBundle,
   HumanDecisionAuditRecord,
+  MinimizationProvenance,
+  MinimizationStatus,
   PrCandidateRecord,
   RepairAttemptRecord,
+  S8786ProbeMode,
   ShiftHeartbeatRecord,
   ShiftRunRecord,
   SonarFullRankingReport,
@@ -118,6 +123,8 @@ export interface ShiftSummary {
     readonly verifiedRuns: number;
     readonly failedOrIncompleteRuns: number;
     readonly verifiedCandidates: number;
+    readonly behavioralReplayCandidates: number;
+    readonly staticRecheckCandidates: number;
     readonly readyForApproval: number;
     readonly needsReviewOrBlocked: number;
     readonly failureEventsCount: number;
@@ -152,6 +159,7 @@ export interface MorningCandidateCard {
   readonly priorityRank: number;
   readonly priorityBucket: 'action_needed' | 'review_or_blocked' | 'decided';
   readonly priorityReason: string;
+  readonly evidenceKind: EvidenceKind;
   readonly supersededByRunId: string | null;
   readonly finding: {
     readonly findingId: string;
@@ -168,6 +176,9 @@ export interface MorningCandidateCard {
   };
   readonly minimization: {
     readonly available: boolean;
+    readonly status: MinimizationStatus;
+    readonly notApplicableReason: string | null;
+    readonly probeMode: S8786ProbeMode | null;
     readonly strategy: string | null;
     readonly seedInput: string | null;
     readonly minimalInput: string | null;
@@ -962,6 +973,12 @@ function collectFailedReplayEntries(
   const out: RejectedAttemptEntry[] = [];
   for (const rpl of snap.replays) {
     if (rpl.differentialVerdict === 'fixed') continue;
+    const kind = inferLegacyEvidenceKind({
+      evidenceKind: rpl.evidenceKind,
+      findingId: findingByRun.get(rpl.runId) ?? null,
+      replayOutput: rpl.base.independentEvidenceOutput,
+    });
+    const isBehavioral = kind === 'behavioral_replay';
     out.push({
       id: `${snap.stateLabel}:${rpl.runId}:replay-${rpl.replayId}`,
       runId: rpl.runId,
@@ -969,9 +986,11 @@ function collectFailedReplayEntries(
       findingId: findingByRun.get(rpl.runId) ?? null,
       attemptIndex: null,
       category: 'replay_failed',
-      categoryLabel: 'Differential Replay Rejected',
+      categoryLabel: isBehavioral ? 'Differential Replay Rejected' : 'Static Re-check Rejected',
       status: rpl.differentialVerdict,
-      rootCause: `Replay ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base reproduced=${!rpl.base.independentEvidencePassed}, head fixed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`,
+      rootCause: isBehavioral
+        ? `Replay ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base reproduced=${!rpl.base.independentEvidencePassed}, head fixed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`
+        : `Static re-check ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base construct present=${!rpl.base.independentEvidencePassed}, head construct removed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`,
       costUsd: null,
       timestamp: rpl.executedAt,
       tirionSessionId: null,
@@ -1114,8 +1133,89 @@ function evaluateApprovalEligibility(params: {
   return { canApprove: blockers.length === 0, blockers };
 }
 
+function isLegacyProxyMinimization(min: MinimizationProvenance | null | undefined): boolean {
+  if (!min) return false;
+  if ((min.strategy as string) === 'binary_search_string_length') return true;
+  if (
+    min.seedInput === '30000' &&
+    typeof min.baseObservedFailure === 'string' &&
+    min.baseObservedFailure.includes('"repeatCount"') &&
+    min.baseObservedFailure.includes('"threshold":10')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function buildCardMinimization(min: MinimizationProvenance | null): MorningCandidateCard['minimization'] {
+  if (!min) {
+    return {
+      available: false,
+      status: 'not_applicable',
+      notApplicableReason: null,
+      probeMode: null,
+      strategy: null,
+      seedInput: null,
+      minimalInput: null,
+      boundaryNeighbor: null,
+      evaluationsCount: null,
+      pathConfirmed: null,
+      pathLinesHit: [],
+      baseObservedFailure: null,
+    };
+  }
+  if (isLegacyProxyMinimization(min)) {
+    return {
+      available: false,
+      status: 'not_applicable',
+      notApplicableReason:
+        'Discarded legacy proxy-timing record (verifier 0.1.0); value was produced by a synthetic loop, not target repository code.',
+      probeMode: null,
+      strategy: 'not_applicable',
+      seedInput: null,
+      minimalInput: null,
+      boundaryNeighbor: null,
+      evaluationsCount: null,
+      pathConfirmed: null,
+      pathLinesHit: min.pathLinesHit ?? [],
+      baseObservedFailure: null,
+    };
+  }
+  if (min.status === 'not_applicable' || min.strategy === 'not_applicable') {
+    return {
+      available: false,
+      status: 'not_applicable',
+      notApplicableReason: redactSecrets(min.notApplicableReason ?? min.oracleDescription),
+      probeMode: min.probeMode ?? null,
+      strategy: 'not_applicable',
+      seedInput: null,
+      minimalInput: null,
+      boundaryNeighbor: null,
+      evaluationsCount: 0,
+      pathConfirmed: false,
+      pathLinesHit: min.pathLinesHit ?? [],
+      baseObservedFailure: null,
+    };
+  }
+  return {
+    available: true,
+    status: 'minimized',
+    notApplicableReason: null,
+    probeMode: min.probeMode ?? null,
+    strategy: min.strategy,
+    seedInput: min.seedInput,
+    minimalInput: min.minimalInput,
+    boundaryNeighbor: min.minimalBoundaryNeighbor,
+    evaluationsCount: min.evaluationsCount,
+    pathConfirmed: min.pathConfirmed,
+    pathLinesHit: min.pathLinesHit ?? [],
+    baseObservedFailure: min.baseObservedFailure ? redactSecrets(min.baseObservedFailure) : null,
+  };
+}
+
 function resolvePriorityBucket(params: {
   readonly canApprove: boolean;
+  readonly evidenceKind: EvidenceKind;
   readonly latestDecision: HumanDecisionAuditRecord | null;
   readonly prCandidate: PrCandidateRecord | null;
   readonly receipt: CommitBoundReceipt;
@@ -1128,9 +1228,15 @@ function resolvePriorityBucket(params: {
     return { bucket: 'decided', reason: 'Rejected by human — PR kept in draft.' };
   }
   if (params.canApprove) {
+    if (params.evidenceKind === 'behavioral_replay') {
+      return {
+        bucket: 'action_needed',
+        reason: 'Ready for 9 AM decision: behavioral replay fixed, receipt valid, Sonar PR gate OK & SHA-bound.',
+      };
+    }
     return {
       bucket: 'action_needed',
-      reason: 'Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK & SHA-bound.',
+      reason: 'Ready for 9 AM decision: static re-check: flagged construct removed; public tests pass; Sonar gate OK & SHA-bound.',
     };
   }
   if (!params.receiptValid) {
@@ -1198,8 +1304,16 @@ function buildCandidateCard(params: {
     latestDecision: latestFinalDecision,
   });
 
+  const evidenceKind = inferLegacyEvidenceKind({
+    evidenceKind: receipt.evidenceKind ?? latestReplay?.evidenceKind ?? evidence?.evidenceKind,
+    ruleId: finding?.ruleId ?? min?.ruleId ?? null,
+    findingId: finding?.findingId ?? receipt.findingId,
+    replayOutput: latestReplay?.base.independentEvidenceOutput ?? null,
+  });
+
   const priority = resolvePriorityBucket({
     canApprove: approvalEligibility.canApprove,
+    evidenceKind,
     latestDecision: latestFinalDecision,
     prCandidate,
     receipt,
@@ -1222,6 +1336,7 @@ function buildCandidateCard(params: {
     priorityRank: 0,
     priorityBucket: priority.bucket,
     priorityReason: priority.reason,
+    evidenceKind,
     supersededByRunId: null,
     finding: {
       findingId: finding?.findingId ?? receipt.findingId,
@@ -1236,17 +1351,7 @@ function buildCandidateCard(params: {
       relatedIssueCount: finding?.relatedSonarIssueKeys?.length ?? 0,
       sonarIssueUrl: finding?.sonarIssueUrl ?? null,
     },
-    minimization: {
-      available: min !== null,
-      strategy: min?.strategy ?? null,
-      seedInput: min?.seedInput ?? null,
-      minimalInput: min?.minimalInput ?? null,
-      boundaryNeighbor: min?.minimalBoundaryNeighbor ?? null,
-      evaluationsCount: min?.evaluationsCount ?? null,
-      pathConfirmed: min?.pathConfirmed ?? null,
-      pathLinesHit: min?.pathLinesHit ?? [],
-      baseObservedFailure: min?.baseObservedFailure ? redactSecrets(min.baseObservedFailure) : null,
-    },
+    minimization: buildCardMinimization(min),
     replay: {
       available: latestReplay !== null,
       replayId: latestReplay?.replayId ?? null,
@@ -1449,6 +1554,8 @@ export async function buildMorningReport(
       verifiedRuns,
       failedOrIncompleteRuns,
       verifiedCandidates: verifiedCards.length,
+      behavioralReplayCandidates: decisionQueue.filter((c) => c.evidenceKind === 'behavioral_replay').length,
+      staticRecheckCandidates: decisionQueue.filter((c) => c.evidenceKind === 'static_recheck').length,
       readyForApproval: decisionQueue.filter((c) => c.priorityBucket === 'action_needed').length,
       needsReviewOrBlocked: decisionQueue.filter((c) => c.priorityBucket === 'review_or_blocked')
         .length,

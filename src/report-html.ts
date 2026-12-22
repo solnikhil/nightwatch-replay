@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DurableRunCheckpoint } from '@future-agi/omega-core';
+import { inferLegacyEvidenceKind } from './evidence-freezer.js';
 import type {
   AnalysisResult,
   CommitBoundReceipt,
@@ -41,6 +42,13 @@ function shortSha(sha: string | null | undefined): string {
 }
 
 export function renderNineAmHtmlReport(data: NineAmReportData): string {
+  const evidenceKind = inferLegacyEvidenceKind({
+    evidenceKind: data.receipt.evidenceKind ?? data.replay.evidenceKind ?? data.evidence.evidenceKind,
+    ruleId: data.analysis.selectedFinding.ruleId,
+    findingId: data.analysis.selectedFinding.findingId,
+    replayOutput: data.replay.base.independentEvidenceOutput,
+  });
+  const isBehavioral = evidenceKind === 'behavioral_replay';
   const verdictOk = data.replay.differentialVerdict === 'fixed';
   const badgeClass = verdictOk ? 'badge-pass' : 'badge-fail';
   const prBadgeClass = data.prCandidate.prState === 'ready' ? 'badge-pass' : 'badge-draft';
@@ -100,10 +108,10 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
         <td><code>${esc(r.replayId)}</code></td>
         <td>${esc(r.executedAt)}</td>
         <td><code>${esc(shortSha(r.baseCommit))}</code> -> <code>${esc(shortSha(r.headCommit))}</code></td>
-        <td>${r.base.independentEvidencePassed ? 'PASS (unexpected)' : 'FAIL (reproduced)'}</td>
-        <td>${r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL'}</td>
+        <td>${isBehavioral ? (r.base.independentEvidencePassed ? 'PASS (unexpected)' : 'FAIL (reproduced)') : (r.base.independentEvidencePassed ? 'NOT FOUND' : 'FLAGGED CONSTRUCT PRESENT')}</td>
+        <td>${isBehavioral ? (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') : (r.head.independentEvidencePassed ? 'CONSTRUCT REMOVED' : 'STILL PRESENT')}</td>
         <td>${r.head.publicTestsPassed ? 'PASS' : 'FAIL'}</td>
-        <td><span class="pill ${r.differentialVerdict === 'fixed' ? 'badge-pass' : 'badge-fail'}">${esc(r.differentialVerdict)}</span></td>
+        <td><span class="pill ${r.differentialVerdict === 'fixed' ? 'badge-pass' : 'badge-fail'}">${esc(isBehavioral ? r.differentialVerdict : (r.differentialVerdict === 'fixed' ? 'static_recheck_ok' : r.differentialVerdict))}</span></td>
       </tr>`,
     )
     .join('\n');
@@ -219,9 +227,9 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
 
     <div class="grid">
       <div class="card">
-        <div class="metric-label">Differential Replay</div>
-        <div class="metric-val"><span id="verdict-pill" class="pill ${badgeClass}">${esc(data.replay.differentialVerdict)}</span></div>
-        <div class="subtitle">Base FAIL -> Head PASS</div>
+        <div class="metric-label">${isBehavioral ? 'Behavioral Differential Replay' : 'Static Re-check Verification'}</div>
+        <div class="metric-val"><span id="verdict-pill" class="pill ${badgeClass}">${esc(isBehavioral ? data.replay.differentialVerdict : (verdictOk ? 'static re-check OK' : data.replay.differentialVerdict))}</span></div>
+        <div class="subtitle">${isBehavioral ? 'Evidence kind: behavioral_replay · Base FAIL -> Head PASS' : `Evidence kind: static_recheck · flagged construct removed; public tests ${data.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${data.sonar.status === 'passed' ? 'OK' : data.sonar.status}`}</div>
       </div>
       <div class="card">
         <div class="metric-label">PR Candidate State</div>
@@ -329,16 +337,16 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
     }
 
     <div class="card section">
-      <h2>Differential Replay Matrix</h2>
+      <h2>${isBehavioral ? 'Differential Replay Matrix' : 'Static Re-check Matrix'}</h2>
       <table>
         <thead>
-          <tr><th>Commit</th><th>Role</th><th>Frozen Independent Evidence</th><th>Public Protected Tests (TZ=UTC)</th><th>Additive Tests</th><th>Duration</th></tr>
+          <tr><th>Commit</th><th>Role</th><th>${isBehavioral ? 'Frozen Independent Evidence' : 'Static Construct Check'}</th><th>Public Protected Tests (TZ=UTC)</th><th>Additive Tests</th><th>Duration</th></tr>
         </thead>
         <tbody>
           <tr>
             <td><code>${esc(shortSha(data.replay.baseCommit))}</code></td>
             <td><strong>BASE</strong></td>
-            <td><span class="pill ${data.replay.base.independentEvidencePassed ? 'badge-warn' : 'badge-fail'}">${data.replay.base.independentEvidencePassed ? 'PASS' : 'FAIL (Reproduced)'}</span></td>
+            <td><span class="pill ${data.replay.base.independentEvidencePassed ? 'badge-warn' : (isBehavioral ? 'badge-fail' : 'badge-warn')}">${isBehavioral ? (data.replay.base.independentEvidencePassed ? 'PASS' : 'FAIL (Reproduced)') : (data.replay.base.independentEvidencePassed ? 'NOT FOUND' : 'FLAGGED CONSTRUCT PRESENT')}</span></td>
             <td><span class="pill ${data.replay.base.publicTestsPassed ? 'badge-pass' : 'badge-fail'}">${data.replay.base.publicTestsPassed ? 'PASS' : 'FAIL'}</span></td>
             <td>n/a</td>
             <td>${data.replay.base.durationMs} ms</td>
@@ -346,7 +354,7 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
           <tr>
             <td><code>${esc(shortSha(data.replay.headCommit))}</code></td>
             <td><strong>HEAD</strong></td>
-            <td><span class="pill ${data.replay.head.independentEvidencePassed ? 'badge-pass' : 'badge-fail'}">${data.replay.head.independentEvidencePassed ? 'PASS (Fixed)' : 'FAIL'}</span></td>
+            <td><span class="pill ${data.replay.head.independentEvidencePassed ? 'badge-pass' : 'badge-fail'}">${isBehavioral ? (data.replay.head.independentEvidencePassed ? 'PASS (Fixed)' : 'FAIL') : (data.replay.head.independentEvidencePassed ? 'CONSTRUCT REMOVED' : 'STILL PRESENT')}</span></td>
             <td><span class="pill ${data.replay.head.publicTestsPassed ? 'badge-pass' : 'badge-fail'}">${data.replay.head.publicTestsPassed ? 'PASS' : 'FAIL'}</span></td>
             <td><span class="pill ${data.replay.head.additiveTestsPassed ? 'badge-pass' : 'badge-fail'}">${data.replay.head.additiveTestsRun.length} (${data.replay.head.additiveTestsPassed ? 'PASS' : 'FAIL'})</span></td>
             <td>${data.replay.head.durationMs} ms</td>
@@ -376,8 +384,12 @@ ${esc(data.replay.head.independentEvidenceOutput)}</pre>
         ? `<div class="card section">
       <h2>Automatic Input Minimization Provenance</h2>
       <div class="kv-grid">
+        <div class="kv-key">Status</div><div>${esc(data.evidence.minimization.status ?? (data.evidence.minimization.strategy === 'not_applicable' ? 'not_applicable' : 'minimized'))}</div>
         <div class="kv-key">Strategy</div><div>${esc(data.evidence.minimization.strategy)}</div>
-        <div class="kv-key">Seed Input</div><div><code>${esc(data.evidence.minimization.seedInput)}</code></div>
+        ${
+          data.evidence.minimization.status === 'not_applicable' || data.evidence.minimization.strategy === 'not_applicable'
+            ? `<div class="kv-key">Reason</div><div>${esc(data.evidence.minimization.notApplicableReason ?? data.evidence.minimization.oracleDescription)}</div>`
+            : `<div class="kv-key">Seed Input</div><div><code>${esc(data.evidence.minimization.seedInput)}</code></div>
         <div class="kv-key">Minimal Input</div><div><code>${esc(data.evidence.minimization.minimalInput)}</code></div>
         <div class="kv-key">Minimal Boundary Neighbor</div><div><code>${esc(data.evidence.minimization.minimalBoundaryNeighbor || 'n/a')}</code></div>
         <div class="kv-key">Evaluations Count</div><div>${data.evidence.minimization.evaluationsCount}</div>
@@ -386,7 +398,8 @@ ${esc(data.replay.head.independentEvidenceOutput)}</pre>
         <div class="kv-key">Oracle Description</div><div>${esc(data.evidence.minimization.oracleDescription)}</div>
         <div class="kv-key">Base Observed Failure</div><div>${esc(data.evidence.minimization.baseObservedFailure)}</div>
         <div class="kv-key">Expected Oracle Contract</div><div>${esc(data.evidence.minimization.expectedOracleContract)}</div>
-        <div class="kv-key">Duration (ms)</div><div>${data.evidence.minimization.durationMs}</div>
+        <div class="kv-key">Duration (ms)</div><div>${data.evidence.minimization.durationMs}</div>`
+        }
       </div>
     </div>`
         : ''
@@ -467,15 +480,18 @@ ${esc(data.replay.head.independentEvidenceOutput)}</pre>
               throw new Error(data.error || ('HTTP ' + resp.status));
             }
             const r = data.replay;
-            liveTitle.textContent = 'Live Replay Complete — Verdict: ' + r.differentialVerdict.toUpperCase();
+            const isBeh = (r.evidenceKind || ${JSON.stringify(evidenceKind)}) === 'behavioral_replay';
+            liveTitle.textContent = (isBeh ? 'Live Replay Complete — Verdict: ' : 'Live Static Re-check Complete — Verdict: ') + r.differentialVerdict.toUpperCase();
             liveStatus.textContent =
               'Replay ID ' + r.replayId +
+              ' | Kind: ' + (r.evidenceKind || ${JSON.stringify(evidenceKind)}) +
               ' | Receipt Valid: ' + String(data.receiptVerification.valid) +
-              ' | Base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
-              ' | Head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
+              ' | Base: ' + (isBeh ? (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') : (r.base.independentEvidencePassed ? 'NOT FOUND' : 'FLAGGED CONSTRUCT PRESENT')) +
+              ' | Head: ' + (isBeh ? (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') : (r.head.independentEvidencePassed ? 'CONSTRUCT REMOVED' : 'STILL PRESENT')) +
               ' | Public Tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL');
             liveOutput.textContent = JSON.stringify({
               replayId: r.replayId,
+              evidenceKind: r.evidenceKind || ${JSON.stringify(evidenceKind)},
               verdict: r.differentialVerdict,
               receiptValid: data.receiptVerification.valid,
               baseEvidenceExitCode: r.base.independentEvidenceExitCode,
@@ -490,10 +506,10 @@ ${esc(data.replay.head.independentEvidenceOutput)}</pre>
                 '<td><code>' + r.replayId + '</code></td>' +
                 '<td>' + r.executedAt + '</td>' +
                 '<td><code>' + r.baseCommit.slice(0, 12) + '</code> -&gt; <code>' + r.headCommit.slice(0, 12) + '</code></td>' +
-                '<td>' + (r.base.independentEvidencePassed ? 'PASS (unexpected)' : 'FAIL (reproduced)') + '</td>' +
-                '<td>' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') + '</td>' +
+                '<td>' + (isBeh ? (r.base.independentEvidencePassed ? 'PASS (unexpected)' : 'FAIL (reproduced)') : (r.base.independentEvidencePassed ? 'NOT FOUND' : 'FLAGGED CONSTRUCT PRESENT')) + '</td>' +
+                '<td>' + (isBeh ? (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') : (r.head.independentEvidencePassed ? 'CONSTRUCT REMOVED' : 'STILL PRESENT')) + '</td>' +
                 '<td>' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL') + '</td>' +
-                '<td><span class="pill ' + (r.differentialVerdict === 'fixed' ? 'badge-pass' : 'badge-fail') + '">' + r.differentialVerdict + '</span></td>';
+                '<td><span class="pill ' + (r.differentialVerdict === 'fixed' ? 'badge-pass' : 'badge-fail') + '">' + (isBeh ? r.differentialVerdict : (r.differentialVerdict === 'fixed' ? 'static_recheck_ok' : r.differentialVerdict)) + '</span></td>';
               historyBody.prepend(tr);
             }
           } catch (err) {

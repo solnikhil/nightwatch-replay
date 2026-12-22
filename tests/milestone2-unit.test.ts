@@ -1066,9 +1066,9 @@ describe('minimizeIndependentInput – S2871 ddmin array', () => {
   );
 });
 
-describe('minimizeIndependentInput – S8786 fallback strategy', () => {
+describe('minimizeIndependentInput – S8786 real super-linear growth probe', () => {
   test(
-    'returns binary_search_string_length strategy',
+    'measures real super-linear growth against exported target function without proxy oracle',
     async () => {
       const repoRoot = makeTempDir('minimizer-s8786-');
       fs.mkdirSync(path.join(repoRoot, 'src', 'lib'), { recursive: true });
@@ -1112,7 +1112,11 @@ describe('minimizeIndependentInput – S8786 fallback strategy', () => {
         timeoutMs: 60000,
       });
 
-      expect(result.strategy).toBe('binary_search_string_length');
+      expect(result.status).toBe('minimized');
+      expect(result.strategy).toBe('s8786_superlinear_growth');
+      expect(result.probeMode).toBe('target_function');
+      expect(result.s8786Growth?.superLinear).toBe(true);
+      expect(result.s8786Growth?.regexLiteral).toBe('/^(a+)+$/');
     },
     90000,
   );

@@ -1,4 +1,8 @@
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { resolveExecutable } from './executable-resolver.js';
 import { redactSecrets } from './isolation.js';
 
@@ -529,4 +533,54 @@ export function promoteGitHubDraftPrIfReady(params: {
     promoted: true,
     reason: 'Promoted draft PR to ready after SHA-bound Sonar + replay verification.',
   };
+}
+
+/**
+ * Updates ONLY the body of an existing PR on an allowlisted fork using `--body-file`.
+ * Never closes, reopens, promotes, or changes title/branch/commits.
+ */
+export function updateGitHubPrBody(params: {
+  readonly repoFullName: string;
+  readonly prNumber: number;
+  readonly bodyMarkdown: string;
+  readonly allowedRepos?: ReadonlySet<string>;
+  readonly ghRunner?: (args: string[], cwd: string) => string;
+  readonly cwd?: string;
+}): void {
+  const { repoFullName, prNumber, bodyMarkdown, allowedRepos } = params;
+  const ghRunner = params.ghRunner ?? makeDefaultGhRunner();
+  const cwd = params.cwd ?? process.cwd();
+
+  assertAllowedPublishTarget(repoFullName, allowedRepos);
+
+  const tmpFile = path.join(
+    os.tmpdir(),
+    `nightwatch-pr-body-${prNumber}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.md`,
+  );
+  try {
+    fs.writeFileSync(tmpFile, redactSecrets(bodyMarkdown), 'utf8');
+    try {
+      ghRunner(
+        ['pr', 'edit', String(prNumber), '--repo', repoFullName, '--body-file', tmpFile],
+        cwd,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.includes('read:project')) {
+        throw err;
+      }
+      // Classic OAuth tokens with `repo` scope lack GraphQL `read:project` required by `gh pr edit`;
+      // fall back to REST PATCH updating only the PR body field.
+      ghRunner(
+        ['api', '--method', 'PATCH', `repos/${repoFullName}/pulls/${prNumber}`, '-F', `body=@${tmpFile}`],
+        cwd,
+      );
+    }
+  } finally {
+    try {
+      fs.unlinkSync(tmpFile);
+    } catch {
+      // best-effort cleanup
+    }
+  }
 }

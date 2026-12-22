@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifyFrozenEvidenceIntegrity } from './evidence-freezer.js';
+import { inferLegacyEvidenceKind, verifyFrozenEvidenceIntegrity } from './evidence-freezer.js';
 import {
   assertEvidenceOutsideWorktree,
   buildIsolatedWorkerEnv,
@@ -444,10 +444,17 @@ export async function runDifferentialReplay(params: {
       executedAt: now,
     });
 
+    const evidenceKind = inferLegacyEvidenceKind({
+      evidenceKind: params.evidence.evidenceKind,
+      findingId: params.evidence.findingId,
+      ruleId: params.evidence.minimization?.ruleId ?? null,
+    });
+
     return {
       replayId,
       runId: params.runId,
       verifierVersion: VERIFIER_VERSION,
+      evidenceKind,
       baseCommit: params.baseCommit,
       headCommit: params.headCommit,
       evidenceSha256: params.evidence.evidenceSha256,
@@ -526,10 +533,18 @@ export async function runDifferentialReplay(params: {
     differentialVerdict = 'fixed';
   }
 
+  const evidenceKind = inferLegacyEvidenceKind({
+    evidenceKind: params.evidence.evidenceKind,
+    findingId: params.evidence.findingId,
+    ruleId: params.evidence.minimization?.ruleId ?? null,
+    replayOutput: base.independentEvidenceOutput,
+  });
+
   return {
     replayId,
     runId: params.runId,
     verifierVersion: VERIFIER_VERSION,
+    evidenceKind,
     baseCommit: params.baseCommit,
     headCommit: params.headCommit,
     evidenceSha256: params.evidence.evidenceSha256,
