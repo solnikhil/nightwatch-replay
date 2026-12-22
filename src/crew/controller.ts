@@ -70,6 +70,8 @@ export interface ControllerConfig {
 export interface ControllerHandlers {
   /** One unit of work. True when it did something, false when idle, 'waiting' when it only waited for work to come. */
   step(ctx: StepContext): Promise<boolean | 'waiting'>;
+  /** Accounts for time spent in controller waits, including failure backoff. */
+  trackIdle?(wait: () => Promise<boolean>): Promise<boolean>;
   /** Called once when STOP is seen, so the caller can kill the current process tree and release claims. */
   onStop?(reason: StopReason): Promise<void> | void;
   /** Called after every failed step. */
@@ -121,7 +123,7 @@ export async function runController(config: ControllerConfig, handlers: Controll
   heartbeat.unref();
   stopWatch.unref();
 
-  const sleep = async (ms: number): Promise<boolean> => {
+  const wait = async (ms: number): Promise<boolean> => {
     const end = now() + ms;
     while (now() < end) {
       if (abort.signal.aborted || stopFileReason(stopFile) !== null) return false;
@@ -129,6 +131,7 @@ export async function runController(config: ControllerConfig, handlers: Controll
     }
     return !abort.signal.aborted;
   };
+  const sleep = (ms: number): Promise<boolean> => handlers.trackIdle ? handlers.trackIdle(() => wait(ms)) : wait(ms);
 
   try {
     log?.write('controller', '-', 'start', `owner ${config.owner}, deadline ${new Date(config.deadlineMs).toISOString()}`);
