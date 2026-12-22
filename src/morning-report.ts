@@ -35,6 +35,13 @@ import type {
   WorkLane,
 } from './types.js';
 
+import {
+  loadMorningDriftAndTime,
+  type MorningDriftSection,
+  type MorningTimeAccounting,
+  type MorningWatchFlaky,
+} from './morning-drift.js';
+
 export interface MorningReportBuildOptions {
   readonly stateDir: string;
   readonly extraStateDirs?: readonly string[];
@@ -317,6 +324,11 @@ export interface MorningReportData {
   readonly decisionQueue: readonly MorningCandidateCard[];
   readonly flakyDiagnoses: readonly FlakyDiagnosisRecord[];
   readonly rejectedAttempts: readonly RejectedAttemptEntry[];
+  /** Present only when drift outcomes were recorded in the primary state directory. */
+  readonly drift?: MorningDriftSection;
+  /** Present only when the shift recorded its time accounting. */
+  readonly timeAccounting?: MorningTimeAccounting;
+  readonly watchFlaky?: MorningWatchFlaky;
 }
 
 interface StateDirSnapshot {
@@ -1639,6 +1651,7 @@ export async function buildMorningReport(
     stateSources: snapshots.map((s) => s.stateLabel),
   };
 
+  const extra = loadMorningDriftAndTime(path.resolve(options.stateDir));
   return {
     schemaVersion: 1,
     generatedAt: options.generatedAt ?? new Date().toISOString(),
@@ -1646,6 +1659,9 @@ export async function buildMorningReport(
     decisionQueue,
     flakyDiagnoses,
     rejectedAttempts,
+    ...(extra.drift ? { drift: extra.drift } : {}),
+    ...(extra.timeAccounting ? { timeAccounting: extra.timeAccounting } : {}),
+    ...(extra.watchFlaky ? { watchFlaky: extra.watchFlaky } : {}),
   };
 }
 
