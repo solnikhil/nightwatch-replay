@@ -7,8 +7,8 @@ import { record, recorded, type Finding, type JobRecord, type Outgoing, type Rol
 export interface ScoutTools {
   listFindings(signal: AbortSignal): Promise<{ repoBase: string; findings: readonly Finding[] }>;
   diagnoseFlaky?(detection: FlakyDetectionResult, runId: string, signal: AbortSignal): Promise<FlakyDiagnosis>;
-  /** The open PR already covering this finding, whoever opened it, or null. */
-  openPrFor(finding: Finding): Promise<{ pr: number } | null>;
+  /** Load one snapshot, then match any number of findings locally. */
+  openPrLookup(): Promise<(finding: Finding) => { pr: number } | null>;
 }
 
 export const jobIdFor = (finding: Finding): string =>
@@ -22,6 +22,7 @@ type ScoutContext = RoleContext & {
   readonly runId: string;
   readonly maxJobs: number;
   readonly note: (jobId: string, text: string) => void;
+  readonly report?: (result: string) => void;
 };
 
 async function select(context: ScoutContext, detected?: JobRecord): Promise<JobRecord[]> {
@@ -29,7 +30,10 @@ async function select(context: ScoutContext, detected?: JobRecord): Promise<JobR
   const jobs = rows.filter((row) => row.stepId === 'job');
   const admitted = await Promise.all(jobs.map(({ jobId }) => recorded<{ runId?: string }>(context, jobId, 'job')));
   const slots = context.maxJobs - admitted.filter((job) => job?.runId === context.runId).length;
-  if (slots <= 0) return [];
+  if (slots <= 0) {
+    if (!detected) context.report?.('admission cap reached; no scan');
+    return [];
+  }
   const { repoBase, findings } = detected ? { repoBase: detected.repoBase, findings: [detected.finding] }
     : await context.tools.listFindings(context.signal);
   // A diagnosis survives a full admission cap. Reconsider it on a future tick at the same commit.
@@ -39,11 +43,13 @@ async function select(context: ScoutContext, detected?: JobRecord): Promise<JobR
     : [];
   const seen = new Set(jobs.map(({ jobId }) => jobId));
   const batch: JobRecord[] = [];
+  let openPrFor: Awaited<ReturnType<ScoutTools['openPrLookup']>> | undefined;
   for (const finding of [...deferred.flatMap((d) => d?.job?.repoBase === repoBase ? [d.job.finding] : []), ...findings]) {
     if (batch.length >= slots) break;
     const jobId = jobIdFor(finding);
     if (seen.has(jobId) || await recorded(context, jobId, 'published')) continue;
-    const open = await context.tools.openPrFor(finding);
+    openPrFor ??= await context.tools.openPrLookup();
+    const open = openPrFor(finding);
     if (open) {
       context.note(jobId, `open PR #${open.pr} already covers ${finding.findingId}; nothing spent`);
       continue;
@@ -51,6 +57,7 @@ async function select(context: ScoutContext, detected?: JobRecord): Promise<JobR
     seen.add(jobId);
     batch.push({ finding, repoBase });
   }
+  if (!detected) context.report?.(`found ${findings.length} Sonar candidate(s); admitted ${batch.length}`);
   return batch;
 }
 
@@ -72,11 +79,14 @@ export async function handle(
       if (!diagnosis) {
         diagnosis = await diagnose(message.detection, context.runId, context.signal);
         await record(context, message.jobId, FLAKY_DIAGNOSIS_STEP, diagnosis);
-        context.note(message.jobId, diagnosis.summary);
       }
       batch = diagnosis.job ? await select(context, diagnosis.job) : [];
+      const decision = !diagnosis.job ? 'no repair' : batch.length ? 'repair admitted' : 'repair not admitted';
+      context.report?.(`${decision}: ${diagnosis.summary}`);
     }
     await record(context, message.jobId, tick, batch);
+  } else {
+    context.report?.(`replaying ${batch.length} recorded admission(s)`);
   }
   const out: Outgoing[] = [];
   for (const { finding, repoBase } of batch) {

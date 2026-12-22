@@ -60,7 +60,7 @@ export function fakeTools(dir: string, options: FakeOptions = {}): CrewTools {
         await hold('scout');
         return { repoBase: 'b'.repeat(40), findings: [finding] };
       },
-      openPrFor: async () => null,
+      openPrLookup: async () => () => null,
     },
     fixer: {
       findCommit: async (jobId, attempt) => {

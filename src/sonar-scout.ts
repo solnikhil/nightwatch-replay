@@ -98,6 +98,31 @@ export const SUPPORTED_SAFE_RULES: Readonly<Record<string, RuleMeta>> = {
 // SonarCloud API fetch
 // ---------------------------------------------------------------------------
 
+export const SONAR_ISSUE_PAGE_SIZE = 500;
+
+/** The crew spends at most one API read per tick. No branch discovery, pagination loop or inline retries. */
+export async function fetchSonarIssuePage(options: {
+  readonly hostUrl: string;
+  readonly projectKey: string;
+  readonly branch?: string;
+  readonly token?: string;
+  readonly page: number;
+  readonly fetchImpl?: typeof fetch;
+  readonly signal: AbortSignal;
+}): Promise<{ readonly total: number; readonly issues: SonarRawIssue[] }> {
+  const query = new URLSearchParams({
+    componentKeys: options.projectKey, resolved: 'false', ps: String(SONAR_ISSUE_PAGE_SIZE), p: String(options.page),
+  });
+  // Without a branch, SonarQube searches the project's main branch, whatever its name.
+  if (options.branch) query.set('branch', options.branch);
+  const response = await (options.fetchImpl ?? fetch)(`${options.hostUrl}/api/issues/search?${query}`, {
+    headers: { Accept: 'application/json', ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}) },
+    signal: AbortSignal.any([options.signal, AbortSignal.timeout(30_000)]),
+  });
+  if (!response.ok) throw new Error(`SonarCloud issues/search failed: ${response.status} ${response.statusText}`);
+  return await response.json() as { total: number; issues: SonarRawIssue[] };
+}
+
 export async function fetchSonarOpenIssues(options: {
   hostUrl?: string;
   projectKey: string;

@@ -6,7 +6,7 @@ import { findMatchingOpenPrForFinding, listOpenGitHubPrs } from '../../github-pu
 import { buildFlakyTestFinding, buildRerunStatisticsEvidence, diagnoseFlakySuite } from '../../lane-b-flaky-test.js';
 import { flakyHandoffId } from '../../watch-shift.js';
 import { deriveDeterministicTaskId } from './task-id.js';
-import { fetchSonarOpenIssues, rankAllSonarIssues } from '../../sonar-scout.js';
+import { fetchSonarIssuePage, rankAllSonarIssues, SONAR_ISSUE_PAGE_SIZE } from '../../sonar-scout.js';
 import type { AnalysisResult, SonarFullRankingReport, StaticFinding, WorkLane as ShiftLane } from '../../types.js';
 import { mapPublicTestCoverage } from '../../umami-analyzer.js';
 import { limited, limitedSync } from '../limits.js';
@@ -27,30 +27,26 @@ const LANES: Record<ShiftLane, WorkLane> = {
   lane_b_flaky_test: 'flaky',
 };
 
-async function loadRanking(config: CrewToolsConfig, signal: AbortSignal): Promise<SonarFullRankingReport> {
-  if (config.scoutRankingPath && fs.existsSync(config.scoutRankingPath)) {
-    return JSON.parse(fs.readFileSync(config.scoutRankingPath, 'utf8')) as SonarFullRankingReport;
-  }
-  const hostUrl = (config.sonarHostUrl ?? 'https://sonarcloud.io').replace(/\/$/, '');
-  const projectKey = config.sonarProjectKey ?? 'solnikhil_umami';
-  const fetched = await fetchSonarOpenIssues({
-    hostUrl,
-    projectKey,
-    branch: config.sonarBranch,
-    token: config.sonarToken,
-    fetchImpl: config.fetchImpl,
-    signal,
-  });
-  return rankAllSonarIssues({
-    repoRoot: path.resolve(config.repoRoot),
-    hostUrl,
-    projectKey,
-    branch: fetched.branch,
-    analyzedBranchSha: fetched.analyzedBranchSha,
-    rawIssues: fetched.issues,
-    preferredRule: config.preferredSonarRule,
-    preferredFile: config.preferredTargetFile,
-  });
+function rankingLoader(): NonNullable<ScoutDeps['scoutLoader']> {
+  let page = 1;
+  return async (config, signal) => {
+    if (config.scoutRankingPath && fs.existsSync(config.scoutRankingPath)) {
+      return JSON.parse(fs.readFileSync(config.scoutRankingPath, 'utf8')) as SonarFullRankingReport;
+    }
+    const hostUrl = (config.sonarHostUrl ?? 'https://sonarcloud.io').replace(/\/$/, '');
+    const projectKey = config.sonarProjectKey ?? 'solnikhil_umami';
+    const fetched = await fetchSonarIssuePage({
+      hostUrl, projectKey, branch: config.sonarBranch, token: config.sonarToken, fetchImpl: config.fetchImpl, signal, page,
+    });
+    const report = rankAllSonarIssues({
+      repoRoot: path.resolve(config.repoRoot), hostUrl, projectKey, branch: config.sonarBranch ?? 'main',
+      analyzedBranchSha: null, rawIssues: fetched.issues,
+      preferredRule: config.preferredSonarRule, preferredFile: config.preferredTargetFile,
+    });
+    // Keep the existing 1,000-issue ceiling, but spread the reads across separate ticks.
+    page = page === 1 && fetched.total > SONAR_ISSUE_PAGE_SIZE ? 2 : 1;
+    return report;
+  };
 }
 
 function toFinding(repoRoot: string, repoBase: string, lane: ShiftLane, found: StaticFinding): Finding {
@@ -98,13 +94,14 @@ function interleave(lanes: readonly (readonly Finding[])[]): Finding[] {
 export function scoutTools(config: CrewToolsConfig, state: ToolState, deps: ScoutDeps = {}): ScoutTools {
   const repoRoot = path.resolve(config.repoRoot);
   const currentCommit = () => git(['-C', repoRoot, 'rev-parse', 'HEAD']);
+  const loadRanking = deps.scoutLoader ?? rankingLoader();
 
   return {
     async listFindings(signal) {
       const repoBase = currentCommit();
       const lanes: Finding[][] = [];
       if (config.lanes.some((l) => l !== 'lane_b_flaky_test')) {
-        const report = await limited('sonarqube', () => (deps.scoutLoader ?? loadRanking)(config, signal));
+        const report = await limited('sonarqube', () => loadRanking(config, signal));
         for (const [lane, candidates] of [
           ['sonar_public_test', report.eligibleCandidates],
           ['lane_a_additive_test', report.laneACandidates ?? []],
@@ -141,28 +138,25 @@ export function scoutTools(config: CrewToolsConfig, state: ToolState, deps: Scou
       } };
     } : undefined,
 
-    async openPrFor(finding) {
-      if (!publishesToGitHub(config)) return null;
+    async openPrLookup() {
+      if (!publishesToGitHub(config)) return () => null;
       // A failed lookup throws: spending on a finding that may already have a PR is worse than retrying.
       const openPrs = limitedSync('github', () =>
         listOpenGitHubPrs({ repoFullName: config.githubPublishRepo!, cwd: repoRoot, ghRunner: deps.ghRunner }),
       );
-      const source = (finding.data?.['analysis'] as AnalysisResult | undefined)?.selectedFinding;
-      const branches = [publishBranch(jobIdFor(finding))];
-      if (source) branches.push(`nightwatch/${deriveDeterministicTaskId(source)}`);
-      for (const expectedBranchName of branches) {
-        const match = findMatchingOpenPrForFinding({
-          openPrs,
-          expectedBranchName,
-          findingId: finding.findingId,
-          ruleId: finding.ruleId,
-          file: finding.file,
-          symbol: finding.symbol,
-          sonarIssueKey: source?.sonarIssueKey,
-        });
-        if (match) return { pr: match.pr.number };
-      }
-      return null;
+      return (finding) => {
+        const source = (finding.data?.['analysis'] as AnalysisResult | undefined)?.selectedFinding;
+        const branches = [publishBranch(jobIdFor(finding))];
+        if (source) branches.push(`nightwatch/${deriveDeterministicTaskId(source)}`);
+        for (const expectedBranchName of branches) {
+          const match = findMatchingOpenPrForFinding({
+            openPrs, expectedBranchName, findingId: finding.findingId, ruleId: finding.ruleId,
+            file: finding.file, symbol: finding.symbol, sonarIssueKey: source?.sonarIssueKey,
+          });
+          if (match) return { pr: match.pr.number };
+        }
+        return null;
+      };
     },
   };
 }
