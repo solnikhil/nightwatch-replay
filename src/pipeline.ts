@@ -332,7 +332,7 @@ export async function runNightwatchPipeline(config: PipelineConfig): Promise<Pip
   }
 }
 
-async function prepareStageTwoEvidence(params: {
+export async function prepareStageTwoEvidence(params: {
   readonly runId: string;
   readonly repoRoot: string;
   readonly stateDir: string;

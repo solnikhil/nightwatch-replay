@@ -14,7 +14,12 @@ export interface CleanCheckout {
 export interface VerifierTools {
   checkout(jobId: string, commit: string): Promise<CleanCheckout>;
   /** The lane's own check of the finding (replay, static re-check, flaky rounds) and the scope rules. */
-  checkEvidence(dir: string, job: JobRecord, commit: string): Promise<{ run: TestRun; detail: Record<string, unknown> }>;
+  checkEvidence(
+    dir: string,
+    job: JobRecord,
+    commit: string,
+    signal: AbortSignal,
+  ): Promise<{ run: TestRun; detail: Record<string, unknown> }>;
   publicTests(dir: string, job: JobRecord): Promise<PublicTestsRun>;
   additiveTests(dir: string, job: JobRecord): Promise<TestRun>;
   writeReceipt(input: { jobId: string; commit: string; evidence: Record<string, unknown> }): Promise<string>;
@@ -27,16 +32,23 @@ interface Verdict {
   readonly additiveTests: TestRun;
 }
 
-async function judge(tools: VerifierTools, job: JobRecord, jobId: string, commit: string): Promise<Verdict> {
+async function judge(
+  tools: VerifierTools,
+  job: JobRecord,
+  jobId: string,
+  commit: string,
+  signal: AbortSignal,
+): Promise<Verdict> {
   const checkout = await tools.checkout(jobId, commit);
   try {
-    const check = await tools.checkEvidence(checkout.dir, job, commit);
+    const check = await tools.checkEvidence(checkout.dir, job, commit, signal);
     const { files, ...publicTests } = await tools.publicTests(checkout.dir, job);
     const additiveTests = await tools.additiveTests(checkout.dir, job);
     const evidence = {
       ...check.detail,
-      evidenceKind: job.finding.evidenceKind,
-      provenance: job.finding.provenance,
+      // What the check itself found, over the Scout's estimate.
+      evidenceKind: check.detail['replayEvidenceKind'] ?? job.finding.evidenceKind,
+      provenance: check.detail['replayProvenance'] ?? job.finding.provenance,
       publicTestFiles: files,
       check: check.run.outcome,
     };
@@ -61,7 +73,7 @@ export async function handle(message: CrewMessage, context: RoleContext & { read
   const step = `verify-a${attempt}`;
   let verdict = await recorded<Verdict>(context, jobId, step);
   if (!verdict) {
-    verdict = await judge(context.tools, await jobRecord(context, jobId), jobId, commit);
+    verdict = await judge(context.tools, await jobRecord(context, jobId), jobId, commit, context.signal);
     context.signal.throwIfAborted();
     await record(context, jobId, step, verdict);
   }

@@ -1,0 +1,256 @@
+/** The real crew tools over a local git repo. Paid repair, replay, gh and git push are injected fakes. */
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { crewMarker } from '../src/crew/roles/publisher.js';
+import { jobIdFor } from '../src/crew/roles/scout.js';
+import { buildCrewTools, type CrewToolsDeps } from '../src/crew/tools/index.js';
+import { runCrewShift } from '../src/crew/tools/shift.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+function tempRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nw-crew-tools-'));
+  const repo = path.join(dir, 'repo');
+  fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.gitignore'), 'node_modules\n');
+  fs.writeFileSync(path.join(repo, 'src', 'a.ts'), 'export const a = () => 1;\n');
+  fs.writeFileSync(path.join(repo, 'src', 'a.test.ts'), "import { a } from './a.js';\nit('a', () => a());\n");
+  git(repo, 'init', '-q');
+  git(repo, 'config', 'user.name', 't');
+  git(repo, 'config', 'user.email', 't@local.invalid');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-qm', 'base');
+  return { dir, repo, stateDir: path.join(dir, 'state') };
+}
+
+const source = {
+  findingId: 'f-1',
+  fingerprint: 'fp-1',
+  ruleId: 'rule-1',
+  file: 'src/a.ts',
+  symbol: 'a',
+  title: 'fix a',
+  rootCause: 'returns 1',
+  source: 'sonarcloud',
+};
+const ranking = { eligibleCandidates: [{ finding: source }], laneACandidates: [] };
+const audit = { passed: true, snapshotDigest: 'd', modifiedFiles: [], deletedFiles: [], additiveTestFiles: [] };
+
+function check(commit: string, role: 'base' | 'head') {
+  return {
+    commit,
+    role,
+    independentEvidencePassed: role === 'head',
+    independentEvidenceExitCode: role === 'head' ? 0 : 1,
+    independentEvidenceOutput: role,
+    publicTestsPassed: true,
+    publicTestsOutcome: 'pass',
+    publicTestsExitCode: 0,
+    publicTestsSummary: 'ok',
+    additiveTestsRun: [],
+    additiveTestsPassed: true,
+    additiveTestsOutcome: 'not_run',
+    additiveTestsOutput: '',
+    durationMs: 1,
+    executedAt: new Date().toISOString(),
+  };
+}
+
+const forbidden = () => {
+  throw new Error('GitHub must not be touched');
+};
+
+function fakes(stateDir: string, extra: Record<string, unknown> = {}): CrewToolsDeps {
+  return {
+    scoutLoader: async () => ranking,
+    prepare: async ({ analysis, runId }: any) => ({
+      analysis,
+      diagnosisOnly: false,
+      evidence: {
+        bundleId: 'b-1',
+        runId,
+        findingId: 'f-1',
+        repoRoot: analysis.repoRoot,
+        baseCommit: analysis.baseCommit,
+        evidenceDir: path.join(stateDir, 'evidence'),
+        evidenceSha256: 'e'.repeat(64),
+      },
+    }),
+    repair: async ({ worktreeDir, baseCommit, branchName }: any) => {
+      fs.writeFileSync(path.join(worktreeDir, 'src', 'a.ts'), 'export const a = () => 2;\n');
+      git(worktreeDir, 'commit', '-qam', 'fix');
+      const headCommit = git(worktreeDir, 'rev-parse', 'HEAD');
+      return { succeeded: true, baseCommit, headCommit, branchName, worktreeDir, attempts: [] };
+    },
+    replay: async ({ runId, baseCommit, headCommit }: any) => ({
+      replayId: 'r-1',
+      runId,
+      verifierVersion: 'test',
+      evidenceKind: 'behavioral_replay',
+      baseCommit,
+      headCommit,
+      evidenceSha256: 'e'.repeat(64),
+      base: check(baseCommit, 'base'),
+      head: check(headCommit, 'head'),
+      differentialVerdict: 'fixed',
+      protectedTestsAudit: audit,
+      executedAt: new Date().toISOString(),
+    }),
+    ghRunner: forbidden,
+    gitRunner: forbidden,
+    ...extra,
+  } as unknown as CrewToolsDeps;
+}
+
+const config = (repoRoot: string, stateDir: string) => ({
+  repoRoot,
+  stateDir,
+  repairDriver: 'tirion' as const,
+  tirionProviderProfile: 'p',
+  tirionModel: 'm',
+  maxModelRequests: 1,
+  attemptTimeoutSec: 30,
+  lanes: ['sonar_public_test' as const],
+});
+
+describe('real crew tools', () => {
+  it('takes a finding to a local candidate without pushing or calling GitHub', async () => {
+    const { repo, stateDir } = tempRepo();
+    const result = await runCrewShift(
+      {
+        repoRoot: repo,
+        stateDir,
+        duration: '1h',
+        budgetUsd: 1,
+        publishMode: 'local',
+        githubPublishRepo: 'solnikhil/umami',
+        lanes: ['sonar_public_test'],
+      },
+      fakes(stateDir),
+    );
+
+    const report = fs.readFileSync(result.reportPath, 'utf8');
+    expect(report).toContain('local mode');
+    const jobId = jobIdFor({ lane: 'repair', findingId: 'f-1' } as never);
+    const candidate = JSON.parse(
+      fs.readFileSync(path.join(stateDir, 'crew-tools', 'local-candidate', `${jobId}.json`), 'utf8'),
+    );
+    expect(candidate.body).toContain(crewMarker(jobId));
+    expect(candidate.body).toContain('public tests pass: src/a.test.ts');
+
+    const tools = buildCrewTools(config(repo, stateDir), fakes(stateDir));
+    expect((await tools.fixer.findCommit(jobId, 1))?.commit).toBe(candidate.commit);
+    expect(await tools.fixer.findCommit(jobId, 2)).toBeNull();
+    tools.close();
+    // The reference repository is never written to.
+    expect(git(repo, 'branch', '--list', 'nightwatch/*')).toBe('');
+  });
+
+  it('blocks an additive test written by a developer agent', async () => {
+    const { repo, stateDir } = tempRepo();
+    const prepare = fakes(stateDir).prepare as any;
+    const result = await runCrewShift(
+      { repoRoot: repo, stateDir, duration: '1h', budgetUsd: 1, publishMode: 'local', lanes: ['sonar_public_test'] },
+      fakes(stateDir, {
+        prepare: async (params: any) => {
+          const prepared = await prepare(params);
+          const additiveTestProvenance = { authoringMethod: 'developer_agent_authored', commitToPr: false };
+          return { ...prepared, evidence: { ...prepared.evidence, additiveTestProvenance } };
+        },
+      }),
+    );
+    expect(fs.readFileSync(result.reportPath, 'utf8')).toContain('publishing blocked: developer_agent_authored');
+    expect(fs.existsSync(path.join(stateDir, 'crew-tools', 'local-candidate'))).toBe(false);
+  });
+
+  it('charges the full cap when a session leaves no cost behind', async () => {
+    const { repo, stateDir } = tempRepo();
+    const deps = fakes(stateDir, {
+      repair: async () => ({ succeeded: false, headCommit: null, attempts: [{ usage: null, errorSummary: 'boom' }] }),
+    });
+    const tools = buildCrewTools(config(repo, stateDir), deps);
+    const { repoBase, findings } = await tools.scout.listFindings(new AbortController().signal);
+    const finding = findings[0]!;
+    const result = await tools.fixer.repair({
+      finding,
+      repoBase,
+      jobId: jobIdFor(finding),
+      attempt: 1,
+      capUsd: 0.3,
+      signal: new AbortController().signal,
+    });
+    tools.close();
+    expect(result).toEqual({ failed: 'boom', spendUsd: 0.3 });
+  });
+
+  it('publishes once, and leaves PRs without the crew marker alone', async () => {
+    const { repo, stateDir } = tempRepo();
+    const commit = 'c'.repeat(40);
+    const prs: Array<Record<string, unknown>> = [
+      { number: 3, headRefName: 'someone/else', headRefOid: commit, body: 'hand written', title: 'other' },
+    ];
+    const writes: string[] = [];
+    const ghRunner = (args: string[]) => {
+      const [, verb] = args;
+      if (verb === 'list') {
+        const head = args.indexOf('--head');
+        return JSON.stringify(head < 0 ? prs : prs.filter((p) => p['headRefName'] === args[head + 1]));
+      }
+      if (verb === 'view') return JSON.stringify(prs.find((p) => String(p['number']) === args[2]) ?? prs.at(-1));
+      writes.push(verb!);
+      if (verb === 'create') {
+        const value = (flag: string) => args[args.indexOf(flag) + 1];
+        prs.push({ number: 9, headRefName: value('--head'), headRefOid: commit, body: value('--body'), url: 'u' });
+        return 'u';
+      }
+      return '';
+    };
+    const tools = buildCrewTools(
+      { ...config(repo, stateDir), publishMode: 'github', githubPublishRepo: 'solnikhil/umami' },
+      { ghRunner, gitRunner: (args) => (args.includes('--name-only') ? 'src/a.ts\n' : '') },
+    );
+    fs.mkdirSync(path.join(stateDir, 'crew-tools', 'verified'), { recursive: true });
+    fs.writeFileSync(path.join(stateDir, 'crew-tools', 'verified', 'job-1.json'), JSON.stringify({ commit }));
+    const input = { jobId: 'job-1', job: { repoBase: 'b'.repeat(40) } as never, commit, title: 't' };
+
+    await expect(tools.publisher.publish({ ...input, jobId: 'job-2', body: 'x' })).rejects.toThrow('no verification');
+    const first = await tools.publisher.publish({ ...input, body: crewMarker('job-1') });
+    const second = await tools.publisher.publish({ ...input, body: crewMarker('job-1') });
+    expect(second.pr).toBe(first.pr);
+    expect(writes.filter((w) => w === 'create')).toHaveLength(1);
+
+    writes.length = 0;
+    await expect(tools.publisher.updateBody(3, 'mine now')).rejects.toThrow('crew marker');
+    await expect(tools.publisher.markReady(3, commit)).rejects.toThrow('crew marker');
+    expect(writes).toEqual([]);
+    tools.close();
+  });
+
+  it('refuses a publish repository outside the allowed forks', () => {
+    const { repo, stateDir } = tempRepo();
+    expect(() =>
+      buildCrewTools({ ...config(repo, stateDir), publishMode: 'github', githubPublishRepo: 'umami-software/umami' }),
+    ).toThrow();
+  });
+
+  it('wires `shift --crew` to the crew run (built CLI)', () => {
+    const { dir, repo, stateDir } = tempRepo();
+    const empty = path.join(dir, 'ranking.json');
+    fs.writeFileSync(empty, JSON.stringify({ eligibleCandidates: [], laneACandidates: [] }));
+    const args = ['shift', '--crew', '--repo', repo, '--state-dir', stateDir, '--duration', '1m'];
+    const out = execFileSync(
+      process.execPath,
+      [path.join(root, 'dist', 'cli.js'), ...args, '--publish', 'local', '--scout-ranking', empty],
+      { encoding: 'utf8', timeout: 15_000 },
+    );
+    expect(out).toContain('"reason": "idle_done"');
+    expect(fs.existsSync(path.join(stateDir, 'crew-report.md'))).toBe(true);
+    expect(fs.existsSync(path.join(stateDir, 'mirror.git'))).toBe(false);
+  });
+});

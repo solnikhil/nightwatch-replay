@@ -11,6 +11,8 @@ import { jobRecord, record, recorded, type JobRecord, type Outgoing, type RoleCo
 export type GateResult = Parameters<typeof classifySonarWait>[0];
 
 export interface PublisherTools {
+  /** Local mode: `publish` only records the candidate (`pr` 0); there is no PR, gate or GitHub write. */
+  readonly localOnly?: boolean;
   /** The open PR for this job's branch, or null. */
   findPr(jobId: string, job: JobRecord): Promise<{ pr: number; body: string; headCommit: string } | null>;
   /** Pushes the commit and creates the draft PR, or reuses the one on the branch. Safe to repeat. */
@@ -71,7 +73,7 @@ export function prBody(job: JobRecord, message: VerifiedMessage, sonar: string):
   return [
     `${job.finding.title} (${job.finding.ruleId}, ${job.finding.file})`,
     '',
-    `- evidence: ${job.finding.evidenceKind} (from ${job.finding.provenance})`,
+    `- evidence: ${String(message.evidence['evidenceKind'] ?? job.finding.evidenceKind)} (from ${String(message.evidence['provenance'] ?? job.finding.provenance)})`,
     `- ${publicLine}`,
     `- ${describeRun('additive tests', message.additiveTests)}`,
     `- SonarQube: ${sonar}`,
@@ -97,6 +99,16 @@ export async function handle(message: CrewMessage, context: Context): Promise<Ou
   const { jobId, commit } = message;
   if (context.waits.all()[jobId] || (await recorded(context, jobId, 'outcome'))) return [];
   const job = await jobRecord(context, jobId);
+  const held = message.evidence['publishBlocked'];
+  if (context.tools.localOnly || held) {
+    const reason = held ? `publishing blocked: ${String(held)}` : 'local mode: candidate kept here, nothing sent to GitHub';
+    if (!held) {
+      await context.tools.publish({ jobId, job, commit, title: job.finding.title, body: prBody(job, message, 'not analysed (local)') });
+    }
+    await record(context, jobId, 'published', { pr: 0, commit });
+    await record(context, jobId, 'outcome', { pr: 0, commit, reason });
+    return blocked(message, 0, reason);
+  }
   const open = await context.tools.findPr(jobId, job);
   if (open && !open.body.includes(crewMarker(jobId))) {
     return blocked(message, open.pr, 'an open PR on this branch was not opened by the crew; left untouched');
