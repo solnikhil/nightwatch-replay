@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { crewMarker } from '../src/crew/roles/publisher.js';
+import { CrewJournal } from '../src/crew/journal.js';
+import { crewMarker, handle, WaitStore } from '../src/crew/roles/publisher.js';
+import { jobRecord, record } from '../src/crew/roles/role.js';
 import { jobIdFor } from '../src/crew/roles/scout.js';
 import { NightwatchLedgerStore } from '../src/ledger-store.js';
 import { buildCrewTools, type CrewToolsDeps } from '../src/crew/tools/index.js';
@@ -233,6 +235,46 @@ describe('real crew tools', () => {
     writes.length = 0;
     await expect(tools.publisher.updateBody(3, 'mine now')).rejects.toThrow('crew marker');
     await expect(tools.publisher.markReady(3, commit)).rejects.toThrow('crew marker');
+    expect(writes).toEqual([]);
+    tools.close();
+  });
+
+  it('records a reused crew PR in the ledger when an earlier run died before doing so', async () => {
+    const { dir, repo, stateDir } = tempRepo();
+    const commit = 'c'.repeat(40);
+    const jobId = 'job-1';
+    const open = { number: 9, headRefName: 'nightwatch/job-1', headRefOid: commit, body: crewMarker(jobId), isDraft: true, url: 'u' };
+    const writes: string[] = [];
+    const ghRunner = (args: string[]) => {
+      if (args[1] === 'list') return JSON.stringify([open]);
+      writes.push(args[1]!);
+      return '';
+    };
+    const tools = buildCrewTools(
+      { ...config(repo, stateDir), publishMode: 'github', githubPublishRepo: 'solnikhil/umami' },
+      { ghRunner, gitRunner: forbidden },
+    );
+    fs.mkdirSync(path.join(stateDir, 'crew-tools', 'verified'), { recursive: true });
+    fs.writeFileSync(path.join(stateDir, 'crew-tools', 'verified', `${jobId}.json`), JSON.stringify({ commit }));
+    const journal = CrewJournal.open(path.join(dir, 'journal.json'));
+    const context = {
+      journal,
+      budget: {} as never,
+      now: Date.now,
+      signal: new AbortController().signal,
+      tools: tools.publisher,
+      waits: new WaitStore(path.join(dir, 'waits.json')),
+    };
+    await record(context, jobId, 'job', { repoBase: 'b'.repeat(40), finding: { findingId: 'f-1', title: 't' } });
+    const message = { kind: 'verified', jobId, attempt: 1, commit, evidence: {}, publicTests: { outcome: 'pass' } } as never;
+
+    await handle(message, context);
+    await tools.publisher.recordReused({ jobId, job: await jobRecord(context, jobId), commit, title: 't', body: open.body });
+
+    const ledger = new NightwatchLedgerStore(path.join(stateDir, 'nightwatch-ledger.sqlite'), { readOnly: true });
+    expect(ledger.listPrCandidates()).toMatchObject([{ runId: jobId, headCommit: commit, prNumber: 9, prState: 'draft' }]);
+    expect(ledger.listPrCandidates()).toHaveLength(1);
+    ledger.close();
     expect(writes).toEqual([]);
     tools.close();
   });
