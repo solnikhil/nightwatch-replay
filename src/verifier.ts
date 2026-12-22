@@ -18,11 +18,23 @@ import {
   type ReplayCheckResult,
   type RerunStatisticsEvidence,
 } from './types.js';
+import { classifyVitestRun, NOT_RUN_EXIT_CODE, additiveOutcome, publicOutcome, rejects } from './crew/honest.js';
+import type { TestOutcome } from './crew/messages.js';
 import { ProcessTreeRegistry, terminateProcessTree } from './win-process-tree.js';
 import {
   checkoutDetachedReplayWorktree,
   removeWorktree,
 } from './worktree-manager.js';
+
+export interface VitestRunResult {
+  /** True only when `outcome` is `pass`. */
+  readonly passed: boolean;
+  readonly outcome: TestOutcome;
+  readonly reason?: string;
+  readonly exitCode: number;
+  readonly output: string;
+  readonly durationMs: number;
+}
 
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -178,26 +190,27 @@ export async function runVitestFiles(params: {
   readonly testFiles: readonly string[];
   readonly processRegistry: ProcessTreeRegistry;
   readonly timeoutMs?: number;
-}): Promise<{ passed: boolean; exitCode: number; output: string; durationMs: number }> {
-  if (params.testFiles.length === 0) {
-    return { passed: true, exitCode: 0, output: 'No test files specified.', durationMs: 0 };
-  }
+}): Promise<VitestRunResult> {
+  const notRunResult = (reason: string): VitestRunResult => ({
+    passed: false,
+    outcome: 'not_run',
+    reason,
+    exitCode: NOT_RUN_EXIT_CODE,
+    output: `Not run: ${reason}`,
+    durationMs: 0,
+  });
+  if (params.testFiles.length === 0) return notRunResult('no public test files selected');
 
   const existing = params.testFiles.filter((rel) =>
     fs.existsSync(path.join(params.worktreeDir, rel)),
   );
   if (existing.length === 0) {
-    return { passed: true, exitCode: 0, output: 'No matching test files present at commit.', durationMs: 0 };
+    return notRunResult('none of the selected test files exist at this commit');
   }
 
   const vitestCli = resolveVitestCliPath(params.worktreeDir);
   if (!vitestCli) {
-    return {
-      passed: false,
-      exitCode: 127,
-      output: 'Vitest CLI not available in worktree or harness.',
-      durationMs: 0,
-    };
+    return notRunResult('Vitest CLI not available in worktree or harness');
   }
 
   const env = buildIsolatedWorkerEnv(process.env, { TZ: 'UTC', NODE_ENV: 'test' });
@@ -222,9 +235,13 @@ export async function runVitestFiles(params: {
       // keep combined output for diagnostics
     }
   }
+  // A spawn error, a timeout, or a run that collected no tests is not_run, never a pass and never a candidate failure.
+  const judged = classifyVitestRun({ exitCode: res.exitCode, output });
   return {
-    passed: res.exitCode === 0,
-    exitCode: res.exitCode,
+    passed: judged.outcome === 'pass',
+    outcome: judged.outcome,
+    ...(judged.reason ? { reason: judged.reason } : {}),
+    exitCode: judged.outcome === 'not_run' && res.exitCode === 0 ? NOT_RUN_EXIT_CODE : res.exitCode,
     output: output.slice(-4000),
     durationMs: res.durationMs,
   };
@@ -384,7 +401,14 @@ async function verifySingleCommit(params: {
             testFiles: additiveToRun,
             processRegistry: params.processRegistry,
           })
-        : { passed: true, exitCode: 0, output: 'None', durationMs: 0 };
+        : ({
+            passed: false,
+            outcome: 'not_run',
+            reason: 'no additive tests to run',
+            exitCode: NOT_RUN_EXIT_CODE,
+            output: 'Not run: no additive tests to run',
+            durationMs: 0,
+          } satisfies VitestRunResult);
 
     return {
       commit: params.commit,
@@ -393,10 +417,13 @@ async function verifySingleCommit(params: {
       independentEvidenceExitCode: evCheck.exitCode,
       independentEvidenceOutput: evCheck.output,
       publicTestsPassed: pubCheck.passed,
+      publicTestsOutcome: pubCheck.outcome,
+      ...(pubCheck.reason ? { publicTestsNotRunReason: pubCheck.reason } : {}),
       publicTestsExitCode: pubCheck.exitCode,
       publicTestsSummary: pubCheck.output,
       additiveTestsRun: additiveToRun,
       additiveTestsPassed: addCheck.passed,
+      additiveTestsOutcome: addCheck.outcome,
       additiveTestsOutput: addCheck.output,
       durationMs: Date.now() - startMs,
       executedAt: new Date().toISOString(),
@@ -436,10 +463,13 @@ export async function runDifferentialReplay(params: {
         ? 'Protected test integrity check failed.'
         : `Evidence integrity failed: ${integrity.reason}`,
       publicTestsPassed: false,
+      publicTestsOutcome: 'not_run',
+      publicTestsNotRunReason: 'aborted by the fail-closed integrity check',
       publicTestsExitCode: 99,
       publicTestsSummary: 'Aborted due to fail-closed integrity check.',
       additiveTestsRun: [],
       additiveTestsPassed: false,
+      additiveTestsOutcome: 'not_run',
       additiveTestsOutput: '',
       durationMs: 0,
       executedAt: now,
@@ -550,7 +580,7 @@ export async function runDifferentialReplay(params: {
       differentialVerdict = 'not_reproduced_on_base';
     } else if (!head.independentEvidencePassed || headRuns < 1 || headFailures !== 0) {
       differentialVerdict = 'unfixed';
-    } else if (!head.publicTestsPassed || !head.additiveTestsPassed) {
+    } else if (rejects(publicOutcome(head), additiveOutcome(head))) {
       differentialVerdict = 'regressed';
     } else {
       differentialVerdict = 'fixed';
@@ -593,14 +623,14 @@ export async function runDifferentialReplay(params: {
       }
     };
     if (
-      !base.publicTestsPassed ||
+      publicOutcome(base) === 'fail' ||
       base.independentEvidenceExitCode !== 1 ||
       !matchesEvidence(base.independentEvidenceOutput, true)
     ) {
       differentialVerdict = 'not_reproduced_on_base';
     } else if (!head.independentEvidencePassed || !matchesEvidence(head.independentEvidenceOutput, false)) {
       differentialVerdict = 'unfixed';
-    } else if (!head.publicTestsPassed || !head.additiveTestsPassed) {
+    } else if (rejects(publicOutcome(head), additiveOutcome(head))) {
       differentialVerdict = 'regressed';
     } else {
       differentialVerdict = 'fixed';

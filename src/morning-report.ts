@@ -8,6 +8,7 @@ import {
   type GitHubPrHeadState,
 } from './github-publisher.js';
 import { redactSecrets } from './isolation.js';
+import { outcomeWord, publicOutcome, receiptPublicOutcome } from './crew/honest.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { verifyCommitBoundReceipt } from './receipt.js';
@@ -223,6 +224,8 @@ export interface MorningCandidateCard {
   readonly publicTests: {
     readonly available: boolean;
     readonly passed: boolean | null;
+    /** Tri-state; `passed` is true only for `pass`. Absent on cards built from old data. */
+    readonly outcome?: 'pass' | 'fail' | 'not_run' | null;
     readonly testFiles: readonly string[];
     readonly summaryExcerpt: string | null;
     readonly parsedPassedCount: number | null;
@@ -1016,8 +1019,8 @@ function collectFailedReplayEntries(
       categoryLabel: isBehavioral ? 'Differential Replay Rejected' : 'Static Re-check Rejected',
       status: rpl.differentialVerdict,
       rootCause: isBehavioral
-        ? `Replay ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base reproduced=${!rpl.base.independentEvidencePassed}, head fixed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`
-        : `Static re-check ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base construct present=${!rpl.base.independentEvidencePassed}, head construct removed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`,
+        ? `Replay ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base reproduced=${!rpl.base.independentEvidencePassed}, head fixed=${rpl.head.independentEvidencePassed}, public tests=${outcomeWord(publicOutcome(rpl.head))}).`
+        : `Static re-check ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base construct present=${!rpl.base.independentEvidencePassed}, head construct removed=${rpl.head.independentEvidencePassed}, public tests=${outcomeWord(publicOutcome(rpl.head))}).`,
       costUsd: null,
       timestamp: rpl.executedAt,
       tirionSessionId: null,
@@ -1142,7 +1145,9 @@ function evaluateApprovalEligibility(params: {
   if (!params.receipt.protectedTestsPreserved) {
     blockers.push('Protected tests were modified or deleted.');
   }
-  if (!params.receipt.headPublicTestsPassed) {
+  if (receiptPublicOutcome(params.receipt) === 'not_run') {
+    blockers.push('Public tests were not run on candidate head (not evidence of a pass).');
+  } else if (receiptPublicOutcome(params.receipt) === 'fail') {
     blockers.push('Public tests did not pass on candidate head.');
   }
   if (params.receipt.sonarGate.status !== 'passed' || !params.receipt.sonarGate.graphAvailable) {
@@ -1447,6 +1452,7 @@ function buildCandidateCard(params: {
     publicTests: {
       available: latestReplay !== null,
       passed: latestReplay ? latestReplay.head.publicTestsPassed : receipt.headPublicTestsPassed,
+      outcome: latestReplay ? publicOutcome(latestReplay.head) : receiptPublicOutcome(receipt),
       testFiles,
       summaryExcerpt: parsedPub.excerpt,
       parsedPassedCount: parsedPub.passedCount,
@@ -1727,8 +1733,12 @@ function collectApprovePrecheckBlockers(params: {
       `${isBehavioral ? 'Behavioral replay' : 'Static re-check'} verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`,
     );
   }
-  if (!params.receipt.protectedTestsPreserved || !params.receipt.headPublicTestsPassed) {
-    blockers.push('Protected tests or public tests did not pass.');
+  if (!params.receipt.protectedTestsPreserved || receiptPublicOutcome(params.receipt) !== 'pass') {
+    blockers.push(
+      receiptPublicOutcome(params.receipt) === 'not_run'
+        ? 'Public tests were not run.'
+        : 'Protected tests or public tests did not pass.',
+    );
   }
   const sonar = params.receipt.sonarGate;
   if (
