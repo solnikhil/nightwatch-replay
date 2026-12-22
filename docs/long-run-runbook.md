@@ -1,26 +1,27 @@
-# Nightwatch Replay — Long Unattended Shift Runbook (6–8 Hours, Windows, No Docker)
+# Nightwatch Replay — Approved 6-Hour Unattended Shift Runbook (Windows, No Docker)
 
-> **Status:** Prepared for operator review. **Do NOT start the long run or register the Windows Scheduled Task until Nikhil approves the duration, budget cap, and target mode below.**
+> **Status:** Approved by Nikhil (**6h**, **`$8.00` total hard cap**, **`$0.35` per session**, **`--publish github`** draft PRs only, automatic random process-tree kill via **`recovery-proof run`**). **Prepared and preflight-verified — do NOT start until Astra reviews and launches.**
 
 ---
 
-## 1. Proposed Duration & Budget Cap (Pending Nikhil's Approval)
+## 1. Approved Configuration & Work-Lane Queue Capacity
+
+### Approved Shift Parameters
+- **Duration:** `6h`
+- **Total Hard Budget Cap:** `$8.00` (enforced atomically via SQLite WAL prelaunch reservations; unsettled crash reservations stay counted against cap)
+- **Per-Session Cap (`TIRION_SESSION_COST_CAP_USD`):** `$0.35`
+- **Publish Mode:** `--publish github --github-repo solnikhil/umami --github-base master` (draft PRs only; reuses existing open PRs via `gh pr list --head`; never merges, closes, or promotes)
+- **Work Lanes (`--lanes sonar,lane-a,lane-b --lane-schedule interleaved`):**
+  1. **Sonar Public-Test Lane (`sonar_public_test`):** 27 eligible open SonarCloud candidates total (17 already have open draft PRs `#1`–`#17` reused at `$0.00` spend, 3 previously quarantined, ~7 remaining).
+  2. **Lane A (`lane_a_additive_test`):** **21 new candidates** ranked from SonarCloud `missing_public_test` issues (10 standalone non-UI/non-DB TypeScript modules ranked first, plus 11 UI/DB-coupled modules). Isolated additive test authoring counts toward the `$8.00` shift cap; pre-freeze validation enforces no source-text reading, passing negative control, base assertion failure, and V8 flagged-line coverage before freezing outside the worktree. Diff policy: **production <= 150 lines; additive regression test lines counted separately (<= 300 lines)**.
+  3. **Lane B (`lane_b_flaky_test`):** **6 default Umami suites** (`src/tracker/index.test.ts`, `src/tracker/popstate.test.ts`, `src/tracker/popstate-hash.test.ts`, `src/lib/date.test.ts`, `src/lib/two-factor/rate-limit.test.ts`, `src/lib/two-factor/totp.test.ts`) rerun `N=20` times each under `TZ=UTC` + timezone variants + shuffle-seed order checks. Existing test files are NEVER modified; test-file root causes emit diagnosis-only (`rerun_statistics`, no code PR), while source/setup root causes may be repaired and verified by `M=20` candidate reruns with `0` failures.
+- **Pull-the-Plug Durability:** Launched via `node dist/cli.js recovery-proof run` so one cryptographically randomized `taskkill /T /F` + clean resume + 5-invariant proof executes automatically during the shift.
 
 ### Observed Baseline from the 1-Hour Live Trial (`trial-20261222-1h`)
 - **Measured duration:** `59m 50.5s` (`21:59:15Z -> 22:59:06Z`, including 1 real `taskkill /T /F` crash + restart).
-- **Settled Tirion spend:** **`$1.0835`** across 21 attempts (16 verified draft PRs + 3 quarantined candidates) — average **`~$0.0516` per attempt** with `claude-haiku-4-5-20251001`.
-- **Committed spend including unsettled crash reservation:** `$1.0835` settled + `$0.3500` preserved unsettled reservation from the killed attempt = **`$1.4335` committed** in 1 hour.
-- **Important queue note for `solnikhil/umami`:** `solnikhil/umami` already has 17 open draft PRs (`#1`–`#17`), which the shift runner automatically detects and reuses at `$0.00` spend (`pr_reused_existing`). The remaining eligible `solnikhil_umami` SonarCloud backlog is ~11–17 candidates; once every eligible candidate is verified, reused, or quarantined, the shift exits cleanly with `status: stopped_queue_exhausted` well before hitting the budget cap.
-
-### Recommended Proposal for Nikhil to Approve
-
-| Option | Duration | Per-Hour Target Pacing | Total Hard Budget Cap | Per-Session Cap (`TIRION_SESSION_COST_CAP_USD`) | Notes |
-| --- | --- | --- | --- | --- | --- |
-| **Option A (Recommended)** | **6h** | ~$1.25/hr (leaves room for 1–2 unsettled crash reservations + retries) | **`$8.00`** | **`$0.35`** | Covers ~150+ normal Haiku attempts or ~22 worst-case reservations; guarantees uninterrupted pacing across a 6h overnight window with pull-the-plug recovery. |
-| **Option B** | **8h** | ~$1.25/hr | **`$10.00`** | **`$0.35`** | Full 8-hour overnight shift window at the same ~$1.25/hr ceiling. |
-| **Option C (Conservative)** | **6h** | ~$0.83/hr | **`$5.00`** | **`$0.35`** | Tighter cap if running strictly against the remaining `solnikhil/umami` backlog (which will likely settle under $2.00 total even if all remaining candidates run). |
-
-> **Operator decision needed:** Choose Option A (`6h` / `$8.00`), Option B (`8h` / `$10.00`), Option C (`6h` / `$5.00`), or specify your own `--duration` and `--budget-usd` before launching.
+- **Settled Tirion spend:** **`$1.0835`** across 21 attempts (~`$0.0516`/attempt with `claude-haiku-4-5-20251001`).
+- **Committed spend including unsettled crash reservation:** `$1.4335`.
+- **Queue vs 6h capacity:** Combining ~7 remaining Sonar public-test candidates + 21 Lane A candidates (each requiring authoring + validation + repair) + 6 Lane B suites (120+ isolated Vitest reruns plus TZ/order checks) provides **~34 active work items** (~3–6 hours of real wall-clock work under even spend pacing, comfortably inside the `$8.00` hard cap).
 
 ---
 
@@ -54,15 +55,15 @@ Verify:
 
 ---
 
-## 3. Launching the 6–8 Hour Unattended Shift
+## 3. Exact Approved 6-Hour Launch Command (With Automated Random Kill & Resume)
 
-### Standard Foreground / Logged Run (Recommended for Interactive Monitoring)
+> **Do NOT run until Astra gives the go-ahead.** Run `preflight` (Section 2) against the exact same fresh `--state-dir` first.
 
 ```powershell
 Set-Location '<home>\.t3\scratch\<workspace-id>\nightwatch-replay'
 
 $stateDir = '.\.nightwatch-overnight-20261222'
-node dist/cli.js shift `
+node dist/cli.js recovery-proof run `
   --repo ..\umami-reference `
   --state-dir $stateDir `
   --duration 6h `
@@ -74,12 +75,19 @@ node dist/cli.js shift `
   --sonar-branch master `
   --github-repo solnikhil/umami `
   --github-base master `
+  --lanes sonar,lane-a,lane-b `
+  --lane-schedule interleaved `
+  --flaky-runs 20 `
+  --flaky-candidate-runs 20 `
   --tirion-model claude-haiku-4-5-20251001 `
   --sonar-poll-attempts 10 `
-  --sonar-poll-interval-ms 12000
+  --sonar-poll-interval-ms 12000 `
+  --min-kill-delay-sec 15 `
+  --max-kill-delay-sec 60
 ```
 
 > **Dry/Local-only alternative (zero GitHub pushes or PRs):** replace `--publish github --github-repo solnikhil/umami` with `--publish local`.
+> **Operator-driven real machine reboot test:** see [`docs/reboot-test.md`](./reboot-test.md) for the step-by-step Windows Task Scheduler + reboot + `recovery-proof verify` procedure.
 
 ### Optional Windows Task Scheduler Setup (Requires Explicit Nikhil Approval)
 
@@ -93,6 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\register-nightwatch-
   -Duration 6h `
   -BudgetUsd 8 `
   -PerSessionCapUsd 0.35 `
+  -Lanes 'sonar,lane-a,lane-b' `
   -StartTime 01:00
 ```
 

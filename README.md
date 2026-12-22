@@ -8,11 +8,16 @@ Durable overnight autonomous static-finding triage, execution-driven input minim
 
 ## What Nightwatch Replay Does
 
-Nightwatch Replay runs unattended overnight against a target repository (verified on [`solnikhil/umami`](https://github.com/solnikhil/umami)), turning low-risk maintainability and reliability static findings into **draft** pull requests backed by reproducible evidence you can audit in minutes at 9 AM:
+Nightwatch Replay runs unattended overnight against a target repository (verified on [`solnikhil/umami`](https://github.com/solnikhil/umami)), scheduling three complementary autonomous work lanes backed by reproducible evidence you can audit in minutes at 9 AM:
 
 - **Never auto-merges** — every published candidate stays a **Draft PR** until a human explicitly approves (marks ready for review) after inspecting the receipt and live PR head SHA.
 - **Never modifies pre-existing tests** — SHA-256 digests of all pre-existing test files are captured before repair; any edit or deletion is rejected fail-closed.
-- **Never hides uncertainty** — every candidate is tagged with an explicit `evidenceKind` (`behavioral_replay` vs `static_recheck`), and rules without a real behavioral oracle record `minimization.status: not_applicable`.
+- **Never hides uncertainty** — every candidate is tagged with an explicit `evidenceKind` (`behavioral_replay` vs `static_recheck` vs `rerun_statistics`, verifier `nightwatch-replay/0.3.0`), and rules without a real behavioral oracle record `minimization.status: not_applicable`.
+- **Three Work Lanes under one scheduler & spend cap:**
+  1. **Sonar Public-Test Lane (`sonar_public_test`):** Safe SonarCloud findings with co-located public unit tests.
+  2. **Lane A — Additive Regression Tests (`lane_a_additive_test`):** Safe SonarCloud findings previously skipped as `missing_public_test`. Authors an additive regression test (isolated from repair; never reads source text; records expected-behavior provenance), validates it on base (negative control passes, defect fails on an assertion — never import/timeout/env error, V8 coverage hits flagged lines), freezes it outside Tirion's worktree, and labels `behavioral_replay` only if base fails and candidate passes (otherwise downgrades to `static_recheck` or skips).
+  3. **Lane B — Flaky Tests (`lane_b_flaky_test`):** Reruns suites `N` times under `TZ=UTC` plus timezone variants, classifies `flaky` only under an explicit statistical rule (`>= 2` failures and `>= 2` passes with 95% Wilson CI), diagnoses assertions/shared state/timers/shuffle order/TZ dependence, repairs only if the root cause is in source code or test setup (verified by `M` candidate reruns with 0 failures and stated confidence under `rerun_statistics`), and publishes a **diagnosis-only** report with **no code PR** whenever the root cause lives inside an existing test file.
+- **Diff Policy:** Production changes are capped at **<= 150 changed lines**; additive regression test lines (new files not in `baseCommit`) are counted separately (**<= 300 changed lines**).
 - **Survives crashes and hard kills** — durable `@future-agi/omega-core` checkpoints + SQLite WAL prelaunch spend reservations + idempotent PR reconciliation ensure a killed shift resumes cleanly with zero duplicate PRs, zero double-charged reservations, and zero orphaned worker processes.
 
 ---
@@ -82,14 +87,15 @@ Commit-Bound Receipt (SHA-256 + Omega Proof Receipt) ──► 9 AM Morning Repo
 
 ---
 
-## Evidence Kinds & Their Limits
+## Evidence Kinds & Their Limits (`nightwatch-replay/0.3.0`)
 
-Every receipt, PR body, CLI output, 9 AM single-run report, and Morning Report card explicitly distinguishes two evidence kinds:
+Every receipt, PR body, CLI output, 9 AM single-run report, and Morning Report card explicitly distinguishes three evidence kinds:
 
 | `evidenceKind` | What It Proves | When Assigned | What It Does **Not** Claim |
 | --- | --- | --- | --- |
-| **`behavioral_replay`** | Real target code fails the frozen oracle on `baseCommit` and passes on `headCommit` with zero regression on protected public tests. | `typescript:S7767` (`parseTime` overflow), `UMAMI-DATE-001`, and `typescript:S8786` when `probeMode === 'target_function'` proves real super-linear timing growth on base vs linear on head. | Does not prove absence of bugs outside the tested oracle and public test suite. |
-| **`static_recheck`** | The flagged static construct (e.g. bare `parseInt`/`parseFloat` for `S7773`, or a backtracking regex inside a Date/Prisma/Next.js/React-coupled function) is removed in `headCommit`, protected public tests pass, and Sonar PR gate (when published) passes. | `typescript:S7773`, `typescript:S6638`, `typescript:S2871` static fallback, and `typescript:S8786` when target function cannot be invoked standalone (`extracted_regex` or non-superlinear). | **Not behavioral proof.** Never labeled `"replay fixed"`, `"base reproduced defect"`, `"FAIL (Reproduced)"`, or `"PASS (Fixed)"`. |
+| **`behavioral_replay`** | Real target code fails the frozen oracle on `baseCommit` (via assertion or proven super-linear growth) and passes on `headCommit` with zero regression on protected public tests. | `typescript:S7767`, `UMAMI-DATE-001`, `typescript:S8786` (`probeMode === 'target_function'`), and **Lane A** validated additive regression tests (negative control PASS, base assertion FAIL, V8 coverage confirmed, no source-text reading, candidate PASS). | Does not prove absence of bugs outside the tested oracle and public/additive test suite. |
+| **`static_recheck`** | The flagged static construct (e.g. bare `parseInt`/`parseFloat` for `S7773`, or a backtracking regex inside a framework/DB/React-coupled function, or a Lane A test that failed pre-freeze validation) is removed in `headCommit`, protected public tests pass, and Sonar PR gate passes. | `typescript:S7773`, `typescript:S6638`, `typescript:S2871` static fallback, `typescript:S8786` (`extracted_regex`), and downgraded Lane A findings. | **Not behavioral proof.** Never labeled `"replay fixed"`, `"base reproduced defect"`, `"FAIL (Reproduced)"`, or `"PASS (Fixed)"`. |
+| **`rerun_statistics`** | Statistical flake measurement across `N` isolated `TZ=UTC` reruns (plus TZ variants & shuffle-seed order checks) on `baseCommit` vs `M` isolated reruns with `0` failures on `headCommit` (with 95% Wilson CI, 95% Clopper-Pearson upper bound, and binomial p-value), or diagnosis-only human review when root cause is inside an existing test file. | **Lane B** flaky test detection, diagnosis-only reports, and source/setup flaky repairs. | **Not a deterministic `behavioral_replay`.** Never labeled `"behavioral_replay"`, `"FAIL (Reproduced)"`, or `"PASS (Fixed)"`. Passing `M/M` reruns bounds remaining flake rate statistically rather than proving zero flake for all environments. |
 
 ---
 
@@ -161,7 +167,7 @@ node dist/cli.js preflight `
   --github-repo solnikhil/umami
 ```
 
-### 3. Run an Overnight Shift
+### 3. Run an Overnight Shift (All 3 Work Lanes)
 
 ```powershell
 # Local-only mode (stages commits & receipts locally; 0 pushes, 0 GitHub PRs)
@@ -172,10 +178,18 @@ node dist/cli.js shift `
   --budget-usd 0.75 `
   --per-session-cap-usd 0.20 `
   --publish local `
+  --lanes sonar,lane-a,lane-b `
+  --lane-schedule interleaved `
   --source sonarcloud `
   --sonar-project solnikhil_umami `
   --sonar-branch master `
   --tirion-model claude-haiku-4-5-20251001
+
+# Standalone Lane B flaky test detection & diagnosis (zero Tirion spend, read-only)
+node dist/cli.js flaky-scan `
+  --repo ..\umami-reference `
+  --suites src/tracker/index.test.ts,src/tracker/popstate.test.ts,src/lib/date.test.ts,src/lib/two-factor/rate-limit.test.ts `
+  --runs 20
 
 # GitHub draft-PR mode (allowlisted fork solnikhil/umami only; never merges)
 node dist/cli.js shift `
@@ -185,6 +199,10 @@ node dist/cli.js shift `
   --budget-usd 8 `
   --per-session-cap-usd 0.35 `
   --publish github `
+  --lanes sonar,lane-a,lane-b `
+  --lane-schedule interleaved `
+  --flaky-runs 20 `
+  --flaky-candidate-runs 20 `
   --source sonarcloud `
   --sonar-project solnikhil_umami `
   --sonar-branch master `
@@ -193,7 +211,7 @@ node dist/cli.js shift `
   --tirion-model claude-haiku-4-5-20251001
 ```
 
-### 4. Pull-the-Plug Recovery Proof
+### 4. Pull-the-Plug Recovery Proof & Real Reboot Test
 
 ```powershell
 # Automated randomized taskkill /T /F + restart + 5-invariant verification
@@ -204,11 +222,12 @@ node dist/cli.js recovery-proof run `
   --budget-usd 0.75 `
   --per-session-cap-usd 0.20 `
   --publish local `
+  --lanes sonar,lane-a,lane-b `
   --min-kill-delay-sec 5 `
   --max-kill-delay-sec 15
 ```
 
-See [`docs/long-run-runbook.md`](docs/long-run-runbook.md) for the full 6–8 hour runbook (including manual reboot/power-loss verification and optional Windows Task Scheduler dry-run preview) and [`docs/demo-script.md`](docs/demo-script.md) for the <= 3-minute demo storyboard.
+See [`docs/long-run-runbook.md`](docs/long-run-runbook.md) for the full approved 6-hour (`$8.00` hard cap, `$0.35`/session) launch runbook, [`docs/reboot-test.md`](docs/reboot-test.md) for the operator-driven real machine reboot test guide, and [`docs/demo-script.md`](docs/demo-script.md) for the <= 3-minute demo storyboard.
 
 ### 5. 9 AM Morning Report Dashboard & CLI Replay
 
