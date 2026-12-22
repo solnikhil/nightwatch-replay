@@ -63,7 +63,8 @@ async function runLeasedShift(
 ): Promise<CrewRunResult> {
   lease.verify(stateDir);
   const lanes = options.lanes?.length ? options.lanes : (['sonar_public_test', 'lane_a_additive_test', 'lane_b_flaky_test'] as const);
-  const flakySuites = lanes.includes('lane_b_flaky_test') ? options.flakySuites ?? DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES : [];
+  const flakySuites = lanes.includes('lane_b_flaky_test')
+    ? [...new Set((options.flakySuites ?? DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES).map((suite) => suite.replaceAll('\\', '/')))] : [];
   const tools = buildCrewTools(
     {
       ...options,

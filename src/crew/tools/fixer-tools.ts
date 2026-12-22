@@ -58,6 +58,7 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
       (deps.prepare ?? prepareStageTwoEvidence)({
         runId: input.jobId,
         authorRunId: authorRun,
+        flakyDiagnosisId: typeof input.finding.data?.['flakyDiagnosisId'] === 'string' ? input.finding.data['flakyDiagnosisId'] : undefined,
         repoRoot,
         stateDir,
         analysis,

@@ -1,16 +1,21 @@
 /** Scout: finds work. Reads only; never edits, spends or writes to GitHub. */
 import crypto from 'node:crypto';
+import type { FlakyDetectionResult } from '../../types.js';
 import type { CrewMessage } from '../messages.js';
 import { record, recorded, type Finding, type JobRecord, type Outgoing, type RoleContext } from './role.js';
 
 export interface ScoutTools {
   listFindings(signal: AbortSignal): Promise<{ repoBase: string; findings: readonly Finding[] }>;
+  diagnoseFlaky?(detection: FlakyDetectionResult, runId: string, signal: AbortSignal): Promise<FlakyDiagnosis>;
   /** The open PR already covering this finding, whoever opened it, or null. */
   openPrFor(finding: Finding): Promise<{ pr: number } | null>;
 }
 
 export const jobIdFor = (finding: Finding): string =>
-  `job-${crypto.createHash('sha256').update([finding.lane, finding.findingId].join('|')).digest('hex').slice(0, 16)}`;
+  `job-${crypto.createHash('sha256').update([finding.lane, finding.data?.['flakyDiagnosisId'] ?? finding.findingId].join('|')).digest('hex').slice(0, 16)}`;
+
+export const FLAKY_DIAGNOSIS_STEP = 'scout-flaky-diagnosis';
+export type FlakyDiagnosis = { readonly summary: string; readonly job?: JobRecord };
 
 type ScoutContext = RoleContext & {
   readonly tools: ScoutTools;
@@ -19,15 +24,22 @@ type ScoutContext = RoleContext & {
   readonly note: (jobId: string, text: string) => void;
 };
 
-async function select(context: ScoutContext): Promise<JobRecord[]> {
-  const jobs = (await context.journal.records()).filter((row) => row.stepId === 'job' && row.status === 'succeeded');
+async function select(context: ScoutContext, detected?: JobRecord): Promise<JobRecord[]> {
+  const rows = (await context.journal.records()).filter((row) => row.status === 'succeeded');
+  const jobs = rows.filter((row) => row.stepId === 'job');
   const admitted = await Promise.all(jobs.map(({ jobId }) => recorded<{ runId?: string }>(context, jobId, 'job')));
   const slots = context.maxJobs - admitted.filter((job) => job?.runId === context.runId).length;
   if (slots <= 0) return [];
-  const { repoBase, findings } = await context.tools.listFindings(context.signal);
+  const { repoBase, findings } = detected ? { repoBase: detected.repoBase, findings: [detected.finding] }
+    : await context.tools.listFindings(context.signal);
+  // A diagnosis survives a full admission cap. Reconsider it on a future tick at the same commit.
+  const deferred = !detected && context.tools.diagnoseFlaky
+    ? await Promise.all(rows.filter((row) => row.stepId === FLAKY_DIAGNOSIS_STEP)
+      .map((row) => recorded<FlakyDiagnosis>(context, row.jobId, row.stepId)))
+    : [];
   const seen = new Set(jobs.map(({ jobId }) => jobId));
   const batch: JobRecord[] = [];
-  for (const finding of findings) {
+  for (const finding of [...deferred.flatMap((d) => d?.job?.repoBase === repoBase ? [d.job.finding] : []), ...findings]) {
     if (batch.length >= slots) break;
     const jobId = jobIdFor(finding);
     if (seen.has(jobId) || await recorded(context, jobId, 'published')) continue;
@@ -46,12 +58,24 @@ export async function handle(
   message: CrewMessage,
   context: ScoutContext,
 ): Promise<Outgoing[]> {
-  if (message.kind !== 'tick') return [];
-  // Replay this tick's exact handoffs if killed between recording admissions and sending them.
+  if (message.kind !== 'tick' && message.kind !== 'flaky_detected') return [];
+  // Replay exact handoffs if killed between recording admissions and sending them.
   const tick = `scout-batch:${context.runId}`;
   let batch = await recorded<JobRecord[]>(context, message.jobId, tick);
   if (!batch) {
-    batch = await select(context);
+    if (message.kind === 'tick') {
+      batch = await select(context);
+    } else {
+      const diagnose = context.tools.diagnoseFlaky;
+      if (!diagnose) return [];
+      let diagnosis = await recorded<FlakyDiagnosis>(context, message.jobId, FLAKY_DIAGNOSIS_STEP);
+      if (!diagnosis) {
+        diagnosis = await diagnose(message.detection, context.runId, context.signal);
+        await record(context, message.jobId, FLAKY_DIAGNOSIS_STEP, diagnosis);
+        context.note(message.jobId, diagnosis.summary);
+      }
+      batch = diagnosis.job ? await select(context, diagnosis.job) : [];
+    }
     await record(context, message.jobId, tick, batch);
   }
   const out: Outgoing[] = [];

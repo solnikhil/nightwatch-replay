@@ -126,6 +126,7 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     stateDir: config.stateDir,
     now,
     send: (out) => send('watcher', out),
+    journal,
     waits,
     rechecks,
     note: (jobId, what, text) => log.write('watcher', jobId, what, text),

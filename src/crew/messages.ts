@@ -50,6 +50,7 @@ interface MessageBase {
 
 export type CrewMessage =
   | (MessageBase & { kind: 'tick'; reason: string })
+  | (MessageBase & { kind: 'flaky_detected'; detection: import('../types.js').FlakyDetectionResult })
   | (MessageBase & { kind: 'fix_job'; finding: Record<string, unknown>; repoBase: string; budgetUsd: number })
   | (MessageBase & { kind: 'retry_job'; reason: string; budgetUsd: number })
   | (MessageBase & { kind: 'candidate'; commit: string; worktree: string; spendUsd: number })
@@ -74,6 +75,7 @@ export type CrewMessageKind = CrewMessage['kind'];
 type FieldType = 'string' | 'number' | 'object' | 'testrun';
 const SPECS: Record<CrewMessageKind, Record<string, FieldType>> = {
   tick: { reason: 'string' },
+  flaky_detected: { detection: 'object' },
   fix_job: { finding: 'object', repoBase: 'string', budgetUsd: 'number' },
   retry_job: { reason: 'string', budgetUsd: 'number' },
   candidate: { commit: 'string', worktree: 'string', spendUsd: 'number' },

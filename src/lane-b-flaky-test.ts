@@ -1,6 +1,6 @@
 /**
  * src/lane-b-flaky-test.ts
- * Lane B: Flaky test detection (N isolated reruns under TZ=UTC + timezone variants),
+ * Lane B: Flaky test detection (isolated reruns by timezone),
  * statistical classification, root-cause diagnosis (assertions, shared state, timers,
  * order dependence, environment dependence), diagnosis-only vs source/setup repair gating,
  * and `rerun_statistics` evidence freezing/verification.
@@ -57,7 +57,7 @@ export const DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES: readonly string[] = [
 export const DEFAULT_FLAKY_STATISTICAL_RULE: FlakyStatisticalRule = {
   ruleName: 'min_2_fail_2_pass_wilson_95',
   description:
-    'Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated TZ=UTC runs (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).',
+    'Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated runs in the same timezone (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).',
   minFailures: 2,
   minPasses: 2,
   confidenceLevel: 0.95,
@@ -129,6 +129,7 @@ export function buildRerunStatisticsEvidence(params: {
   return {
     evidenceKind: 'rerun_statistics',
     suiteFile: detection.suiteFile,
+    ...(detection.tz !== 'UTC' ? { timezone: detection.tz } : {}),
     baseRuns: detection.runs,
     baseFailures: detection.failedRuns,
     baseFlakeRate: detection.flakeRate,
@@ -461,20 +462,20 @@ function classifyRootCauseLocation(params: {
 }): { readonly location: FlakyRootCauseLocation; readonly repairEligible: boolean; readonly summary: string } {
   const { suiteFile, testSource, sourceTexts, detection, orderDependenceObserved, tzMismatch } = params;
 
-  // Case 1: Passes cleanly in TZ=UTC, fails only in non-UTC timezone -> inspect fixture vs production
+  // Passes cleanly in the baseline timezone, fails in a variant -> inspect fixture vs production
   if (detection.classification === 'consistently_passing' && tzMismatch) {
     const testHasLocalDateCtor = /new Date\(\s*\d{4}\s*,\s*\d+/.test(testSource);
     if (testHasLocalDateCtor) {
       return {
         location: 'existing_test_file',
         repairEligible: false,
-        summary: `Suite ${suiteFile} passed ${detection.passedRuns}/${detection.runs} under TZ=UTC but failed under non-UTC TZ variant(s) due to local-timezone Date fixture inside the existing test file. Existing tests must remain untouched -> diagnosis-only.`,
+        summary: `Suite ${suiteFile} passed ${detection.passedRuns}/${detection.runs} under TZ=${detection.tz} but failed under other TZ variant(s) due to local-timezone Date fixture inside the existing test file. Existing tests must remain untouched -> diagnosis-only.`,
       };
     }
     return {
       location: 'source_code',
       repairEligible: true,
-      summary: `Suite ${suiteFile} passed under TZ=UTC but failed under non-UTC TZ variant(s); no local-Date fixture detected in test file, indicating source-level timezone sensitivity.`,
+      summary: `Suite ${suiteFile} passed under TZ=${detection.tz} but failed under other TZ variant(s); no local-Date fixture detected in test file, indicating source-level timezone sensitivity.`,
     };
   }
 
@@ -483,13 +484,13 @@ function classifyRootCauseLocation(params: {
       return {
         location: 'existing_test_file',
         repairEligible: false,
-        summary: `Suite ${suiteFile} passed ${detection.passedRuns}/${detection.runs} default-order runs under TZ=UTC (95% CI [${detection.wilsonCi95[0]}, ${detection.wilsonCi95[1]}]), but FAILED under shuffled test order due to shared state / leaked listeners between tests in the existing test file. Existing test files must remain untouched -> diagnosis-only for human review.`,
+        summary: `Suite ${suiteFile} passed ${detection.passedRuns}/${detection.runs} default-order runs under TZ=${detection.tz} (95% CI [${detection.wilsonCi95[0]}, ${detection.wilsonCi95[1]}]), but FAILED under shuffled test order due to shared state / leaked listeners between tests in the existing test file. Existing test files must remain untouched -> diagnosis-only for human review.`,
       };
     }
     return {
       location: 'unknown',
       repairEligible: false,
-      summary: `Suite ${suiteFile} passed ${detection.passedRuns}/${detection.runs} isolated runs under TZ=UTC (0 failures; 95% CI [${detection.wilsonCi95[0]}, ${detection.wilsonCi95[1]}]) and passed all checked TZ variants and shuffle seeds. Flakiness did not reproduce.`,
+      summary: `Suite ${suiteFile} passed ${detection.passedRuns}/${detection.runs} isolated runs under TZ=${detection.tz} (0 failures; 95% CI [${detection.wilsonCi95[0]}, ${detection.wilsonCi95[1]}]) and passed all checked TZ variants and shuffle seeds. Flakiness did not reproduce.`,
     };
   }
 
@@ -510,7 +511,7 @@ function classifyRootCauseLocation(params: {
     return {
       location: 'existing_test_file',
       repairEligible: false,
-      summary: `Flakiness in ${suiteFile} (${detection.failedRuns}/${detection.runs} failed under TZ=UTC${orderDependenceObserved ? '; order-dependent under shuffle' : ''}) originates in the existing test file's shared jsdom state, accumulated listeners across vi.resetModules() re-imports, and short setTimeout races. Per Nightwatch policy, existing test files are never edited -> diagnosis-only for human review.`,
+      summary: `Flakiness in ${suiteFile} (${detection.failedRuns}/${detection.runs} failed under TZ=${detection.tz}${orderDependenceObserved ? '; order-dependent under shuffle' : ''}) originates in the existing test file's shared jsdom state, accumulated listeners across vi.resetModules() re-imports, and short setTimeout races. Per Nightwatch policy, existing test files are never edited -> diagnosis-only for human review.`,
     };
   }
 
@@ -521,20 +522,20 @@ function classifyRootCauseLocation(params: {
       return {
         location: 'existing_test_file',
         repairEligible: false,
-        summary: `Suite ${suiteFile} (${detection.failedRuns}/${detection.runs} failed under TZ=UTC) repeatedly re-imports a browser IIFE module via vi.resetModules() into a shared jsdom window/document without isolating listeners/timers between tests. Existing test file must not be modified -> diagnosis-only for human review.`,
+        summary: `Suite ${suiteFile} (${detection.failedRuns}/${detection.runs} failed under TZ=${detection.tz}) repeatedly re-imports a browser IIFE module via vi.resetModules() into a shared jsdom window/document without isolating listeners/timers between tests. Existing test file must not be modified -> diagnosis-only for human review.`,
       };
     }
     return {
       location: 'source_code',
       repairEligible: true,
-      summary: `Flakiness in ${suiteFile} (${detection.failedRuns}/${detection.runs} failed under TZ=UTC) correlates with uncleaned listeners/timers in production source (${sourceTexts.map((s) => s.file).join(', ')}). Eligible for bounded Tirion source repair without touching existing tests.`,
+      summary: `Flakiness in ${suiteFile} (${detection.failedRuns}/${detection.runs} failed under TZ=${detection.tz}) correlates with uncleaned listeners/timers in production source (${sourceTexts.map((s) => s.file).join(', ')}). Eligible for bounded Tirion source repair without touching existing tests.`,
     };
   }
 
   return {
     location: 'existing_test_file',
     repairEligible: false,
-    summary: `Suite ${suiteFile} (${detection.failedRuns}/${detection.runs} failed under TZ=UTC; classification=${detection.classification}) has no verified safe source-only fix without editing existing test files -> diagnosis-only for human review.`,
+    summary: `Suite ${suiteFile} (${detection.failedRuns}/${detection.runs} failed under TZ=${detection.tz}; classification=${detection.classification}) has no verified safe source-only fix without editing existing test files -> diagnosis-only for human review.`,
   };
 }
 
@@ -573,7 +574,7 @@ export async function diagnoseFlakySuite(params: {
       const res = await runner({
         repoRoot,
         suiteFile: detection.suiteFile,
-        tz: 'UTC',
+        tz: detection.tz,
         shuffleSeed: seed,
         processRegistry: params.processRegistry,
         timeoutMs: params.timeoutMs,
@@ -662,7 +663,7 @@ export function renderFlakyDiagnosisMarkdown(
     '',
     ...(diagnosis.failingAssertions.length > 0
       ? diagnosis.failingAssertions.map((a) => `- ${redactSecrets(a)}`)
-      : ['- None observed in TZ=UTC trials.']),
+      : [`- None observed in TZ=${detection.tz} trials.`]),
   ];
 
   if (!rerunStats.diagnosisOnly && rerunStats.candidateRuns > 0) {
@@ -670,7 +671,7 @@ export function renderFlakyDiagnosisMarkdown(
       '',
       '## Candidate Rerun Verification',
       '',
-      `- **Candidate Results (TZ=UTC):** ${rerunStats.candidateFailures}/${rerunStats.candidateRuns} failed (${((rerunStats.candidateFlakeRate ?? 0) * 100).toFixed(1)}%)`,
+      `- **Candidate Results (TZ=${detection.tz}):** ${rerunStats.candidateFailures}/${rerunStats.candidateRuns} failed (${((rerunStats.candidateFlakeRate ?? 0) * 100).toFixed(1)}%)`,
       `- **95% Upper Bound on Remaining Flake Rate:** ${rerunStats.zeroFailureUpperBound95 === null ? 'n/a' : `${(rerunStats.zeroFailureUpperBound95 * 100).toFixed(1)}%`}`,
       `- **Binomial p-value Under Base Rate:** ${rerunStats.pValueUnderBaseRate === null ? 'n/a' : String(rerunStats.pValueUnderBaseRate)}`,
     );
@@ -700,7 +701,7 @@ export async function verifyCandidateFlakyReruns(params: {
     const res = await runner({
       repoRoot: params.worktreeDir,
       suiteFile: params.detection.suiteFile,
-      tz: 'UTC',
+      tz: params.detection.tz,
       shuffleSeed: null,
       processRegistry: params.processRegistry,
       timeoutMs: params.timeoutMs,
@@ -736,14 +737,14 @@ export function buildFlakyTestFinding(
     symbol: path.posix.basename(normSuite),
     line: 1,
     column: 0,
-    title: `Flaky test ${normSuite} (${detection.failedRuns}/${detection.runs} failed under TZ=UTC)`,
+    title: `Flaky test ${normSuite} (${detection.failedRuns}/${detection.runs} failed under TZ=${detection.tz})`,
     summary: diagnosis.summary,
     evidenceSnippet:
       diagnosis.failingAssertions.slice(0, 3).join('\n') ||
-      `${detection.failedRuns}/${detection.runs} failures under TZ=UTC`,
+      `${detection.failedRuns}/${detection.runs} failures under TZ=${detection.tz}`,
     rootCause: diagnosis.summary,
     expectedContract: diagnosis.repairEligible
-      ? 'Eliminate source/setup flake without modifying existing test files; pass M/M isolated TZ=UTC reruns.'
+      ? `Eliminate source/setup flake without modifying existing test files; pass M/M isolated TZ=${detection.tz} reruns.`
       : 'Diagnosis-only: existing test file must remain untouched; human review required.',
     fingerprint,
     source: 'local_static',
@@ -822,7 +823,7 @@ for (let i = 1; i <= runs; i++) {
     execFileSync(
       process.execPath,
       [vitestCli, 'run', suiteFile, '--no-color'],
-      { cwd: worktreeDir, env: { ...process.env, TZ: 'UTC', NODE_ENV: 'test' }, stdio: 'pipe', windowsHide: true, timeout: 90_000 },
+      { cwd: worktreeDir, env: { ...process.env, TZ: ${JSON.stringify(params.detection.tz)}, NODE_ENV: 'test' }, stdio: 'pipe', windowsHide: true, timeout: 90_000 },
     );
     results.push({ name: 'rerun #' + i + ' (' + suiteFile + ')', kind: 'defect', passed: true });
   } catch (err) {

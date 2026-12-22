@@ -37,6 +37,8 @@ export interface EvidencePrepParams {
   readonly runId: string;
   /** Override the authoring ledger/result ID without changing the evidence ID. */
   readonly authorRunId?: string;
+  /** A Scout diagnosis already recorded in the ledger; enrich that same row with its evidence path. */
+  readonly flakyDiagnosisId?: string;
   readonly repoRoot: string;
   readonly stateDir: string;
   readonly analysis: AnalysisResult;
@@ -109,7 +111,7 @@ function prepareFlaky(
 
   const diagnosisOnly = !diagnosis.repairEligible;
   const diagRecord: FlakyDiagnosisRecord = {
-    diagnosisId: `diag_${crypto.randomBytes(6).toString('hex')}`,
+    diagnosisId: params.flakyDiagnosisId ?? `diag_${crypto.randomBytes(6).toString('hex')}`,
     runId: params.runId,
     suiteFile: detection.suiteFile,
     baseCommit: params.analysis.baseCommit,

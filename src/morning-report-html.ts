@@ -810,7 +810,7 @@ function renderFlakyDiagnosesSection(diagnoses: readonly FlakyDiagnosisRecord[])
           <span class="mini-pill">root cause: <code>${safeText(d.rootCauseLocation)}</code></span>
         </div>
         <div class="kv-list">
-          <div><span class="kv-k">Base Reruns (TZ=UTC)</span><strong>${rs.baseFailures}/${rs.baseRuns} failed (${safeText(basePct)}%)</strong> · 95% Wilson CI [${(rs.baseWilsonCi95[0] * 100).toFixed(1)}%, ${(rs.baseWilsonCi95[1] * 100).toFixed(1)}%]</div>
+          <div><span class="kv-k">Base Reruns (TZ=${safeText(rs.timezone ?? 'UTC')})</span><strong>${rs.baseFailures}/${rs.baseRuns} failed (${safeText(basePct)}%)</strong> · 95% Wilson CI [${(rs.baseWilsonCi95[0] * 100).toFixed(1)}%, ${(rs.baseWilsonCi95[1] * 100).toFixed(1)}%]</div>
           <div><span class="kv-k">Statistical Rule</span><code>${safeText(rs.statisticalRule.ruleName)}</code> — ${safeText(rs.statisticalRule.description)}</div>
           <div><span class="kv-k">Signals</span><span>shared state: ${safeText(rs.diagnosis.sharedStateSignals.join(', ') || 'none')} · timers: ${safeText(rs.diagnosis.timerSignals.join(', ') || 'none')}</span></div>
           <div><span class="kv-k">Order / TZ</span><span>${safeText(rs.diagnosis.orderDependenceDetail)} · ${safeText(rs.diagnosis.environmentDependenceDetail)}</span></div>

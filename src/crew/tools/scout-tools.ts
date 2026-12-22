@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { determineEvidenceKind } from '../../evidence-freezer.js';
 import { findMatchingOpenPrForFinding, listOpenGitHubPrs } from '../../github-publisher.js';
+import { buildFlakyTestFinding, buildRerunStatisticsEvidence, diagnoseFlakySuite } from '../../lane-b-flaky-test.js';
+import { flakyHandoffId } from '../../watch-shift.js';
 import { deriveDeterministicTaskId } from './task-id.js';
 import { fetchSonarOpenIssues, rankAllSonarIssues } from '../../sonar-scout.js';
 import type { AnalysisResult, SonarFullRankingReport, StaticFinding, WorkLane as ShiftLane } from '../../types.js';
@@ -10,10 +12,12 @@ import { mapPublicTestCoverage } from '../../umami-analyzer.js';
 import { limited, limitedSync } from '../limits.js';
 import type { Finding, WorkLane } from '../roles/role.js';
 import { jobIdFor, type ScoutTools } from '../roles/scout.js';
-import { git, publishBranch, publishesToGitHub, type CrewToolsConfig } from './shared.js';
+import { abortable, git, publishBranch, publishesToGitHub, type CrewToolsConfig, type ToolState } from './shared.js';
 
 export interface ScoutDeps {
   readonly scoutLoader?: (config: CrewToolsConfig, signal: AbortSignal) => Promise<SonarFullRankingReport>;
+  readonly flakyDiagnoser?: typeof diagnoseFlakySuite;
+  readonly flakyTrialRunner?: NonNullable<Parameters<typeof diagnoseFlakySuite>[0]['trialRunner']>;
   readonly ghRunner?: (args: string[], cwd: string) => string;
 }
 
@@ -91,12 +95,13 @@ function interleave(lanes: readonly (readonly Finding[])[]): Finding[] {
   return out;
 }
 
-export function scoutTools(config: CrewToolsConfig, deps: ScoutDeps = {}): ScoutTools {
+export function scoutTools(config: CrewToolsConfig, state: ToolState, deps: ScoutDeps = {}): ScoutTools {
   const repoRoot = path.resolve(config.repoRoot);
+  const currentCommit = () => git(['-C', repoRoot, 'rev-parse', 'HEAD']);
 
   return {
     async listFindings(signal) {
-      const repoBase = git(['-C', repoRoot, 'rev-parse', 'HEAD']);
+      const repoBase = currentCommit();
       const lanes: Finding[][] = [];
       if (config.lanes.some((l) => l !== 'lane_b_flaky_test')) {
         const report = await limited('sonarqube', () => (deps.scoutLoader ?? loadRanking)(config, signal));
@@ -111,6 +116,30 @@ export function scoutTools(config: CrewToolsConfig, deps: ScoutDeps = {}): Scout
       }
       return { repoBase, findings: interleave(lanes) };
     },
+
+    diagnoseFlaky: config.lanes.includes('lane_b_flaky_test') ? async (detection, runId, signal) => {
+      const { suiteFile, baseCommit, classification } = detection;
+      const stale = { summary: `Skipped flaky diagnosis for ${suiteFile}: checkout moved from ${baseCommit}` };
+      if (currentCommit() !== baseCommit) return stale;
+      const diagnosis = await abortable(signal, (processRegistry) =>
+        (deps.flakyDiagnoser ?? diagnoseFlakySuite)({ repoRoot, detection, processRegistry, trialRunner: deps.flakyTrialRunner }));
+      signal.throwIfAborted();
+      if (currentCommit() !== baseCommit) return stale;
+      const diagnosisOnly = !diagnosis.repairEligible;
+      const diagnosisId = flakyHandoffId(suiteFile, baseCommit);
+      state.ledger.saveFlakyDiagnosis({
+        diagnosisId, runId, suiteFile, baseCommit, classification, rootCauseLocation: diagnosis.rootCauseLocation,
+        repairEligible: diagnosis.repairEligible, diagnosisOnly, evidenceKind: 'rerun_statistics',
+        rerunStatistics: buildRerunStatisticsEvidence({ detection, diagnosis, candidateRuns: 0, candidateFailures: 0, diagnosisOnly }),
+        diagnosisMarkdownPath: null, createdAt: diagnosis.diagnosedAt,
+      });
+      if (diagnosisOnly) return { summary: diagnosis.summary };
+      const found = toFinding(repoRoot, baseCommit, 'lane_b_flaky_test', buildFlakyTestFinding(detection, diagnosis));
+      return { summary: diagnosis.summary, job: {
+        finding: { ...found, data: { ...found.data, flakyDiagnosisId: diagnosisId } },
+        repoBase: baseCommit,
+      } };
+    } : undefined,
 
     async openPrFor(finding) {
       if (!publishesToGitHub(config)) return null;

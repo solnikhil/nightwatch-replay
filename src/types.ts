@@ -157,6 +157,8 @@ export interface FlakyDiagnosisResult {
 
 export interface RerunStatisticsEvidence {
   readonly evidenceKind: 'rerun_statistics';
+  /** Omitted by legacy receipts, which always measured UTC. */
+  readonly timezone?: string;
   readonly suiteFile: string;
   readonly baseRuns: number;
   readonly baseFailures: number;

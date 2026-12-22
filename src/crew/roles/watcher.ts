@@ -8,11 +8,13 @@ import { planOmegaDurableTaskSchedule } from '@future-agi/omega-core';
 import { addWatchTime, readWatchState, resumeWatchState, writeWatchState, type ShiftExtras, type WatchStateFile } from '../../watch-shift.js';
 import { activateRechecks, type WaitStore } from './publisher.js';
 import type { Outgoing } from './role.js';
+import type { CrewJournal } from '../journal.js';
+import { FLAKY_DIAGNOSIS_STEP } from './scout.js';
 
 export type WatchExtras = Pick<
   ShiftExtras,
   'initDrift' | 'driftOutcomes' | 'fetchDue' | 'fetchAgain' | 'driftStep' | 'flakyRoundAvailable' | 'flakyRound' | 'track' | 'logAccounting'
->;
+> & Partial<Pick<ShiftExtras, 'nextFlakyHandoff' | 'markFlakyHandedOff'>>;
 
 export interface WatchHooks {
   readonly log: (event: Record<string, unknown>) => void;
@@ -33,6 +35,7 @@ export interface WatcherContext {
   readonly stateDir: string;
   readonly now: () => number;
   readonly send: (out: readonly Outgoing[]) => Promise<void>;
+  readonly journal: CrewJournal;
   readonly waits: WaitStore;
   readonly rechecks: WaitStore;
   readonly note: (jobId: string, what: string, text: string) => void;
@@ -106,6 +109,21 @@ export class Watcher {
     save(ticks);
   }
 
+  private async handOffFlaky(): Promise<boolean> {
+    const ready = this.extras?.nextFlakyHandoff?.();
+    if (!ready) return false;
+    const { id, detection } = ready;
+    if (!await this.context.journal.result(id, FLAKY_DIAGNOSIS_STEP)) {
+      await this.context.send([{ to: 'scout',
+        message: { kind: 'flaky_detected', jobId: id, attempt: 1, commit: detection.baseCommit, detection },
+        why: `${detection.suiteFile} failed ${detection.failedRuns}/${detection.runs} times in ${detection.tz}`,
+      }]);
+    }
+    // Persist after enqueue: on a kill in between, the same mailbox delivery ID is reused.
+    this.extras?.markFlakyHandedOff?.(id);
+    return true;
+  }
+
   /** One drift step or flaky round. False when there was nothing to do. */
   async background(signal?: AbortSignal): Promise<boolean> {
     const extras = this.extras;
@@ -117,6 +135,7 @@ export class Watcher {
     if (extras.fetchDue()) await extras.fetchAgain();
     let worked = await extras.driftStep();
     await this.sendDriftAlarms();
+    if (!worked) worked = await this.handOffFlaky();
     if (!worked && extras.flakyRoundAvailable()) worked = await extras.flakyRound(signal);
     return worked;
   }

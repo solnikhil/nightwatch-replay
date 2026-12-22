@@ -13,13 +13,14 @@ import { resolveExecutable } from './executable-resolver.js';
 import {
   DEFAULT_FLAKY_DETECTION_RUNS,
   DEFAULT_FLAKY_TZ_VARIANTS,
+  DEFAULT_FLAKY_STATISTICAL_RULE,
   classifyFlakyCounts,
   computeWilsonCi95,
   runSingleIsolatedSuiteTrial,
   type SingleSuiteRunOptions,
 } from './lane-b-flaky-test.js';
 import type { NightwatchLedgerStore } from './ledger-store.js';
-import type { FlakyRerunTrial } from './types.js';
+import type { FlakyDetectionResult, FlakyRerunTrial } from './types.js';
 import { ProcessTreeRegistry } from './win-process-tree.js';
 
 /** Where the shift's time went. Idle waiting is never work. */
@@ -51,6 +52,8 @@ export interface WatchStateFile {
   /** Round ids already added to the counts; a round is never counted twice. */
   readonly doneRounds: readonly string[];
   readonly nextRound: number;
+  /** Deliveries made in this mailbox session. A different shift checks Scout's durable journal. */
+  readonly flakyHandedOff?: readonly string[];
   readonly drift: {
     /** Upstream head when the shift first fetched; commits reachable from it are backlog. */
     readonly initialUpstreamHead: string | null;
@@ -109,6 +112,8 @@ export function addWatchTime(state: WatchStateFile, bucket: TimeBucket, elapsedM
   const key = `${bucket}Ms` as const;
   return { ...state, accounting: { ...state.accounting, [key]: state.accounting[key] + Math.max(0, Math.round(elapsedMs)) } };
 }
+
+export const flakyHandoffId = (suite: string, commit: string): string => `flaky-suite:${JSON.stringify([suite, commit])}`;
 
 export function flakyKey(suite: string, commit: string, tz: string): string {
   return `${suite}|${commit}|${tz}`;
@@ -492,6 +497,44 @@ export class ShiftExtras {
 
   flakyRoundAvailable(): boolean {
     return !this.o.shouldStop() && this.o.now() < this.o.deadlineMs && this.nextFlakyTarget() !== null;
+  }
+
+  /** A report uses one timezone's denominator; different environments are never pooled. */
+  nextFlakyHandoff(): { id: string; detection: FlakyDetectionResult } | undefined {
+    const { suites, tzs } = this.flakyTargets();
+    if (!suites.length) return undefined;
+    const commit = this.o.currentCommit();
+    for (const suite of suites) {
+      const id = flakyHandoffId(suite, commit);
+      if (this.state.flakyHandedOff?.includes(id)) continue;
+      const counts = tzs.flatMap((tz) => this.state.flaky[flakyKey(suite, commit, tz)] ?? []);
+      const base = counts.find((c) => c.runs >= this.flakyRuns && classifyFlakyCounts(c.runs - c.failures, c.failures) === 'flaky');
+      if (!base) continue;
+      const others = counts.filter((c) => c !== base);
+      const sample = base.firstFailure;
+      return { id, detection: {
+        suiteFile: suite, repoRoot: this.o.repoRoot, baseCommit: commit, tz: base.tz,
+        tzVariantsChecked: others.map((c) => c.tz),
+        runs: base.runs, passedRuns: base.runs - base.failures, failedRuns: base.failures,
+        flakeRate: base.failures / base.runs, wilsonCi95: computeWilsonCi95(base.failures, base.runs),
+        classification: 'flaky', statisticalRule: DEFAULT_FLAKY_STATISTICAL_RULE,
+        failingTestNames: sample?.failingTests ?? [], failingAssertions: sample?.failingAssertions ?? [],
+        // Only retain a representative failure, not a second, independently counted set of trials.
+        trials: sample ? [sample] : [], meanDurationMs: 0, minDurationMs: 0, maxDurationMs: 0,
+        tzVariantResults: others.map((c) => ({
+          tz: c.tz, passed: c.failures === 0, exitCode: c.firstFailure?.exitCode ?? (c.failures > 0 ? 1 : 0),
+          durationMs: c.firstFailure?.durationMs ?? 0, failingTests: c.firstFailure?.failingTests ?? [],
+          failingAssertions: c.firstFailure?.failingAssertions ?? [],
+        })),
+        detectedAt: new Date(this.o.now()).toISOString(),
+      } };
+    }
+    return undefined;
+  }
+
+  markFlakyHandedOff(id: string): void {
+    this.state = { ...this.state, flakyHandedOff: [...(this.state.flakyHandedOff ?? []), id] };
+    this.save();
   }
 
   /** One rotating round: `roundRuns` trials of one suite in one timezone at the current commit. */
