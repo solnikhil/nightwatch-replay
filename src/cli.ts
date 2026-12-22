@@ -160,8 +160,8 @@ function buildShiftArgsForRecoveryProof(flags: Record<string, string | boolean>)
   if (flags['allow-fixture-smoke']) {
     args.push('--allow-fixture-smoke');
   }
-  if (flags['watch']) {
-    args.push('--watch');
+  for (const name of ['watch', 'crew', 'legacy', 'allow-promote-ready']) {
+    if (flags[name]) args.push(`--${name}`);
   }
   return args;
 }
@@ -317,7 +317,7 @@ Commands:
                  [--backoff-base-ms 15000] [--backoff-max-ms 300000] [--heartbeat-interval-ms 15000]
                  [--stop-file <path>] [--shift-id <id>] [--max-tasks <n>]
                  [--receipts <dir>[,<dir>...] --upstream-url <url> --upstream-ref <branch>]  drift lane in the shift
-                 [--crew] [--watch [--watch-interval-min 15] [--watch-round-runs 5]] [--runs-dir <dir>]
+                 [--legacy] [--watch [--watch-interval-min 15] [--watch-round-runs 5]] [--runs-dir <dir>]
                  [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>]
                  [--sonar-branch <branch>] [--scout-ranking <path>] [--github-repo <owner/repo>]
                  [--github-base <branch>] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
@@ -658,13 +658,15 @@ Commands:
     const laneScheduleRaw = strFlag(flags, 'lane-schedule');
     const laneSchedule = laneScheduleRaw === 'priority' ? 'priority' : 'interleaved';
 
-    if (flags['crew']) {
+    // The crew is the default; --legacy is the escape hatch until the old core is deleted.
+    if (flags['crew'] && flags['legacy']) throw new Error('--crew and --legacy cannot be combined');
+    if (!flags['legacy']) {
       // Refuse rather than silently ignore a setting the crew does not have.
       const legacyOnly = ['max-attempts-per-turn', 'max-task-failures', 'task-timeout-sec', 'backoff-base-ms', 'backoff-max-ms', 'sonar-initial-delay-ms', 'lane-schedule', 'source'];
       const refused = legacyOnly.filter((name) => flags[name] !== undefined);
-      if (refused.length > 0) throw new Error(`${refused.map((n) => `--${n}`).join(', ')}: not supported with --crew`);
+      if (refused.length > 0) throw new Error(`${refused.map((n) => `--${n}`).join(', ')}: not supported by the crew shift (use --legacy)`);
       // The crew Publisher writes (push, PR body, ready); refuse rather than ignore a read-only request.
-      if (flags['github-reconcile-only']) throw new Error('--github-reconcile-only is not supported with --crew');
+      if (flags['github-reconcile-only']) throw new Error('--github-reconcile-only is not supported by the crew shift');
       const crew = await runCrewShift({
         repoRoot,
         stateDir,
