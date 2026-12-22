@@ -66,6 +66,7 @@ async function runTrackedNodeCommand(params: {
   readonly timeoutMs: number;
   readonly processRegistry: ProcessTreeRegistry;
 }): Promise<SubprocessRunResult> {
+  params.processRegistry.throwIfAborted();
   const start = Date.now();
   return new Promise((resolve) => {
     const child = spawn(process.execPath, params.args, {

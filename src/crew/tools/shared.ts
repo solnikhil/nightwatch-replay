@@ -110,11 +110,13 @@ export class ToolState {
 export async function abortable<T>(signal: AbortSignal, work: (registry: ProcessTreeRegistry) => Promise<T>): Promise<T> {
   signal.throwIfAborted();
   const registry = new ProcessTreeRegistry();
-  const stop = () => void registry.terminateAll('crew-abort');
+  let cleanup: Promise<void> | undefined;
+  const stop = () => { cleanup = registry.abort('crew-abort'); };
   signal.addEventListener('abort', stop, { once: true });
   try {
     return await work(registry);
   } finally {
     signal.removeEventListener('abort', stop);
+    await cleanup;
   }
 }

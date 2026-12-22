@@ -151,6 +151,7 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
         }),
       ));
     } catch (error) {
+      context.signal.throwIfAborted();
       if (!(error instanceof ServiceLimitError)) throw error;
       pause('publisher', due.message.jobId, error);
       // Paused time is not time SonarQube had, so it does not count against the wait limit.
@@ -164,24 +165,30 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     if (pauses.blocked(NEEDS[role], now())) return false;
     const claim = await mailbox.claimNext(role, config.claimLeaseMs, new Date(now()).toISOString(), threadId);
     if (!claim) return false;
+    context.signal.throwIfAborted();
     const stopRenewing = mailbox.keepAlive(claim.deliveryId, config.claimLeaseMs);
+    context.signal.addEventListener('abort', stopRenewing, { once: true });
     try {
       const { message } = claim;
       const label = message.kind === 'tick' ? `Scout tick (${message.reason})`
         : message.kind === 'flaky_detected' ? `Flaky diagnosis for ${message.detection.suiteFile}` : message.kind;
       const work = () => guarded(role, message.jobId, () => log.measure(role, message.jobId, label, async (report) => {
         const out = await dispatch(role, message, context, report);
+        context.signal.throwIfAborted();
         await send(role, out);
+        context.signal.throwIfAborted();
         await mailbox.ack(claim.deliveryId, role);
         if (role !== 'scout') report(out.map(({ message, why }) => `${message.kind}: ${why}`).join('; ') || 'no handoff needed');
       }));
       await watcher.time(message.kind === 'flaky_detected' ? 'flaky' : 'repair', work);
     } catch (error) {
+      context.signal.throwIfAborted();
       if (!(error instanceof ServiceLimitError)) throw error;
       pause(role, claim.message.jobId, error);
       await mailbox.giveBack(claim, role, `${error.service} limit`);
     } finally {
       stopRenewing();
+      context.signal.removeEventListener('abort', stopRenewing);
     }
     return true;
   };
@@ -239,6 +246,9 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
       },
       step,
       trackIdle: (wait) => watcher.time('idle', wait),
+      async onStop(reason) {
+        if (reason !== 'lease_lost' && lease.held()) await mailbox.recoverClaims();
+      },
       async onStepError(failure) {
         if (!failure.giveUp || failure.jobId === '-') return;
         await send('controller', [

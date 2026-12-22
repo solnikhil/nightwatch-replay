@@ -46,9 +46,13 @@ async function judge(
 ): Promise<Verdict> {
   const checkout = await tools.checkout(jobId, commit);
   try {
+    signal.throwIfAborted();
     const check = await tools.checkEvidence(checkout.dir, job, commit, signal);
+    signal.throwIfAborted();
     const { files, ...publicTests } = await tools.publicTests(checkout.dir, job);
+    signal.throwIfAborted();
     const additiveTests = await tools.additiveTests(checkout.dir, job);
+    signal.throwIfAborted();
     const evidence = {
       ...check.detail,
       // What the check itself found, over the Scout's estimate.

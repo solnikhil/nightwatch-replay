@@ -145,7 +145,8 @@ export class Watcher {
         return true;
       },
       async () => {
-        const worked = await extras.driftStep();
+        const worked = await extras.driftStep(signal);
+        signal?.throwIfAborted();
         await this.sendDriftAlarms();
         return worked;
       },

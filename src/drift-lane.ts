@@ -806,7 +806,7 @@ export class DriftStepper {
     );
   }
 
-  async runStep(commit: string): Promise<{
+  async runStep(commit: string, registry = this.params.env.processRegistry): Promise<{
     checked: number;
     skippedAlreadyRecorded: number;
     outcomes: DriftOutcomeRecord[];
@@ -825,11 +825,12 @@ export class DriftStepper {
         rec = existing;
       } else {
         const fresh = await checkDrift({
-          env: this.params.env,
+          env: { ...this.params.env, processRegistry: registry },
           subject,
           upstreamCommit: commit,
           carry: state.carry,
         });
+        registry?.throwIfAborted();
         rec = ledger.recordDriftOutcome(fresh).record;
         checked += 1;
         outcomes.push(rec);

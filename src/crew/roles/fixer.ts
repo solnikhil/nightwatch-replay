@@ -54,6 +54,7 @@ export async function handle(message: CrewMessage, context: RoleContext & { read
   const sessions = context.budget.sessions(jobId, attempt);
   if (sessions >= MAX_SESSIONS) return failed(`${sessions} sessions ended without a result; not spending again`);
   const job = await jobRecord(context, jobId);
+  context.signal.throwIfAborted();
   const reserved = context.budget.reserve(jobId, attempt);
   if (!reserved.ok) return failed(`no budget: ${reserved.reason}`);
 
@@ -68,6 +69,7 @@ export async function handle(message: CrewMessage, context: RoleContext & { read
       signal: context.signal,
     });
   } catch (error) {
+    context.signal.throwIfAborted();
     if (error instanceof ServiceLimitError) context.budget.settle(reserved.id, error.spendUsd, true);
     throw error;
   }

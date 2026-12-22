@@ -143,11 +143,13 @@ export async function handle(message: CrewMessage, context: Context): Promise<Ou
     return blocked(message, 0, reason);
   }
   const open = await context.tools.findPr(jobId, job);
+  context.signal.throwIfAborted();
   if (open && !open.body.includes(crewMarker(jobId))) {
     return blocked(message, open.pr, 'an open PR on this branch was not opened by the crew; left untouched');
   }
   const reused = open?.headCommit === commit ? open : undefined;
   if (reused) await context.tools.recordReused({ jobId, job, commit, title: job.finding.title, body: reused.body });
+  context.signal.throwIfAborted();
   const { pr } =
     reused ?? (await context.tools.publish({ jobId, job, commit, title: job.finding.title, body: prBody(job, message, 'not yet analysed') }));
   context.signal.throwIfAborted();
@@ -204,7 +206,9 @@ async function applyDecision(wait: PrWait, decision: TerminalDecision, waitId: s
   const { pr, commit, sonar } = decision;
   const { jobId, attempt } = message;
   const job = await jobRecord(context, jobId);
+  context.signal.throwIfAborted();
   await context.tools.updateBody(pr, prBody(job, message, sonar), commit);
+  context.signal.throwIfAborted();
   if (sonar === 'passed' && message.publicTests.outcome === 'pass') {
     const draft = context.allowPromoteReady !== true;
     if (!draft) await context.tools.markReady(pr, commit);
@@ -235,7 +239,9 @@ export async function poll(wait: PrWait, context: PollContext): Promise<string> 
     outcome = await applyDecision(wait, decision, waitId, context);
     await record(context, jobId, stepId, outcome);
   }
+  context.signal.throwIfAborted();
   await context.send(outcome.out);
+  context.signal.throwIfAborted();
   const rechecks = context.rechecks;
   if (outcome.recheckId) rechecks?.set(jobId, { ...wait, waitId: outcome.recheckId });
   else if (rechecks) {

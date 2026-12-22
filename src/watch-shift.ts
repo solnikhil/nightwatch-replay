@@ -415,13 +415,18 @@ export class ShiftExtras {
   }
 
   /** Runs exactly one upstream step for every PR. Returns false when there was nothing to do. */
-  async driftStep(): Promise<boolean> {
-    if (!this.stepper || !this.driftPending()) return false;
+  async driftStep(signal?: AbortSignal): Promise<boolean> {
+    if (!this.stepper || signal?.aborted || !this.driftPending()) return false;
+    const registry = new ProcessTreeRegistry();
+    let cleanup: Promise<void> | undefined;
+    const abort = () => { cleanup = registry.abort('drift-step-abort'); };
+    signal?.addEventListener('abort', abort, { once: true });
     const commit = this.cachedPending![0];
     await this.progress('drift', `Drift check at ${commit.slice(0, 12)}`, async (report) => {
       try {
         const label = this.isBacklog(commit) ? 'backlog' : 'arrived';
-        const res = await this.stepper!.runStep(commit);
+        const res = await this.stepper!.runStep(commit, registry);
+        signal?.throwIfAborted();
         const d = this.state.drift;
         this.state = {
           ...this.state,
@@ -443,6 +448,7 @@ export class ShiftExtras {
           outcomes,
         });
       } catch (err) {
+        if (signal?.aborted) return report('interrupted; drift step remains pending');
         // The step stays pending; a persistent failure must not spin forever.
         report(`drift check failed: ${errText(err)}`);
         this.o.log({ event: 'drift_step_failed', upstreamCommit: commit, error: errText(err) });
@@ -451,8 +457,11 @@ export class ShiftExtras {
         return;
       }
       this.cachedPending = null;
+    }).finally(async () => {
+      signal?.removeEventListener('abort', abort);
+      await cleanup;
     });
-    return true;
+    return !signal?.aborted;
   }
 
   // ---- watch ----
@@ -567,7 +576,8 @@ export class ShiftExtras {
     const id = `round-${this.state.nextRound}`;
     const runner = this.o.trialRunner ?? runSingleIsolatedSuiteTrial;
     const registry = new ProcessTreeRegistry();
-    const abort = () => void registry.terminateAll('flaky-round-abort');
+    let cleanup: Promise<void> | undefined;
+    const abort = () => { cleanup = registry.abort('flaky-round-abort'); };
     signal?.addEventListener('abort', abort, { once: true });
     const run = async (report: (result: string) => void): Promise<boolean> => {
       report('piece interrupted; no trials counted');
@@ -618,6 +628,7 @@ export class ShiftExtras {
       return await this.progress('flaky', `Flaky ${id}: ${runs} trial(s) of ${target.suite} (TZ=${target.tz})`, run);
     } finally {
       signal?.removeEventListener('abort', abort);
+      await cleanup;
     }
   }
 

@@ -29,6 +29,7 @@ function updateRecord(pid: number, list: 'controllers' | 'pids', add: boolean): 
 export class ProcessTreeRegistry {
   private readonly processes: Map<number, ChildProcess> = new Map();
   private readonly hooks: ProcessTreeRegistryHooks;
+  private abortReason?: string;
 
   constructor(hooks: ProcessTreeRegistryHooks = {}) {
     this.hooks = hooks;
@@ -41,6 +42,10 @@ export class ProcessTreeRegistry {
   register(child: ChildProcess): void {
     const pid = child.pid;
     if (pid !== undefined) {
+      if (this.abortReason) {
+        void terminateProcessTree(pid, { reason: this.abortReason }).catch(() => {});
+        return;
+      }
       this.processes.set(pid, child);
       updateRecord(pid, 'pids', true);
       this.hooks.onRegister?.(pid);
@@ -69,6 +74,16 @@ export class ProcessTreeRegistry {
    */
   activePids(): number[] {
     return Array.from(this.processes.keys());
+  }
+
+  /** Permanently closes this work unit to new children and terminates the existing trees. */
+  abort(reason: string): Promise<void> {
+    this.abortReason = reason;
+    return this.terminateAll(reason);
+  }
+
+  throwIfAborted(): void {
+    if (this.abortReason) throw new Error(this.abortReason);
   }
 
   /**
