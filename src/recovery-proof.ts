@@ -375,7 +375,9 @@ export async function captureRecoverySnapshot(params: {
     shiftRun = crew.shiftRun;
     spendReservations = [...spendReservations, ...crew.spendReservations];
     omegaRuns.push(...crew.work);
-    ledgerPrCandidates = [...ledgerPrCandidates, ...crew.prCandidates];
+    // A published job is in both places; count it once.
+    const staged = new Set(ledgerPrCandidates.map((c) => c.branchName));
+    ledgerPrCandidates = [...ledgerPrCandidates, ...crew.prCandidates.filter((c) => !staged.has(c.branchName))];
     activeWorkerLeases = [...activeWorkerLeases, ...crew.leases];
   }
 
