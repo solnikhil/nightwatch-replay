@@ -67,9 +67,9 @@ Commit-Bound Receipt (SHA-256 + Omega Proof Receipt) ──► 9 AM Morning Repo
      - Explicit `status: not_applicable` for rules without behavioral minimization (such as `typescript:S7773`, where `Number.parseInt === parseInt` and `Number.parseFloat === parseFloat` have identical ES6+ semantics, `typescript:S6638`, or linear `S8786` regexes).
    - Freezes `finding.json`, `minimization.json`, `repro.test.mjs`, and SHA-256 `manifest.json` strictly **outside** the editable repair worktree (`assertEvidenceOutsideWorktree`, `0o400` permissions).
 
-3. **Omega Checkpoints, Spend Pacing & Crash Recovery ([`src/omega-checkpoints.ts`](src/omega-checkpoints.ts), [`src/ledger-store.ts`](src/ledger-store.ts), [`src/spend-pacing.ts`](src/spend-pacing.ts), [`src/shift-runner.ts`](src/shift-runner.ts))**
-   - `@future-agi/omega-core` `SqliteDurableRunStore` is the authoritative stage checkpoint store (`analyzed` -> `evidence_frozen` -> `worktree_prepared` -> `repaired` -> `verified` -> `pr_staged` -> `sonar_evaluated` -> `receipt_bound` -> `report_rendered`) with stale-run crash recovery (`recoverStale`).
-   - SQLite WAL ledger (`nightwatch-ledger.sqlite`) enforces atomic `BEGIN IMMEDIATE` prelaunch spend reservations **before** every Tirion launch, even spend pacing across the shift window, per-task exponential backoff, poison-task quarantine after repeated failures, active worker leases, and OS-backed exclusive controller locking (`controller-lock.sqlite`).
+3. **Omega Checkpoints, Spend Pacing & Crash Recovery ([`src/omega-checkpoints.ts`](src/omega-checkpoints.ts), [`src/ledger-store.ts`](src/ledger-store.ts), [`src/spend-pacing.ts`](src/spend-pacing.ts), [`src/crew/`](src/crew))**
+   - The Omega crew is the only runtime core: roles hand work over through a durable mailbox and record each step in a journal, so a restarted shift does not redo a finished step. A controller lease (`controller.lease`) keeps one controller per state directory.
+   - SQLite WAL ledger (`nightwatch-ledger.sqlite`) enforces atomic `BEGIN IMMEDIATE` prelaunch spend reservations **before** every Tirion launch.
    - Unsettled reservations from a hard-killed process are preserved (never erased or double-charged) and counted against the shift budget cap.
 
 4. **Controller vs Worker Credential Boundary ([`src/isolation.ts`](src/isolation.ts), [`src/executable-resolver.ts`](src/executable-resolver.ts), [`src/github-publisher.ts`](src/github-publisher.ts))**

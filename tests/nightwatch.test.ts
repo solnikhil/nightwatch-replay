@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { resolveExecutable } from '../src/index.js';
+import { runToolChain } from './tool-chain.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,7 +18,6 @@ import {
   evaluateCandidateReadiness,
   evaluateSonarPrCandidateGate,
   isProcessAlive,
-  runNightwatchPipeline,
   snapshotProtectedTests,
   startReportServer,
   terminateProcessTree,
@@ -392,16 +392,8 @@ describe('Real Umami read-only analysis, differential replay, receipt & 9AM repo
     ).toBe(true);
 
     const stateDir = makeTempDir('nw-e2e-');
-    const summary = await runNightwatchPipeline({
-      repoRoot: UMAMI_REF,
-      stateDir,
-      runId: 'e2e-replay-test',
-      repairDriver: 'deterministic_test_patch',
-      maxBudgetUsd: 1.0,
-      maxAttempts: 2,
-    });
+    const summary = await runToolChain({ repoRoot: UMAMI_REF, stateDir, runId: 'e2e-replay-test' });
 
-    expect(summary.status).toBe('succeeded');
     expect(summary.replay?.differentialVerdict).toBe('fixed');
     expect(summary.replay?.base.independentEvidencePassed).toBe(false); // Reproduced on base!
     expect(summary.replay?.head.independentEvidencePassed).toBe(true); // Fixed on head!

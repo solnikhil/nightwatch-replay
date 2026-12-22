@@ -9,7 +9,7 @@ import {
   detectFlakySuite,
   diagnoseFlakySuite,
 } from '../../lane-b-flaky-test.js';
-import { deriveDeterministicTaskId } from '../../shift-runner.js';
+import { deriveDeterministicTaskId } from './task-id.js';
 import { fetchSonarOpenIssues, rankAllSonarIssues } from '../../sonar-scout.js';
 import type { AnalysisResult, SonarFullRankingReport, StaticFinding, WorkLane as ShiftLane } from '../../types.js';
 import { mapPublicTestCoverage } from '../../umami-analyzer.js';

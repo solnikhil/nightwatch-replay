@@ -41,8 +41,7 @@ import {
   renderNineAmHtmlReport,
   resolveExecutable,
   runDifferentialReplay,
-  runNightwatchPipeline,
-  runOvernightShift,
+  prepareStageTwoEvidence,
   runSingleIsolatedSuiteTrial,
   validateAdditiveRegressionTest,
   validateAdditiveTestNoSourceRead,
@@ -61,6 +60,8 @@ import {
   type SonarRawIssue,
   type StaticFinding,
 } from '../src/index.js';
+import { buildCrewTools } from '../src/crew/tools/index.js';
+import { runToolChain } from './tool-chain.js';
 
 const tmpDirs: string[] = [];
 
@@ -235,23 +236,25 @@ describe('Verifier version & evidence integrity guards (0.3.0)', () => {
       }),
     ).toThrow(/authoringSessionId/);
 
-    // Pipeline entry point itself refuses developer_agent_authored under --publish github
+    // Evidence preparation itself refuses developer_agent_authored under --publish github, before any work
     await expect(
-      runNightwatchPipeline({
+      prepareStageTwoEvidence({
+        runId: 'refuse-dev-agent-gh',
         repoRoot: timingRepo,
         stateDir: timingState,
-        runId: 'refuse-dev-agent-gh',
-        publishMode: 'github',
-        githubPublishRepo: 'solnikhil/umami',
-        repairDriver: 'deterministic_test_patch',
-        laneAAuthoredTest: {
-          testSource: `import { test, expect } from 'vitest';\nimport { f } from './re';\ntest('x', () => expect(f('a')).toBe('a'));`,
-          authoringMethod: 'developer_agent_authored',
-          authorName: 'Gemini Neon',
-          expectedBehaviorSources: ['type_contract'],
-          expectedBehaviorRationale: 'test',
+        analysis: { selectedFinding: { ruleId: 'typescript:S7767', workLane: 'lane_a_additive_test' } } as never,
+        config: {
+          publishMode: 'github',
+          githubPublishRepo: 'solnikhil/umami',
+          laneAAuthoredTest: {
+            testSource: `import { test, expect } from 'vitest';\nimport { f } from './re';\ntest('x', () => expect(f('a')).toBe('a'));`,
+            authoringMethod: 'developer_agent_authored',
+            authorName: 'Gemini Neon',
+            expectedBehaviorSources: ['type_contract'],
+            expectedBehaviorRationale: 'test',
+          },
         },
-      }),
+      } as never),
     ).rejects.toThrow(/Refusing developer_agent_authored/);
 
     // 5. S2871 expected-behavior sufficiency requires recorded independent consumer/doc source
@@ -948,13 +951,12 @@ describe('sortLabels (typescript:S2871) additive regression', () => {
         source: 'sonarcloud',
       };
 
-      const downgradedSummary = await runNightwatchPipeline({
+      const downgradedSummary = await runToolChain({
         repoRoot: repoDir,
         stateDir: makeTempDir('nw-s2871-downgrade-state-'),
         runId: 'lane-a-s2871-downgraded',
-        repairDriver: 'deterministic_test_patch',
         publishMode: 'local',
-        preselectedAnalysis: analysis,
+        analysis,
         laneAAuthoredTest: {
           testSource: validTest,
           authoringMethod: 'human_authored',
@@ -963,20 +965,18 @@ describe('sortLabels (typescript:S2871) additive regression', () => {
           expectedBehaviorRationale: 'Sonar S2871 rule message only.',
         },
       });
-      expect(downgradedSummary.status).toBe('succeeded');
       expect(downgradedSummary.evidence?.evidenceKind).toBe('static_recheck');
       expect(downgradedSummary.receipt?.evidenceKind).toBe('static_recheck');
       expect(downgradedSummary.replay?.protectedTestsAudit.additiveTestFiles).toHaveLength(0);
       expect(downgradedSummary.evidence?.minimization?.notApplicableReason).toContain('ordering/formatting preference');
 
       // 3b. With a recorded independent consumer_contract source + named human author, S2871 qualifies as behavioral_replay
-      const summary = await runNightwatchPipeline({
+      const summary = await runToolChain({
         repoRoot: repoDir,
         stateDir,
         runId: 'lane-a-synth-run',
-        repairDriver: 'deterministic_test_patch',
         publishMode: 'local',
-        preselectedAnalysis: analysis,
+        analysis,
         laneAAuthoredTest: {
           testSource: validTest,
           authoringMethod: 'human_authored',
@@ -991,7 +991,6 @@ describe('sortLabels (typescript:S2871) additive regression', () => {
         },
       });
 
-      expect(summary.status).toBe('succeeded');
       expect(summary.evidence?.evidenceKind).toBe('behavioral_replay');
       expect(summary.evidence?.additiveTestProvenance?.validation.passed).toBe(true);
       expect(summary.evidence?.additiveTestProvenance?.validation.negativeControlPassed).toBe(true);
@@ -1056,13 +1055,12 @@ describe('sortLabels (typescript:S2871) additive regression', () => {
         workLane: 'lane_a_additive_test',
       };
 
-      const s8786Summary = await runNightwatchPipeline({
+      const s8786Summary = await runToolChain({
         repoRoot: s8786Repo,
         stateDir: s8786State,
         runId: 'lane-a-s8786-template-run',
-        repairDriver: 'deterministic_test_patch',
         publishMode: 'local',
-        preselectedAnalysis: {
+        analysis: {
           repoRoot: s8786Repo,
           baseCommit: s8786Base,
           analyzedAt: new Date().toISOString(),
@@ -1072,7 +1070,6 @@ describe('sortLabels (typescript:S2871) additive regression', () => {
           source: 'sonarcloud',
         },
       });
-      expect(s8786Summary.status).toBe('succeeded');
       expect(s8786Summary.evidence?.evidenceKind).toBe('behavioral_replay');
       expect(s8786Summary.evidence?.additiveTestProvenance?.authoringMethod).toBe('template_generated');
       expect(s8786Summary.evidence?.additiveTestProvenance?.templateId).toBe(S8786_TEMPLATE_ID);
@@ -1185,13 +1182,13 @@ describe('Lane B: Flaky detection, statistical rule, diagnosis-only enforcement,
     expect(md).toContain('rerun_statistics');
     expect(md).toContain('diagnosis-only');
 
-    // Running pipeline for diagnosis-only Lane B creates 0 PRs and saves FlakyDiagnosisRecord
-    const summary = await runNightwatchPipeline({
+    // A diagnosis-only Lane B run creates 0 PRs and saves a FlakyDiagnosisRecord
+    const summary = await runToolChain({
       repoRoot: repoDir,
       stateDir,
       runId: 'lane-b-diag-only',
       publishMode: 'local',
-      preselectedAnalysis: {
+      analysis: {
         repoRoot: repoDir,
         baseCommit,
         analyzedAt: new Date().toISOString(),
@@ -1201,7 +1198,6 @@ describe('Lane B: Flaky detection, statistical rule, diagnosis-only enforcement,
         source: 'local_static',
       },
     });
-    expect(summary.status).toBe('succeeded');
     expect(summary.prCandidate).toBeUndefined();
     expect(summary.evidence?.evidenceKind).toBe('rerun_statistics');
 
@@ -1245,14 +1241,13 @@ describe('Lane B: Flaky detection, statistical rule, diagnosis-only enforcement,
     expect(candVerify.stats.evidenceKind).toBe('rerun_statistics');
   });
 
-  test('runOvernightShift interleaves Sonar, Lane A, and Lane B under shared pacing and spend controls', async () => {
+  test('crew Scout interleaves Sonar, Lane A, and Lane B findings', async () => {
     const repoDir = makeTempDir('nw-3lane-shift-');
     const stateDir = makeTempDir('nw-3lane-shift-state-');
     fs.mkdirSync(path.join(repoDir, 'src', 'tracker'), { recursive: true });
     fs.writeFileSync(path.join(repoDir, 'src', 'tracker', 'index.test.ts'), 'test("ok", () => {});\n');
     const baseCommit = initGitRepo(repoDir);
 
-    const dispatchedLanes: string[] = [];
     const makeCandidate = (id: string, lane: 'sonar_public_test' | 'lane_a_additive_test') => ({
       finding: {
         findingId: id,
@@ -1300,46 +1295,43 @@ describe('Lane B: Flaky detection, statistical rule, diagnosis-only enforcement,
       rankedIssues: [],
     };
 
-    const res = await runOvernightShift({
-      repoRoot: repoDir,
-      stateDir,
-      duration: '1h',
-      budgetUsd: 5,
-      perSessionCapUsd: 0.35,
-      publishMode: 'local',
-      lanes: ['sonar_public_test', 'lane_a_additive_test', 'lane_b_flaky_test'],
-      laneSchedule: 'interleaved',
-      flakySuites: ['src/tracker/index.test.ts'],
-      flakyRuns: 4,
-      installSignalHandlers: false,
-      scoutLoader: async () => mockReport,
-      flakyDetector: async (opts) => ({
-        suiteFile: opts.suiteFile,
-        repoRoot: opts.repoRoot,
-        baseCommit: opts.baseCommit,
-        tz: 'UTC',
-        tzVariantsChecked: [],
-        runs: 4,
-        passedRuns: 4,
-        failedRuns: 0,
-        flakeRate: 0,
-        wilsonCi95: [0, 0.4899],
-        classification: 'consistently_passing',
-        statisticalRule: DEFAULT_FLAKY_STATISTICAL_RULE,
-        failingTestNames: [],
-        failingAssertions: [],
-        meanDurationMs: 50,
-        minDurationMs: 40,
-        maxDurationMs: 60,
-        trials: [],
-        tzVariantResults: [],
-        detectedAt: new Date().toISOString(),
-      }),
-      flakyDiagnoser: async ({ detection }) => {
-        dispatchedLanes.push('lane_b_flaky_test');
-        return {
+    const tools = buildCrewTools(
+      {
+        repoRoot: repoDir,
+        stateDir,
+        repairDriver: 'tirion',
+        tirionProviderProfile: 'p',
+        tirionModel: 'm',
+        maxModelRequests: 1,
+        attemptTimeoutSec: 30,
+        lanes: ['sonar_public_test', 'lane_a_additive_test', 'lane_b_flaky_test'],
+        flakySuites: ['src/tracker/index.test.ts'],
+      },
+      {
+        scoutLoader: async () => mockReport,
+        flakyDetector: (async (opts: { suiteFile: string; repoRoot: string; baseCommit: string }) => ({
+          ...opts,
+          tz: 'UTC',
+          tzVariantsChecked: [],
+          runs: 4,
+          passedRuns: 2,
+          failedRuns: 2,
+          flakeRate: 0.5,
+          wilsonCi95: [0.15, 0.85],
+          classification: 'flaky',
+          statisticalRule: DEFAULT_FLAKY_STATISTICAL_RULE,
+          failingTestNames: ['ok'],
+          failingAssertions: [],
+          meanDurationMs: 50,
+          minDurationMs: 40,
+          maxDurationMs: 60,
+          trials: [],
+          tzVariantResults: [],
+          detectedAt: new Date().toISOString(),
+        })) as never,
+        flakyDiagnoser: (async ({ detection }: { detection: { suiteFile: string } }) => ({
           suiteFile: detection.suiteFile,
-          classification: 'consistently_passing',
+          classification: 'flaky',
           rootCauseLocation: 'unknown',
           repairEligible: false,
           targetSourceFiles: [],
@@ -1350,28 +1342,16 @@ describe('Lane B: Flaky detection, statistical rule, diagnosis-only enforcement,
           orderDependenceObserved: false,
           orderDependenceDetail: '0/2 failed',
           environmentDependenceDetail: 'passed',
-          summary: 'Passed 4/4.',
+          summary: 'Failed 2/4.',
           recommendedAction: 'no_action',
           diagnosedAt: new Date().toISOString(),
-        };
+        })) as never,
       },
-      pipelineRunner: async (cfg) => {
-        const lane = cfg.preselectedAnalysis?.selectedFinding.workLane ?? 'sonar_public_test';
-        dispatchedLanes.push(lane);
-        return {
-          runId: cfg.runId ?? 'r',
-          omegaRunId: 'om',
-          status: 'succeeded',
-          resumedFromStage: null,
-          completedStages: ['analyzed', 'report_rendered'],
-          analysis: cfg.preselectedAnalysis,
-        };
-      },
-    });
+    );
+    const { findings } = await tools.scout.listFindings(new AbortController().signal);
+    tools.close();
 
-    expect(res.shift.status).toBe('stopped_queue_exhausted');
-    expect(dispatchedLanes).toEqual(['sonar_public_test', 'lane_a_additive_test', 'lane_b_flaky_test']);
-    expect(fs.existsSync(res.morningReportHtmlPath)).toBe(true);
+    expect(findings.map((f) => f.lane)).toEqual(['repair', 'additive_test', 'flaky']);
     // Non-exported / finding-specific entry is gone -> generateRuleGenericAdditiveTest returns null
     expect(generateRuleGenericAdditiveTest(repoDir, mockReport.laneACandidates![0]!.finding)).toBeNull();
   });

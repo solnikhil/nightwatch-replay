@@ -29,12 +29,12 @@ import {
 import { evaluateSonarPrCandidateGate } from '../src/sonar-gate.js';
 import { minimizeIndependentInput } from '../src/input-minimizer.js';
 import {
-  runNightwatchPipeline,
   startReportServer,
   verifyCommitBoundReceipt,
   verifyFrozenEvidenceIntegrity,
   NightwatchLedgerStore,
 } from '../src/index.js';
+import { runToolChain } from './tool-chain.js';
 import { ProcessTreeRegistry } from '../src/win-process-tree.js';
 import type { SonarRawIssue } from '../src/types.js';
 
@@ -1123,10 +1123,10 @@ describe('minimizeIndependentInput – S8786 real super-linear growth probe', ()
 });
 
 // ---------------------------------------------------------------------------
-// 5. Full synthetic-repo pipeline
+// 5. Full synthetic-repo tool chain
 // ---------------------------------------------------------------------------
 
-describe('Full Synthetic-Repo Pipeline + Kill/Resume', () => {
+describe('Full Synthetic-Repo Tool Chain', () => {
   let repoRoot: string;
   let stateDir: string;
   const PROJECT_KEY = 'test-proj';
@@ -1251,61 +1251,14 @@ describe('Full Synthetic-Repo Pipeline + Kill/Resume', () => {
     process.env.VITEST = 'true';
   });
 
+  const chain = (runId: string) =>
+    runToolChain({ repoRoot, stateDir, runId, sonarProjectKey: PROJECT_KEY, sonarBranch: 'main', fetchImpl: makeMockFetch() });
+
   test(
-    'pipeline runs to verified, resumes, and final state is correct',
+    'tool chain reaches a verified draft candidate with a minimized input and report',
     async () => {
-      const runId = 'synth-test-run-001';
-      const mockFetch = makeMockFetch();
+      const resumed = await chain('synth-test-run-001');
 
-      // First run: stop after 'verified'
-      const stopped = await runNightwatchPipeline({
-        repoRoot,
-        stateDir,
-        runId,
-        findingSource: 'sonarcloud',
-        sonarProjectKey: PROJECT_KEY,
-        sonarBranch: 'main',
-        fetchImpl: mockFetch,
-        repairDriver: 'deterministic_test_patch',
-        stopAfterStage: 'verified',
-        maxBudgetUsd: 2.0,
-      });
-
-      expect(
-        stopped.status,
-        JSON.stringify({
-          repair: stopped.repair?.attempts.map((a) => ({ s: a.status, err: a.errorSummary })),
-          replay: stopped.replay
-            ? {
-                verdict: stopped.replay.differentialVerdict,
-                basePub: stopped.replay.base.publicTestsPassed,
-                baseEvExit: stopped.replay.base.independentEvidenceExitCode,
-                baseEvOut: stopped.replay.base.independentEvidenceOutput,
-                headEvPass: stopped.replay.head.independentEvidencePassed,
-                headPub: stopped.replay.head.publicTestsPassed,
-                headAdd: stopped.replay.head.additiveTestsPassed,
-                headAddOut: stopped.replay.head.additiveTestsOutput,
-              }
-            : null,
-        }),
-      ).toBe('interrupted');
-      expect(stopped.completedStages).toContain('verified');
-
-      // Resume without stopAfterStage
-      const resumed = await runNightwatchPipeline({
-        repoRoot,
-        stateDir,
-        runId,
-        findingSource: 'sonarcloud',
-        sonarProjectKey: PROJECT_KEY,
-        sonarBranch: 'main',
-        fetchImpl: mockFetch,
-        repairDriver: 'deterministic_test_patch',
-        maxBudgetUsd: 2.0,
-      });
-
-      expect(resumed.resumedFromStage).toBe('verified');
-      expect(resumed.status).toBe('succeeded');
       expect(resumed.evidence?.minimization?.minimalInput).toBe('2147483648');
       expect(resumed.replay?.differentialVerdict).toBe('fixed');
       expect(resumed.prCandidate?.prState).toBe('draft');
@@ -1331,23 +1284,8 @@ describe('Full Synthetic-Repo Pipeline + Kill/Resume', () => {
   test(
     'verifyFrozenEvidenceIntegrity detects file tampering fail-closed',
     async () => {
-      const runId = 'synth-tamper-run';
-      const mockFetch = makeMockFetch();
+      const result = await chain('synth-tamper-run');
 
-      const result = await runNightwatchPipeline({
-        repoRoot,
-        stateDir,
-        runId,
-        findingSource: 'sonarcloud',
-        sonarProjectKey: PROJECT_KEY,
-        sonarBranch: 'main',
-        fetchImpl: mockFetch,
-        repairDriver: 'deterministic_test_patch',
-        stopAfterStage: 'evidence_frozen',
-        maxBudgetUsd: 2.0,
-      });
-
-      expect(result.status).toBe('interrupted');
       expect(result.evidence).toBeDefined();
 
       const evidence = result.evidence!;
@@ -1366,21 +1304,7 @@ describe('Full Synthetic-Repo Pipeline + Kill/Resume', () => {
   test(
     'ledger.updatePrCandidateEvaluation updates PR state',
     async () => {
-      const runId = 'synth-ledger-run';
-      const mockFetch = makeMockFetch();
-
-      const result = await runNightwatchPipeline({
-        repoRoot,
-        stateDir,
-        runId,
-        findingSource: 'sonarcloud',
-        sonarProjectKey: PROJECT_KEY,
-        sonarBranch: 'main',
-        fetchImpl: mockFetch,
-        repairDriver: 'deterministic_test_patch',
-        stopAfterStage: 'pr_staged',
-        maxBudgetUsd: 2.0,
-      });
+      const result = await chain('synth-ledger-run');
 
       if (result.prCandidate) {
         const ledger = new NightwatchLedgerStore(

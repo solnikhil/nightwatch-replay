@@ -2,10 +2,10 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/** The built CLI's stderr for a shift that must be refused before it runs. */
-function refusal(args: string[]): string {
+/** The built CLI's stderr for a command that must be refused before it runs. */
+function refusal(args: string[], command = 'shift'): string {
   try {
-    execFileSync(process.execPath, [path.resolve('dist', 'cli.js'), 'shift', ...args], { encoding: 'utf8', stdio: 'pipe' });
+    execFileSync(process.execPath, [path.resolve('dist', 'cli.js'), command, ...args], { encoding: 'utf8', stdio: 'pipe' });
   } catch (error) {
     return String((error as { stderr?: string }).stderr);
   }
@@ -13,18 +13,21 @@ function refusal(args: string[]): string {
 }
 
 describe('shift cutover', () => {
-  it('runs the crew by default, so a legacy-only flag is refused with a pointer to --legacy', () => {
-    expect(refusal(['--lane-schedule', 'priority'])).toContain('--lane-schedule: not supported by the crew shift (use --legacy)');
+  it('refuses settings only the removed single-loop core had, rather than ignoring them', () => {
+    expect(refusal(['--lane-schedule', 'priority'])).toContain('--lane-schedule: not supported by the crew');
     expect(refusal(['--crew', '--source', 'local_static'])).toContain('--source: not supported');
+    expect(refusal(['--legacy'])).toContain('--legacy: not supported');
   });
 
-  it('refuses --crew together with --legacy', () => {
-    expect(refusal(['--crew', '--legacy'])).toContain('cannot be combined');
-  });
-
-  it('--legacy reaches the old shift runner, which accepts its own flags', () => {
-    const stderr = refusal(['--legacy', '--lane-schedule', 'priority', '--duration', 'nonsense']);
+  it('still accepts --crew as a no-op', () => {
+    const stderr = refusal(['--crew', '--duration', 'nonsense']);
     expect(stderr).not.toContain('not supported');
     expect(stderr).toMatch(/duration/i);
+  });
+
+  it('routes run and resume through the crew, refusing stage controls it does not have', () => {
+    expect(refusal(['--stop-after', 'analyzed'], 'run')).toContain('--stop-after: not supported by the crew');
+    expect(refusal([], 'resume')).toContain('resume requires --run-id');
+    expect(refusal(['--duration', 'nonsense'], 'run')).toMatch(/duration/i);
   });
 });

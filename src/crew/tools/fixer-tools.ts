@@ -4,9 +4,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { prepareStageTwoEvidence } from '../../pipeline.js';
+import { prepareStageTwoEvidence } from '../../evidence-prep.js';
 import { executeBoundedRepair } from '../../tirion-runner.js';
-import type { PipelineConfig, RepairOutcome } from '../../types.js';
+import type { RepairOutcome } from '../../types.js';
 import { runIndependentEvidenceCheck } from '../../verifier.js';
 import { prepareCleanLocalWorktree } from '../../worktree-manager.js';
 import { limitFrom } from '../limits.js';
@@ -62,13 +62,11 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
         stateDir,
         analysis,
         config: {
-          repoRoot,
-          stateDir,
           publishMode: config.publishMode,
           githubPublishRepo: config.githubPublishRepo,
           abortSignal: input.signal,
           laneBCandidateReruns: config.flakyCandidateRuns,
-        } as PipelineConfig,
+        },
         repairDriver: config.repairDriver,
         // Half the job's cap for authoring a test, so the repair keeps the rest.
         perAttemptReserveUsd: input.capUsd / 2,

@@ -8,7 +8,7 @@ import {
   OmegaCheckpointEngine,
   SUPPORTED_SAFE_RULES,
   VERIFIER_VERSION,
-  acquireControllerLock,
+  RunLease,
   buildDefaultUmamiE2eTargets,
   buildMorningReport,
   buildPrBodyMarkdown,
@@ -28,7 +28,6 @@ import {
   resolveKillWindowOptions,
   runAutomatedRecoveryProof,
   runBehavioralE2eReplay,
-  runOvernightShift,
   runPreflightChecks,
   verifyPostRecoveryInvariants,
   type AnalysisResult,
@@ -37,11 +36,11 @@ import {
   type E2eReplayTargetSpec,
   type FrozenEvidenceBundle,
   type RecoverySnapshot,
-  type SonarFullRankingReport,
   type StaticFinding,
 } from '../src/index.js';
 import type { NineAmReportData } from '../src/report-html.js';
 import { writePidRecord } from '../src/scoped-tirion.js';
+import { claimRun, succeedRun } from './fixtures/omega-run.mjs';
 
 const tmpDirs: string[] = [];
 
@@ -190,7 +189,7 @@ describe('Preflight checks & parsers', () => {
     const stateDir = makeTempDir('nw-pre-used-');
     fs.writeFileSync(path.join(stateDir, 'existing.txt'), 'not fresh');
     writePidRecord(stateDir, { controllers: [], pids: [4242] });
-    const lock = acquireControllerLock(stateDir);
+    const lease = RunLease.acquire(path.join(stateDir, 'controller.lease'), 'other-controller');
 
     try {
       const execMock = (file: string, args: readonly string[]): string => {
@@ -242,13 +241,13 @@ describe('Preflight checks & parsers', () => {
       expect(byId.get('disk_space')?.status).toBe('fail');
       expect(byId.get('target_baseline')?.status).toBe('fail');
       expect(byId.get('state_dir_fresh')?.status).toBe('fail');
-      expect(byId.get('controller_lock')?.status).toBe('fail');
+      expect(byId.get('crew_lease')?.status).toBe('fail');
       expect(byId.get('orphan_tirion')?.status).toBe('fail');
       expect(byId.get('budget_config')?.status).toBe('fail');
       expect(byId.get('windows_power')?.status).toBe('warn');
       expect(report.powerSettings?.acSleepSeconds).toBe(900);
     } finally {
-      lock.close();
+      lease.release();
     }
   });
 
@@ -451,7 +450,7 @@ describe('Recovery proof snapshot & post-recovery invariant verifier', () => {
       writePidRecord(stateDir, { controllers: [11111], pids: [99999] });
 
       const { record } = await omega.ensureRun('run-a', '/fake');
-      await omega.claimOrRecover(record.id, 'worker-1');
+      await claimRun(omega, record.id, 'worker-1');
 
       const preKill = await captureRecoverySnapshot({
         stateDir,
@@ -477,8 +476,8 @@ describe('Recovery proof snapshot & post-recovery invariant verifier', () => {
 
       // Simulate recovery: release stale lease, recover Omega run, attempt 2 settled, PR staged, shift completed
       ledger.releaseWorkerLeaseByPid(99999);
-      await omega.claimOrRecover(record.id, 'worker-2', { recoverIfRunning: true });
-      await omega.markSucceeded(record.id, { runId: 'run-a' });
+      await claimRun(omega, record.id, 'worker-2');
+      await succeedRun(omega, record.id, { runId: 'run-a' });
       const res2 = ledger.reservePrelaunchSpend({
         runId: 'run-a',
         attemptIndex: 2,
@@ -584,12 +583,14 @@ describe('Recovery proof snapshot & post-recovery invariant verifier', () => {
     const stateDir = makeTempDir('nw-auto-rec-');
     const scriptDir = makeTempDir('nw-fake-cli-');
     const distIndexUrl = new URL('../dist/index.js', import.meta.url).href;
+    const fixtureUrl = new URL('./fixtures/omega-run.mjs', import.meta.url).href;
     const fakeCliPath = path.join(scriptDir, 'fake-cli.mjs');
 
     const fakeCliSource = `
 import fs from 'node:fs';
 import path from 'node:path';
 import { NightwatchLedgerStore, OmegaCheckpointEngine } from ${JSON.stringify(distIndexUrl)};
+import { claimRun, succeedRun } from ${JSON.stringify(fixtureUrl)};
 
 const args = process.argv.slice(2);
 const stateIdx = args.indexOf('--state-dir');
@@ -637,7 +638,7 @@ if (runNum === 1) {
   });
   ledger.recordWorkerLease(999998, 'auto-run-1');
   const { record } = await omega.ensureRun('auto-run-1', stateDir);
-  await omega.claimOrRecover(record.id, 'worker-1');
+  await claimRun(omega, record.id, 'worker-1');
   ledger.close();
   omega.close();
   // Stay alive until terminated by recovery-proof
@@ -645,8 +646,8 @@ if (runNum === 1) {
 } else {
   ledger.releaseWorkerLeaseByPid(999998);
   const existing = await omega.findByNightwatchRunId('auto-run-1');
-  await omega.claimOrRecover(existing.id, 'worker-2', { recoverIfRunning: true });
-  await omega.markSucceeded(existing.id, { runId: 'auto-run-1' });
+  await claimRun(omega, existing.id, 'worker-2');
+  await succeedRun(omega, existing.id, { runId: 'auto-run-1' });
   const r2 = ledger.reservePrelaunchSpend({
     runId: 'auto-run-1',
     attemptIndex: 2,
@@ -726,12 +727,14 @@ if (runNum === 1) {
     const stateDir = makeTempDir('nw-auto-rec2-');
     const scriptDir = makeTempDir('nw-fake-cli2-');
     const distIndexUrl = new URL('../dist/index.js', import.meta.url).href;
+    const fixtureUrl = new URL('./fixtures/omega-run.mjs', import.meta.url).href;
     const fakeCliPath = path.join(scriptDir, 'fake-cli-2kills.mjs');
 
     const fakeCliSource = `
 import fs from 'node:fs';
 import path from 'node:path';
 import { NightwatchLedgerStore, OmegaCheckpointEngine } from ${JSON.stringify(distIndexUrl)};
+import { claimRun, succeedRun } from ${JSON.stringify(fixtureUrl)};
 
 const args = process.argv.slice(2);
 const stateIdx = args.indexOf('--state-dir');
@@ -771,7 +774,7 @@ if (runNum === 1) {
   ledger.reservePrelaunchSpend({ runId: 'run-k1', attemptIndex: 1, reserveUsd: 0.35, maxBudgetUsd: 8, maxAttempts: 2 });
   ledger.recordWorkerLease(888881, 'run-k1');
   const { record } = await omega.ensureRun('run-k1', stateDir);
-  await omega.claimOrRecover(record.id, 'worker-1');
+  await claimRun(omega, record.id, 'worker-1');
   ledger.close();
   omega.close();
   setInterval(() => {}, 1000);
@@ -779,8 +782,8 @@ if (runNum === 1) {
   // Recover run-k1, finish it, then start run-k2 and wait for kill #2
   ledger.releaseWorkerLeaseByPid(888881);
   const existing1 = await omega.findByNightwatchRunId('run-k1');
-  await omega.claimOrRecover(existing1.id, 'worker-2', { recoverIfRunning: true });
-  await omega.markSucceeded(existing1.id, { runId: 'run-k1' });
+  await claimRun(omega, existing1.id, 'worker-2');
+  await succeedRun(omega, existing1.id, { runId: 'run-k1' });
   const r1b = ledger.reservePrelaunchSpend({ runId: 'run-k1', attemptIndex: 2, reserveUsd: 0.35, maxBudgetUsd: 8, maxAttempts: 2 });
   ledger.settleSpendReservation(r1b.reservationId, 0.05, 'settled');
   ledger.stagePrCandidateIdempotent({
@@ -794,7 +797,7 @@ if (runNum === 1) {
   ledger.reservePrelaunchSpend({ runId: 'run-k2', attemptIndex: 1, reserveUsd: 0.35, maxBudgetUsd: 8, maxAttempts: 2 });
   ledger.recordWorkerLease(888882, 'run-k2');
   const { record: rec2 } = await omega.ensureRun('run-k2', stateDir);
-  await omega.claimOrRecover(rec2.id, 'worker-2');
+  await claimRun(omega, rec2.id, 'worker-2');
   ledger.close();
   omega.close();
   setInterval(() => {}, 1000);
@@ -802,8 +805,8 @@ if (runNum === 1) {
   // Final resume: recover run-k2 and finish shift cleanly
   ledger.releaseWorkerLeaseByPid(888882);
   const existing2 = await omega.findByNightwatchRunId('run-k2');
-  await omega.claimOrRecover(existing2.id, 'worker-3', { recoverIfRunning: true });
-  await omega.markSucceeded(existing2.id, { runId: 'run-k2' });
+  await claimRun(omega, existing2.id, 'worker-3');
+  await succeedRun(omega, existing2.id, { runId: 'run-k2' });
   const r2b = ledger.reservePrelaunchSpend({ runId: 'run-k2', attemptIndex: 2, reserveUsd: 0.35, maxBudgetUsd: 8, maxAttempts: 2 });
   ledger.settleSpendReservation(r2b.reservationId, 0.05, 'settled');
   ledger.stagePrCandidateIdempotent({
@@ -846,118 +849,6 @@ if (runNum === 1) {
     expect(md).toContain('Kill Cycle #1');
     expect(md).toContain('Kill Cycle #2');
   }, 90_000);
-});
-
-describe('--publish local mode in shift runner', () => {
-  test('never calls openPrsLoader or passes githubPublishRepo to pipeline when publishMode is local', async () => {
-    const repoDir = makeTempDir('nw-local-shift-repo-');
-    const stateDir = makeTempDir('nw-local-shift-state-');
-    let openPrsCalled = false;
-    let seenGithubRepo: string | undefined = 'sentinel';
-    let seenPublishMode: string | undefined;
-
-    const finding: StaticFinding = {
-      findingId: 'sonar_s7767_local',
-      ruleId: 'typescript:S7767',
-      severity: 'medium',
-      file: 'src/lib/format.ts',
-      symbol: 'parseTime',
-      line: 2,
-      column: 0,
-      title: 'Replace ~~ with Math.trunc',
-      summary: 'S7767',
-      evidenceSnippet: '~~(val / 60)',
-      rootCause: '32-bit overflow',
-      expectedContract: 'Math.trunc',
-      fingerprint: 'typescript:S7767::src/lib/format.ts::parseTime::2',
-      source: 'sonarcloud',
-    };
-
-    const scoutReport: SonarFullRankingReport = {
-      hostUrl: 'https://sonarcloud.io',
-      projectKey: 'solnikhil_umami',
-      branch: 'master',
-      analyzedBranchSha: '1'.repeat(40),
-      fetchedAt: new Date().toISOString(),
-      totalOpenIssues: 1,
-      replayableIssuesCount: 1,
-      skippedIssuesCount: 0,
-      skipReasonBreakdown: {},
-      rejected: {
-        securityOrHotspot: 0,
-        sensitiveFile: 0,
-        nonSourceOrScript: 0,
-        unsupportedRule: 0,
-        missingPublicTest: 0,
-      },
-      eligibleCandidates: [
-        {
-          finding,
-          issueCount: 1,
-          score: 125,
-          scoreBreakdown: 'rule=100',
-          publicTestFile: 'src/lib/format.test.ts',
-        },
-      ],
-      selectedCandidate: {
-        finding,
-        issueCount: 1,
-        score: 125,
-        scoreBreakdown: 'rule=100',
-        publicTestFile: 'src/lib/format.test.ts',
-      },
-      rankedIssues: [],
-    };
-
-    const res = await runOvernightShift({
-      repoRoot: repoDir,
-      stateDir,
-      duration: '5m',
-      budgetUsd: 0.75,
-      perSessionCapUsd: 0.25,
-      publishMode: 'local',
-      githubPublishRepo: 'solnikhil/umami', // must be ignored in local mode
-      maxTasks: 1,
-      installSignalHandlers: false,
-      scoutLoader: async () => scoutReport,
-      openPrsLoader: () => {
-        openPrsCalled = true;
-        return [];
-      },
-      pipelineRunner: async (cfg) => {
-        seenGithubRepo = cfg.githubPublishRepo;
-        seenPublishMode = cfg.publishMode;
-        return {
-          runId: cfg.runId ?? 'r1',
-          omegaRunId: 'om1',
-          status: 'succeeded',
-          resumedFromStage: null,
-          completedStages: ['analyzed', 'report_rendered'],
-          prCandidate: {
-            idempotencyKey: 'idem-local',
-            runId: cfg.runId ?? 'r1',
-            findingId: finding.findingId,
-            baseCommit: '1'.repeat(40),
-            headCommit: '2'.repeat(40),
-            branchName: `nightwatch/${cfg.runId}`,
-            prState: 'draft',
-            sonarStatus: 'unavailable',
-            title: 'local draft',
-            bodyMarkdown: 'body',
-            createdNew: true,
-            publishMode: 'local_staged',
-            createdAt: new Date().toISOString(),
-          },
-        };
-      },
-    });
-
-    expect(openPrsCalled).toBe(false);
-    expect(seenGithubRepo).toBeUndefined();
-    expect(seenPublishMode).toBe('local');
-    expect(res.shift.tasksVerified).toBe(1);
-    expect(res.reusedExistingPrs).toHaveLength(0);
-  });
 });
 
 describe('Zero-spend E2E behavioral replay harness & claim-audit fixes', () => {

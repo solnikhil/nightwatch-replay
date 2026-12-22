@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCrewShift } from './crew/tools/shift.js';
+import { runCrewShift, type CrewShiftOptions } from './crew/tools/shift.js';
 import { runDriftCommand } from './drift-command.js';
 import { runBehavioralE2eReplay } from './e2e-replay.js';
 import { inferLegacyEvidenceKind } from './evidence-freezer.js';
@@ -17,7 +17,6 @@ import {
 import { NightwatchLedgerStore } from './ledger-store.js';
 import { exportMorningReportArtifacts } from './morning-report-html.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
-import { runNightwatchPipeline } from './pipeline.js';
 import { formatPreflightReportText, runPreflightChecks } from './preflight.js';
 import {
   captureRecoverySnapshot,
@@ -27,9 +26,8 @@ import {
   type RecoverySnapshot,
 } from './recovery-proof.js';
 import { replayStoredRun, startReportServer } from './report-server.js';
-import { runOvernightShift } from './shift-runner.js';
 import { fetchSonarOpenIssues, rankAllSonarIssues } from './sonar-scout.js';
-import type { PipelineStage, PublishTargetMode, WorkLane } from './types.js';
+import type { PublishTargetMode, WorkLane } from './types.js';
 import { ProcessTreeRegistry, recordSpawnedPids } from './win-process-tree.js';
 
 function parseArgs(argv: string[]): {
@@ -111,22 +109,15 @@ function buildShiftArgsForRecoveryProof(flags: Record<string, string | boolean>)
     'duration',
     'budget-usd',
     'per-session-cap-usd',
-    'max-attempts-per-turn',
-    'max-task-failures',
-    'task-timeout-sec',
     'attempt-timeout-sec',
     'max-model-requests',
-    'backoff-base-ms',
-    'backoff-max-ms',
     'heartbeat-interval-ms',
     'stop-file',
     'shift-id',
     'max-tasks',
-    'source',
     'publish',
     'driver',
     'lanes',
-    'lane-schedule',
     'flaky-suites',
     'flaky-runs',
     'flaky-candidate-runs',
@@ -138,7 +129,6 @@ function buildShiftArgsForRecoveryProof(flags: Record<string, string | boolean>)
     'github-base',
     'sonar-poll-attempts',
     'sonar-poll-interval-ms',
-    'sonar-initial-delay-ms',
     'tirion-model',
     'tirion-provider-profile',
     'preferred-rule',
@@ -160,7 +150,7 @@ function buildShiftArgsForRecoveryProof(flags: Record<string, string | boolean>)
   if (flags['allow-fixture-smoke']) {
     args.push('--allow-fixture-smoke');
   }
-  for (const name of ['watch', 'crew', 'legacy', 'allow-promote-ready']) {
+  for (const name of ['watch', 'crew', 'allow-promote-ready']) {
     if (flags[name]) args.push(`--${name}`);
   }
   return args;
@@ -189,6 +179,78 @@ function driftWatchFlags(flags: Record<string, string | boolean>): {
     watchIntervalMin: numFlag(flags, 'watch-interval-min'),
     runsDir: strFlag(flags, 'runs-dir'),
   };
+}
+
+/** Settings the crew does not have. Refused, because ignoring one could start paid work the caller did not mean. */
+const UNSUPPORTED_SHIFT_FLAGS = [
+  'legacy',
+  'max-attempts-per-turn',
+  'max-task-failures',
+  'task-timeout-sec',
+  'backoff-base-ms',
+  'backoff-max-ms',
+  'sonar-initial-delay-ms',
+  'lane-schedule',
+  'source',
+  // The crew Publisher writes (push, PR body, ready), so a read-only request cannot be honoured.
+  'github-reconcile-only',
+];
+const UNSUPPORTED_RUN_FLAGS = [...UNSUPPORTED_SHIFT_FLAGS, 'stop-after', 'delay-stage', 'delay-ms', 'max-attempts'];
+
+function refuseFlags(flags: Record<string, string | boolean>, names: readonly string[]): void {
+  const refused = names.filter((name) => flags[name] !== undefined).map((name) => `--${name}`);
+  if (refused.length > 0) throw new Error(`${refused.join(', ')}: not supported by the crew`);
+}
+
+/** The crew settings shared by `shift` and the single-task `run`/`resume`. */
+function crewOptions(
+  flags: Record<string, string | boolean>,
+  defaults: { stateDirName: string; budgetUsd: number },
+): CrewShiftOptions {
+  const githubRepo = strFlag(flags, 'github-repo');
+  const publishMode = parsePublishModeFlag(flags, githubRepo);
+  const flakySuitesRaw = strFlag(flags, 'flaky-suites');
+  return {
+    repoRoot: strFlag(flags, 'repo') ?? path.resolve(process.cwd(), '..', 'umami-reference'),
+    stateDir: strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), defaults.stateDirName),
+    duration: strFlag(flags, 'duration') ?? '1h',
+    budgetUsd: numFlag(flags, 'budget-usd') ?? defaults.budgetUsd,
+    runsDir: strFlag(flags, 'runs-dir'),
+    shiftId: strFlag(flags, 'shift-id'),
+    perSessionCapUsd: numFlag(flags, 'per-session-cap-usd'),
+    maxTasks: numFlag(flags, 'max-tasks'),
+    allowPromoteReady: Boolean(flags['allow-promote-ready']),
+    ...driftWatchFlags(flags),
+    watchRoundRuns: numFlag(flags, 'watch-round-runs'),
+    heartbeatIntervalMs: numFlag(flags, 'heartbeat-interval-ms'),
+    maxModelRequests: numFlag(flags, 'max-model-requests'),
+    attemptTimeoutSec: numFlag(flags, 'attempt-timeout-sec'),
+    stopFilePath: strFlag(flags, 'stop-file'),
+    publishMode,
+    githubPublishRepo: publishMode === 'local' ? undefined : githubRepo,
+    githubBaseBranch: strFlag(flags, 'github-base'),
+    sonarHostUrl: strFlag(flags, 'sonar-host'),
+    sonarProjectKey: strFlag(flags, 'sonar-project'),
+    sonarBranch: strFlag(flags, 'sonar-branch'),
+    scoutRankingPath: strFlag(flags, 'scout-ranking'),
+    sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
+    sonarPollIntervalMs: numFlag(flags, 'sonar-poll-interval-ms'),
+    tirionModel: strFlag(flags, 'tirion-model'),
+    tirionProviderProfile: strFlag(flags, 'tirion-provider-profile'),
+    repairDriver: strFlag(flags, 'driver') === 'deterministic_test_patch' ? 'deterministic_test_patch' : 'tirion',
+    allowFixtureSmokeMode: Boolean(flags['allow-fixture-smoke']),
+    lanes: parseWorkLanesFlag(strFlag(flags, 'lanes')),
+    flakySuites: flakySuitesRaw ? flakySuitesRaw.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
+    flakyRuns: numFlag(flags, 'flaky-runs'),
+    flakyCandidateRuns: numFlag(flags, 'flaky-candidate-runs'),
+    preferredSonarRule: strFlag(flags, 'preferred-rule'),
+    preferredTargetFile: strFlag(flags, 'preferred-file'),
+  };
+}
+
+async function runShift(options: CrewShiftOptions): Promise<void> {
+  recordSpawnedPids(path.resolve(options.stateDir));
+  console.log(JSON.stringify(await runCrewShift(options), null, 2));
 }
 
 async function handleRecoveryProofCommand(
@@ -287,12 +349,11 @@ async function main(): Promise<void> {
     console.log(`Nightwatch Replay CLI
 
 Commands:
-  run            --repo <path> --state-dir <path> [--run-id <id>] [--driver tirion|deterministic_test_patch]
-                 [--max-budget-usd 1.0] [--max-attempts 2] [--max-model-requests 12] [--timeout-sec 120]
-                 [--tirion-model claude-haiku-4-5-20251001] [--stop-after <stage>]
-                 [--source sonarcloud|local_static] [--publish local|github]
+  run            --repo <path> --state-dir <path> [--run-id <id>] one crew task; [--driver tirion|deterministic_test_patch]
+                 [--max-budget-usd 1.0] [--reserve-usd 0.35] [--max-model-requests 12] [--timeout-sec 120]
+                 [--tirion-model claude-haiku-4-5-20251001] [--publish local|github]
                  [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
-                 [--github-repo <owner/repo>] [--github-base <branch>] [--github-reconcile-only]
+                 [--github-repo <owner/repo>] [--github-base <branch>]
                  [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
                  [--preferred-rule <ruleId>] [--preferred-file <path>] [--allow-promote-ready]
   resume         --repo <path> --state-dir <path> --run-id <id> [same options as run]
@@ -311,17 +372,15 @@ Commands:
                  [--kills 1|2] [shift or verification options]
   shift          --repo <path> --state-dir <path> --duration <1h|30m|...> --budget-usd <usd>
                  [--per-session-cap-usd 0.35] [--publish local|github] [--lanes sonar,lane-a,lane-b|all]
-                 [--lane-schedule interleaved|priority] [--flaky-suites <s1,s2>] [--flaky-runs 20]
-                 [--flaky-candidate-runs 20] [--max-attempts-per-turn 1] [--max-task-failures 2]
-                 [--task-timeout-sec 420] [--attempt-timeout-sec 120] [--max-model-requests 12]
-                 [--backoff-base-ms 15000] [--backoff-max-ms 300000] [--heartbeat-interval-ms 15000]
+                 [--flaky-suites <s1,s2>] [--flaky-runs 20] [--flaky-candidate-runs 20]
+                 [--attempt-timeout-sec 120] [--max-model-requests 12] [--heartbeat-interval-ms 15000]
                  [--stop-file <path>] [--shift-id <id>] [--max-tasks <n>]
                  [--receipts <dir>[,<dir>...] --upstream-url <url> --upstream-ref <branch>]  drift lane in the shift
-                 [--legacy] [--watch [--watch-interval-min 15] [--watch-round-runs 5]] [--runs-dir <dir>]
-                 [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>]
+                 [--watch [--watch-interval-min 15] [--watch-round-runs 5]] [--runs-dir <dir>]
+                 [--sonar-host <url>] [--sonar-project <key>]
                  [--sonar-branch <branch>] [--scout-ranking <path>] [--github-repo <owner/repo>]
                  [--github-base <branch>] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
-                 [--sonar-initial-delay-ms <ms>] [--tirion-model claude-haiku-4-5-20251001]
+                 [--tirion-model claude-haiku-4-5-20251001]
   flaky-scan     --repo <path> [--suites <s1,s2>] [--runs 20] [--tz-variants <tz1,tz2>] [--out <jsonPath>]
   morning        --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>]
                  [--out <htmlPath>] [--json-out <jsonPath>] [--shift-cap-usd <usd>]
@@ -408,102 +467,20 @@ Commands:
   }
 
   if (command === 'run' || command === 'resume') {
-    const repoRoot = strFlag(flags, 'repo') ?? path.resolve(process.cwd(), '..', 'umami-reference');
-    const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch');
+    refuseFlags(flags, UNSUPPORTED_RUN_FLAGS);
     const runId = strFlag(flags, 'run-id');
     if (command === 'resume' && !runId) {
       throw new Error('resume requires --run-id <id>');
     }
-
-    const githubRepo = strFlag(flags, 'github-repo');
-    const publishMode = parsePublishModeFlag(flags, githubRepo);
-
-    const driverRaw = strFlag(flags, 'driver');
-    const repairDriver =
-      driverRaw === 'deterministic_test_patch' ? 'deterministic_test_patch' : 'tirion';
-
-    const delayStage = strFlag(flags, 'delay-stage') as PipelineStage | undefined;
-    const delayMs = numFlag(flags, 'delay-ms');
-    const stageDelayMs =
-      delayStage && delayMs ? { [delayStage]: delayMs } : undefined;
-
-    const summary = await runNightwatchPipeline({
-      repoRoot,
-      stateDir,
-      runId,
-      maxBudgetUsd: numFlag(flags, 'max-budget-usd'),
-      perAttemptReserveUsd: numFlag(flags, 'reserve-usd'),
-      maxAttempts: numFlag(flags, 'max-attempts'),
-      maxModelRequests: numFlag(flags, 'max-model-requests'),
-      attemptTimeoutSec: numFlag(flags, 'timeout-sec'),
-      tirionModel: strFlag(flags, 'tirion-model'),
-      tirionProviderProfile: strFlag(flags, 'tirion-provider-profile'),
-      repairDriver,
-      stopAfterStage: strFlag(flags, 'stop-after') as PipelineStage | undefined,
-      stageDelayMs,
-      findingSource: strFlag(flags, 'source') as 'sonarcloud' | 'local_static' | undefined,
-      publishMode,
-      sonarHostUrl: strFlag(flags, 'sonar-host'),
-      sonarProjectKey: strFlag(flags, 'sonar-project'),
-      sonarBranch: strFlag(flags, 'sonar-branch'),
-      githubPublishRepo: publishMode === 'local' ? undefined : githubRepo,
-      githubBaseBranch: strFlag(flags, 'github-base'),
-      githubReconcileOnly: Boolean(flags['github-reconcile-only']),
-      sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
-      sonarPollIntervalMs: numFlag(flags, 'sonar-poll-interval-ms'),
-      preferredSonarRule: strFlag(flags, 'preferred-rule'),
-      preferredTargetFile: strFlag(flags, 'preferred-file'),
-      allowPromoteReady: Boolean(flags['allow-promote-ready']),
+    const options = crewOptions(flags, { stateDirName: '.nightwatch', budgetUsd: 1.0 });
+    await runShift({
+      ...options,
+      shiftId: runId,
+      budgetUsd: numFlag(flags, 'max-budget-usd') ?? options.budgetUsd,
+      perSessionCapUsd: numFlag(flags, 'reserve-usd') ?? options.perSessionCapUsd,
+      attemptTimeoutSec: numFlag(flags, 'timeout-sec') ?? options.attemptTimeoutSec,
+      maxTasks: 1,
     });
-
-    const min = summary.evidence?.minimization;
-    const minStatus = min ? (min.status ?? (min.strategy === 'not_applicable' ? 'not_applicable' : 'minimized')) : null;
-    const evidenceKind =
-      summary.receipt?.evidenceKind ??
-      summary.replay?.evidenceKind ??
-      summary.evidence?.evidenceKind ??
-      null;
-
-    console.log(
-      JSON.stringify(
-        {
-          runId: summary.runId,
-          omegaRunId: summary.omegaRunId,
-          status: summary.status,
-          resumedFromStage: summary.resumedFromStage,
-          completedStages: summary.completedStages,
-          baseCommit: summary.analysis?.baseCommit,
-          headCommit: summary.repair?.headCommit,
-          evidenceKind,
-          differentialVerdict: summary.replay?.differentialVerdict,
-          baseReproducedDefect: summary.receipt?.baseReproducedDefect ?? null,
-          sonarStatus: summary.sonar?.status,
-          prState: summary.prCandidate?.prState,
-          prCreatedNew: summary.prCandidate?.createdNew,
-          receiptId: summary.receipt?.receiptId,
-          receiptDigest: summary.receipt?.receiptDigest,
-          omegaProofReceiptId: summary.receipt?.omegaProofReceiptId,
-          reportHtmlPath: summary.reportHtmlPath,
-          findingSource: summary.analysis?.source,
-          findingId: summary.analysis?.selectedFinding.findingId,
-          ruleId: summary.analysis?.selectedFinding.ruleId,
-          sonarIssueKey: summary.analysis?.selectedFinding.sonarIssueKey,
-          minimizationStatus: minStatus,
-          minimizationMinimalInput: minStatus === 'minimized' ? min?.minimalInput ?? null : null,
-          publishMode: summary.prCandidate?.publishMode,
-          prNumber: summary.prCandidate?.prNumber,
-          prUrl: summary.prCandidate?.prUrl,
-          prReconciled: summary.prCandidate?.reconciled,
-          sonarCommitBound: summary.sonar?.commitBound,
-          sonarAnalyzedCommitSha: summary.sonar?.analyzedCommitSha,
-        },
-        null,
-        2,
-      ),
-    );
-    if (summary.status === 'failed') {
-      process.exitCode = 1;
-    }
     return;
   }
 
@@ -642,117 +619,8 @@ Commands:
   }
 
   if (command === 'shift') {
-    const repoRoot = strFlag(flags, 'repo') ?? path.resolve(process.cwd(), '..', 'umami-reference');
-    const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch-shift');
-    const duration = strFlag(flags, 'duration') ?? '1h';
-    const budgetUsd = numFlag(flags, 'budget-usd') ?? 3.0;
-    const githubRepo = strFlag(flags, 'github-repo');
-    const publishMode = parsePublishModeFlag(flags, githubRepo);
-    const driverRaw = strFlag(flags, 'driver');
-    const repairDriver =
-      driverRaw === 'deterministic_test_patch' ? 'deterministic_test_patch' : 'tirion';
-    const lanes = parseWorkLanesFlag(strFlag(flags, 'lanes'));
-    const flakySuitesRaw = strFlag(flags, 'flaky-suites');
-    const flakySuites = flakySuitesRaw
-      ? flakySuitesRaw.split(',').map((s) => s.trim()).filter(Boolean)
-      : undefined;
-    const laneScheduleRaw = strFlag(flags, 'lane-schedule');
-    const laneSchedule = laneScheduleRaw === 'priority' ? 'priority' : 'interleaved';
-
-    recordSpawnedPids(path.resolve(stateDir));
-    // The crew is the default; --legacy is the escape hatch until the old core is deleted.
-    if (flags['crew'] && flags['legacy']) throw new Error('--crew and --legacy cannot be combined');
-    if (!flags['legacy']) {
-      // Refuse rather than silently ignore a setting the crew does not have.
-      const legacyOnly = ['max-attempts-per-turn', 'max-task-failures', 'task-timeout-sec', 'backoff-base-ms', 'backoff-max-ms', 'sonar-initial-delay-ms', 'lane-schedule', 'source'];
-      const refused = legacyOnly.filter((name) => flags[name] !== undefined);
-      if (refused.length > 0) throw new Error(`${refused.map((n) => `--${n}`).join(', ')}: not supported by the crew shift (use --legacy)`);
-      // The crew Publisher writes (push, PR body, ready); refuse rather than ignore a read-only request.
-      if (flags['github-reconcile-only']) throw new Error('--github-reconcile-only is not supported by the crew shift');
-      const crew = await runCrewShift({
-        repoRoot,
-        stateDir,
-        duration,
-        budgetUsd,
-        runsDir: strFlag(flags, 'runs-dir'),
-        shiftId: strFlag(flags, 'shift-id'),
-        perSessionCapUsd: numFlag(flags, 'per-session-cap-usd'),
-        maxTasks: numFlag(flags, 'max-tasks'),
-        allowPromoteReady: Boolean(flags['allow-promote-ready']),
-        ...driftWatchFlags(flags),
-        watchRoundRuns: numFlag(flags, 'watch-round-runs'),
-        heartbeatIntervalMs: numFlag(flags, 'heartbeat-interval-ms'),
-        maxModelRequests: numFlag(flags, 'max-model-requests'),
-        attemptTimeoutSec: numFlag(flags, 'attempt-timeout-sec'),
-        stopFilePath: strFlag(flags, 'stop-file'),
-        publishMode,
-        githubPublishRepo: publishMode === 'local' ? undefined : githubRepo,
-        githubBaseBranch: strFlag(flags, 'github-base'),
-        sonarHostUrl: strFlag(flags, 'sonar-host'),
-        sonarProjectKey: strFlag(flags, 'sonar-project'),
-        sonarBranch: strFlag(flags, 'sonar-branch'),
-        scoutRankingPath: strFlag(flags, 'scout-ranking'),
-        sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
-        sonarPollIntervalMs: numFlag(flags, 'sonar-poll-interval-ms'),
-        tirionModel: strFlag(flags, 'tirion-model'),
-        tirionProviderProfile: strFlag(flags, 'tirion-provider-profile'),
-        repairDriver,
-        allowFixtureSmokeMode: Boolean(flags['allow-fixture-smoke']),
-        lanes,
-        flakySuites,
-        flakyRuns: numFlag(flags, 'flaky-runs'),
-        flakyCandidateRuns: numFlag(flags, 'flaky-candidate-runs'),
-        preferredSonarRule: strFlag(flags, 'preferred-rule'),
-        preferredTargetFile: strFlag(flags, 'preferred-file'),
-      });
-      console.log(JSON.stringify(crew, null, 2));
-      return;
-    }
-
-    const result = await runOvernightShift({
-      repoRoot,
-      stateDir,
-      duration,
-      budgetUsd,
-      shiftId: strFlag(flags, 'shift-id'),
-      perSessionCapUsd: numFlag(flags, 'per-session-cap-usd'),
-      maxAttemptsPerTurn: numFlag(flags, 'max-attempts-per-turn'),
-      maxTaskFailures: numFlag(flags, 'max-task-failures'),
-      maxModelRequests: numFlag(flags, 'max-model-requests'),
-      attemptTimeoutSec: numFlag(flags, 'attempt-timeout-sec'),
-      taskTimeoutSec: numFlag(flags, 'task-timeout-sec'),
-      backoffBaseMs: numFlag(flags, 'backoff-base-ms'),
-      backoffMaxMs: numFlag(flags, 'backoff-max-ms'),
-      heartbeatIntervalMs: numFlag(flags, 'heartbeat-interval-ms'),
-      stopFilePath: strFlag(flags, 'stop-file'),
-      findingSource: strFlag(flags, 'source') as 'sonarcloud' | 'local_static' | undefined,
-      publishMode,
-      sonarHostUrl: strFlag(flags, 'sonar-host'),
-      sonarProjectKey: strFlag(flags, 'sonar-project'),
-      sonarBranch: strFlag(flags, 'sonar-branch'),
-      scoutRankingPath: strFlag(flags, 'scout-ranking'),
-      githubPublishRepo: publishMode === 'local' ? undefined : githubRepo,
-      githubBaseBranch: strFlag(flags, 'github-base'),
-      sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
-      sonarPollIntervalMs: numFlag(flags, 'sonar-poll-interval-ms'),
-      sonarInitialDelayMs: numFlag(flags, 'sonar-initial-delay-ms'),
-      tirionModel: strFlag(flags, 'tirion-model'),
-      tirionProviderProfile: strFlag(flags, 'tirion-provider-profile'),
-      repairDriver,
-      allowFixtureSmokeMode: Boolean(flags['allow-fixture-smoke']),
-      lanes,
-      laneSchedule,
-      flakySuites,
-      flakyRuns: numFlag(flags, 'flaky-runs'),
-      flakyCandidateRuns: numFlag(flags, 'flaky-candidate-runs'),
-      preferredSonarRule: strFlag(flags, 'preferred-rule'),
-      preferredTargetFile: strFlag(flags, 'preferred-file'),
-      maxTasks: numFlag(flags, 'max-tasks'),
-      watchRoundRuns: numFlag(flags, 'watch-round-runs'),
-      ...driftWatchFlags(flags),
-    });
-
-    console.log(JSON.stringify(result, null, 2));
+    refuseFlags(flags, UNSUPPORTED_SHIFT_FLAGS);
+    await runShift(crewOptions(flags, { stateDirName: '.nightwatch-shift', budgetUsd: 3.0 }));
     return;
   }
 

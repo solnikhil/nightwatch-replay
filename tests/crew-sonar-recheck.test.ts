@@ -140,7 +140,7 @@ describe('Publisher rechecks', () => {
       .mockRejectedValueOnce(new Error('interrupted after promotion'))
       .mockResolvedValue(undefined);
     const publish = vi.fn<PublisherTools['publish']>().mockResolvedValue({ pr });
-    const tools = { findPr: async () => null, publish, updateBody, markReady, gate };
+    const tools = { findPr: async () => null, recordReused: async () => {}, publish, updateBody, markReady, gate };
     const first = await context(dir, tools, 10);
     await record(first, jobId, 'job', job);
     await handle(message, first);
