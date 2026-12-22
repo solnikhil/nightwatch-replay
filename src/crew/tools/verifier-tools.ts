@@ -40,6 +40,8 @@ export interface Verification {
   readonly commit: string;
   readonly replay: DifferentialReplayResult;
   readonly publishBlocked?: string;
+  /** The finding's fingerprint; the recovery proof uses it to spot two candidates for one finding. */
+  readonly findingId?: string;
 }
 
 interface Checked {
@@ -279,6 +281,7 @@ export function verifierTools(config: CrewToolsConfig, state: ToolState, deps: V
       state.write('verified', jobId, {
         commit,
         replay,
+        findingId: finding.fingerprint,
         ...(publishBlocked ? { publishBlocked } : {}),
       } satisfies Verification);
       return receipt.receiptId;

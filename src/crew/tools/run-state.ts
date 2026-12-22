@@ -10,10 +10,11 @@ interface RunState {
   readonly resumeCount: number;
   readonly status: 'initializing' | 'active' | 'finished';
   readonly instance: string;
+  readonly budgetCapUsd?: number;
 }
 
 /** Must be called while holding the state directory's controller lease. */
-export function openRun(stateDir: string, shiftId: string | undefined, durationMs: number): RunState & { finish(): void } {
+export function openRun(stateDir: string, shiftId: string | undefined, durationMs: number, budgetCapUsd?: number): RunState & { finish(): void } {
   if (shiftId !== undefined && !/^[\w.-]+$/.test(shiftId)) throw new Error(`unsafe run id ${JSON.stringify(shiftId)}`);
   const file = path.join(stateDir, 'crew-run.json');
   const marker = path.join(stateDir, 'crew-run-id');
@@ -34,6 +35,7 @@ export function openRun(stateDir: string, shiftId: string | undefined, durationM
     run = { runId, startedAtMs, deadlineMs: startedAtMs + durationMs, resumeCount: isResume ? 1 : 0,
       status: isResume ? 'active' : 'initializing', instance: randomUUID() };
   }
+  run = { ...run, budgetCapUsd };
   save(run);
   if (run.status === 'initializing') {
     // Replaying initialization after a kill is safe: no role could have written a new budget yet.

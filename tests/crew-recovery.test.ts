@@ -1,0 +1,75 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { captureRecoverySnapshot, runAutomatedRecoveryProof, verifyPostRecoveryInvariants } from '../src/recovery-proof.js';
+
+const dirs: string[] = [];
+const tmp = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nw-crew-rec-'));
+  dirs.push(dir);
+  return dir;
+};
+afterEach(() => dirs.splice(0).forEach((d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 })));
+
+describe('recovery proof on the crew', () => {
+  it('fails when only 1 of 2 planned kills executed', async () => {
+    const stateDir = tmp();
+    const cli = path.join(tmp(), 'fake-cli.mjs');
+    fs.writeFileSync(cli, `
+      import fs from 'node:fs';
+      const marker = ${JSON.stringify(path.join(stateDir, 'ran'))};
+      if (!fs.existsSync(marker)) { fs.writeFileSync(marker, ''); setInterval(() => {}, 1000); }
+    `);
+    const proof = await runAutomatedRecoveryProof({
+      cliEntryPath: cli, stateDir, shiftCliArgs: [], kills: 2,
+      minKillDelaySec: 1, maxKillDelaySec: 2, waitForActiveWorkerTimeoutSec: 30, restartDelayMs: 500,
+    });
+    expect(proof.executedKills).toBe(1);
+    expect(proof.passed).toBe(false);
+    expect(fs.readFileSync(path.join(stateDir, 'recovery-proof-report.md'), 'utf8')).toContain('1/2 planned kills executed');
+  }, 90_000);
+
+  it('flags two verified crew jobs for the same finding and base as duplicate PRs', async () => {
+    const stateDir = tmp();
+    fs.writeFileSync(path.join(stateDir, 'crew-run.json'),
+      JSON.stringify({ runId: 'r', startedAtMs: 0, deadlineMs: 1, resumeCount: 0, status: 'active' }));
+    const verified = path.join(stateDir, 'crew-tools', 'verified');
+    fs.mkdirSync(verified, { recursive: true });
+    for (const jobId of ['job-1', 'job-2']) {
+      fs.writeFileSync(path.join(verified, `${jobId}.json`),
+        JSON.stringify({ commit: jobId, findingId: 'same', replay: { baseCommit: 'base' } }));
+    }
+    const snap = await captureRecoverySnapshot({ stateDir, phase: 'post_recovery' });
+    const result = verifyPostRecoveryInvariants({
+      mode: 'manual_reboot', preKill: snap, postKill: null, postRecovery: snap,
+    });
+    expect(result.invariants.find((i) => i.name === 'no_duplicate_prs')?.passed).toBe(false);
+  });
+
+  it('passes two real kills of the default crew shift (built CLI, local publish, idle watch)', async () => {
+    const dir = tmp();
+    const repo = path.join(dir, 'repo');
+    const stateDir = path.join(dir, 'state');
+    fs.mkdirSync(repo);
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+    git('init', '-q');
+    git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base');
+    const empty = path.join(dir, 'ranking.json');
+    fs.writeFileSync(empty, JSON.stringify({ eligibleCandidates: [], laneACandidates: [] }));
+
+    const proof = await runAutomatedRecoveryProof({
+      cliEntryPath: path.resolve('dist', 'cli.js'),
+      stateDir,
+      shiftCliArgs: ['--repo', repo, '--state-dir', stateDir, '--duration', '150s', '--watch', '--publish', 'local',
+        '--scout-ranking', empty, '--allow-fixture-smoke'],
+      kills: 2, minKillDelaySec: 3, maxKillDelaySec: 6, waitForActiveWorkerTimeoutSec: 30, restartDelayMs: 1_000,
+    });
+
+    const failures = (proof.cycles ?? []).flatMap((c) => c.invariants.filter((i) => !i.passed));
+    expect(failures).toEqual([]);
+    expect(proof.executedKills).toBe(2);
+    expect(proof.passed).toBe(true);
+  }, 300_000);
+});
