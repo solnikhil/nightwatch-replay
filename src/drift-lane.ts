@@ -315,14 +315,18 @@ export async function checkDrift(params: {
   let ran = false;
   // Public tests: only files that exist on the upstream commit are run; what ran is recorded in every outcome.
   const pubAll = subject.publicTestFiles ?? [];
+  let pubFilesMemo: string[] | null = null;
   const pub = {
-    files: pubAll.filter((f) => existsAtCommit(gitDir, upstream, f)),
+    // Looked up only when tests are about to run or an outcome needs the list (one git process per file).
+    get files(): string[] {
+      return (pubFilesMemo ??= pubAll.filter((f) => existsAtCommit(gitDir, upstream, f)));
+    },
     ran: false,
     result: 'not_run',
   };
   const pubDetail = () => ({
     publicTestFilesRan: pub.ran ? pub.files : [],
-    publicTestFilesSkipped: pubAll.filter((f) => !pub.files.includes(f)),
+    publicTestFilesSkipped: pub.ran || pubFilesMemo ? pubAll.filter((f) => !pub.files.includes(f)) : [...pubAll],
     publicTestsRan: pub.ran,
     publicTestsResult: pub.result,
   });
