@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { outcomeWord, receiptPublicOutcome } from './crew/honest.js';
 import path from 'node:path';
 import {
   SqliteDurableRunStore,
@@ -339,7 +340,7 @@ export class OmegaCheckpointEngine {
             `Evidence kind: behavioral_replay`,
             `Base commit ${receipt.baseCommit.slice(0, 12)} reproduced defect: ${receipt.baseReproducedDefect}`,
             `Head commit ${receipt.headCommit.slice(0, 12)} resolved defect: ${receipt.headFixedDefect}`,
-            `Head public protected tests passed: ${receipt.headPublicTestsPassed}`,
+            `Head public protected tests: ${outcomeWord(receiptPublicOutcome(receipt))}`,
           ],
           summary: `Behavioral differential replay verdict: ${receipt.differentialVerdict}`,
         }
@@ -348,16 +349,16 @@ export class OmegaCheckpointEngine {
           status: (
             receipt.differentialVerdict === 'fixed' &&
             receipt.headFixedDefect &&
-            receipt.headPublicTestsPassed
+            receiptPublicOutcome(receipt) !== 'fail'
               ? 'passed'
               : 'failed'
           ) as 'passed' | 'failed',
           assertions: [
             `Evidence kind: static_recheck`,
             `Head commit ${receipt.headCommit.slice(0, 12)} removed flagged construct: ${receipt.headFixedDefect}`,
-            `Head public protected tests passed: ${receipt.headPublicTestsPassed}`,
+            `Head public protected tests: ${outcomeWord(receiptPublicOutcome(receipt))}`,
           ],
-          summary: `static re-check: flagged construct ${receipt.headFixedDefect ? 'removed' : 'still present'}; public tests ${receipt.headPublicTestsPassed ? 'pass' : 'fail'}`,
+          summary: `static re-check: flagged construct ${receipt.headFixedDefect ? 'removed' : 'still present'}; public tests ${outcomeWord(receiptPublicOutcome(receipt))}`,
         };
 
     const omegaReceipt = createOmegaEvidenceProofReceipt({

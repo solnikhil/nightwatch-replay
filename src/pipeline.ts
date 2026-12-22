@@ -49,6 +49,7 @@ import type {
   RepairOutcome,
   SonarGateResult,
 } from './types.js';
+import { outcomeWord, publicOutcome } from './crew/honest.js';
 import { analyzeUmamiRepository } from './umami-analyzer.js';
 import {
   captureLiveV8Coverage,
@@ -140,7 +141,7 @@ export function buildPrBodyMarkdown(params: {
 
   let verificationLine: string;
   if (evidenceKind === 'behavioral_replay') {
-    verificationLine = `- **Differential Replay Verdict:** \`${params.replay.differentialVerdict}\` (base reproduced defect: ${!params.replay.base.independentEvidencePassed}, head fixed: ${params.replay.head.independentEvidencePassed}, public protected tests passed: ${params.replay.head.publicTestsPassed})`;
+    verificationLine = `- **Differential Replay Verdict:** \`${params.replay.differentialVerdict}\` (base reproduced defect: ${!params.replay.base.independentEvidencePassed}, head fixed: ${params.replay.head.independentEvidencePassed}, public protected tests: ${outcomeWord(publicOutcome(params.replay.head))}${publicOutcome(params.replay.head) === 'not_run' ? ' (not run, so they are not evidence of a pass)' : ''})`;
   } else if (evidenceKind === 'rerun_statistics' && rerunStats) {
     const basePct = (rerunStats.baseFlakeRate * 100).toFixed(1);
     const candPct =
@@ -151,9 +152,9 @@ export function buildPrBodyMarkdown(params: {
       rerunStats.zeroFailureUpperBound95 === null
         ? 'n/a'
         : `${(rerunStats.zeroFailureUpperBound95 * 100).toFixed(1)}%`;
-    verificationLine = `- **Rerun Statistics Verdict:** base flake rate ${rerunStats.baseFailures}/${rerunStats.baseRuns} (${basePct}%) vs candidate ${rerunStats.candidateFailures}/${rerunStats.candidateRuns} (${candPct}); 95% upper bound <= ${ubPct}; p-value under base rate = ${rerunStats.pValueUnderBaseRate ?? 'n/a'}; public tests ${params.replay.head.publicTestsPassed ? 'pass' : 'fail'}`;
+    verificationLine = `- **Rerun Statistics Verdict:** base flake rate ${rerunStats.baseFailures}/${rerunStats.baseRuns} (${basePct}%) vs candidate ${rerunStats.candidateFailures}/${rerunStats.candidateRuns} (${candPct}); 95% upper bound <= ${ubPct}; p-value under base rate = ${rerunStats.pValueUnderBaseRate ?? 'n/a'}; public tests ${outcomeWord(publicOutcome(params.replay.head))}`;
   } else {
-    verificationLine = `- **Verification Result:** static re-check: ${params.replay.differentialVerdict === 'fixed' && params.replay.head.independentEvidencePassed ? 'flagged construct removed' : `verdict ${params.replay.differentialVerdict}`}; public tests ${params.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${params.sonar.status === 'passed' ? 'OK' : params.sonar.status}`;
+    verificationLine = `- **Verification Result:** static re-check: ${params.replay.differentialVerdict === 'fixed' && params.replay.head.independentEvidencePassed ? 'flagged construct removed' : `verdict ${params.replay.differentialVerdict}`}; public tests ${outcomeWord(publicOutcome(params.replay.head))}; Sonar gate ${params.sonar.status === 'passed' ? 'OK' : params.sonar.status}`;
   }
 
   const lines: string[] = [

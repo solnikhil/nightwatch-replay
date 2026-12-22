@@ -571,11 +571,16 @@ export interface ReplayCheckResult {
   readonly independentEvidencePassed: boolean;
   readonly independentEvidenceExitCode: number;
   readonly independentEvidenceOutput: string;
+  /** True only when the outcome is `pass`. `not_run` is false here; read `publicTestsOutcome` (or `publicOutcome()`). */
   readonly publicTestsPassed: boolean;
+  /** Tri-state outcome. Absent on rows written before the honesty fix; `publicOutcome()` reads those. */
+  readonly publicTestsOutcome?: 'pass' | 'fail' | 'not_run';
+  readonly publicTestsNotRunReason?: string;
   readonly publicTestsExitCode: number;
   readonly publicTestsSummary: string;
   readonly additiveTestsRun: readonly string[];
   readonly additiveTestsPassed: boolean;
+  readonly additiveTestsOutcome?: 'pass' | 'fail' | 'not_run';
   readonly additiveTestsOutput: string;
   readonly durationMs: number;
   readonly executedAt: string;
@@ -660,6 +665,8 @@ export interface CommitBoundReceipt {
   readonly baseReproducedDefect: boolean;
   readonly headFixedDefect: boolean;
   readonly headPublicTestsPassed: boolean;
+  /** Tri-state outcome; absent on receipts written before the honesty fix (read with `receiptPublicOutcome`). */
+  readonly headPublicTestsOutcome?: 'pass' | 'fail' | 'not_run';
   readonly sonarGate: SonarGateResult;
   readonly prState: 'draft' | 'ready';
   readonly prIdempotencyKey: string;

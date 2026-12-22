@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { redactSecrets } from './isolation.js';
 import type { FlakyDiagnosisRecord } from './types.js';
+import { CLIENT_PUBLIC_WORD } from './crew/honest.js';
 import type { MorningDriftEntry, MorningDriftSection, MorningTimeAccounting, MorningWatchFlaky } from './morning-drift.js';
 import {
   buildMorningReport,
@@ -450,7 +451,11 @@ function renderReplayAndTests(card: MorningCandidateCard): string {
 
   let pubPillClass = 'badge-neutral';
   let pubPillText = 'Missing';
-  if (pt.passed === true) {
+  if (pt.outcome === 'not_run') {
+    pubPillClass = 'badge-warn';
+    pubPillText = 'NOT RUN';
+    pubCountText = 'Not run';
+  } else if (pt.passed === true) {
     pubPillClass = 'badge-pass';
     pubPillText = 'PASS';
   } else if (pt.passed === false) {
@@ -461,7 +466,7 @@ function renderReplayAndTests(card: MorningCandidateCard): string {
   const sonarSummary = card.sonarGate.status === 'passed' ? 'OK' : (card.sonarGate.status ?? 'unavailable');
   const verdictFooter = isBehavioral
     ? `Replay <code>${safeText(r.replayId ?? 'Missing')}</code> · verdict <strong>${safeText(r.verdict ?? 'Missing')}</strong> · ${r.historyCount} total runs`
-    : `static re-check: flagged construct ${r.headEvidencePassed ? 'removed' : 'still present'}; public tests ${pt.passed ? 'pass' : 'fail'}; Sonar gate ${safeText(sonarSummary)} · check <code>${safeText(r.replayId ?? 'Missing')}</code>`;
+    : `static re-check: flagged construct ${r.headEvidencePassed ? 'removed' : 'still present'}; public tests ${pt.outcome === 'not_run' ? 'not run' : pt.passed ? 'pass' : 'fail'}; Sonar gate ${safeText(sonarSummary)} · check <code>${safeText(r.replayId ?? 'Missing')}</code>`;
 
   return `
   <div class="detail-grid">
@@ -985,11 +990,11 @@ function renderClientScript(mode: 'live' | 'static'): string {
                 ' · receipt valid: ' + String(data.receiptVerification.valid) +
                 ' · base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
                 ' · head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
-                ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL')
+                ' · public tests: ' + ${CLIENT_PUBLIC_WORD}
               : 'Static re-check ' + r.replayId +
                 ' complete · flagged construct ' + (r.head.independentEvidencePassed ? 'removed' : 'still present') +
                 ' · receipt valid: ' + String(data.receiptVerification.valid) +
-                ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL');
+                ' · public tests: ' + ${CLIENT_PUBLIC_WORD};
             showStatus(actionsEl, summary, r.differentialVerdict !== 'fixed');
           } catch (err) {
             showStatus(actionsEl, 'Replay failed: ' + (err instanceof Error ? err.message : String(err)), true);

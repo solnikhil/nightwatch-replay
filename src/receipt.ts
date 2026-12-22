@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { inferLegacyEvidenceKind } from './evidence-freezer.js';
 import { sha256String } from './isolation.js';
+import { publicOutcome } from './crew/honest.js';
 import type { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import {
   VERIFIER_VERSION,
@@ -106,6 +107,7 @@ export async function issueCommitBoundReceipt(params: {
       ['fixed', 'unfixed', 'regressed'].includes(params.replay.differentialVerdict),
     headFixedDefect: params.replay.differentialVerdict === 'fixed',
     headPublicTestsPassed: params.replay.head.publicTestsPassed,
+    headPublicTestsOutcome: publicOutcome(params.replay.head),
     sonarGate: params.sonar,
     prState: params.prCandidate.prState,
     prIdempotencyKey: params.prCandidate.idempotencyKey,
