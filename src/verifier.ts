@@ -127,9 +127,11 @@ async function runTrackedNodeCommand(params: {
 function frozenBugRule(evidence: FrozenEvidenceBundle): boolean {
   if (evidence.evidenceKind !== 'static_recheck' || !evidence.files.some((f) => f.relativePath === 'finding.json')) return false;
   const payload = JSON.parse(fs.readFileSync(path.join(evidence.evidenceDir, 'finding.json'), 'utf8')) as {
-    selectedFinding?: { ruleId?: string }; baseCommit?: string;
+    selectedFinding?: { ruleId?: string }; baseCommit?: string; staticMethod?: string;
   };
-  return payload.baseCommit === evidence.baseCommit && isBugRule(payload.selectedFinding?.ruleId ?? '');
+  // Previously frozen S6638 bundles keep their historical script and evidence semantics.
+  return payload.baseCommit === evidence.baseCommit && payload.staticMethod === STATIC_METHOD &&
+    isBugRule(payload.selectedFinding?.ruleId ?? '');
 }
 
 async function compilerEvidence(params: {

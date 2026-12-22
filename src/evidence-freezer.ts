@@ -816,6 +816,7 @@ export function freezeIndependentEvidence(params: {
     bundleId,
     runId: params.runId,
     evidenceKind,
+    ...(isBugRule(params.analysis.selectedFinding.ruleId) ? { staticMethod: STATIC_METHOD } : {}),
     baseCommit: params.analysis.baseCommit,
     selectedFinding: params.analysis.selectedFinding,
     timezoneAudit: params.analysis.timezoneAudit,

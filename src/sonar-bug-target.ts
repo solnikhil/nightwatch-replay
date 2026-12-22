@@ -59,16 +59,18 @@ export function member(call: ts.Node, name: string): call is ts.CallExpression &
   return ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === name;
 }
 
-function promiseOperation(node: ts.Expression): ts.CallExpression | undefined {
+function promiseOperation(node: ts.Expression): ts.Expression {
   node = unwrap(node);
   while (ts.isAwaitExpression(node) || ts.isVoidExpression(node) || member(node, 'catch') || member(node, 'then') || member(node, 'finally')) {
     node = unwrap(ts.isCallExpression(node) ? (node.expression as ts.PropertyAccessExpression).expression : node.expression);
   }
-  return ts.isCallExpression(node) ? node : undefined;
+  return node;
 }
 
 function shape(rule: BugRule, node: ts.Node): node is ts.Expression {
-  if (rule === 'typescript:S9383') return ts.isCallExpression(node) || ts.isAwaitExpression(node) || ts.isVoidExpression(node);
+  if (rule === 'typescript:S9383') return ts.isCallExpression(node) || ts.isNewExpression(node) ||
+    ts.isAwaitExpression(node) || ts.isVoidExpression(node) ||
+    ts.isExpression(node) && (ts.isExpressionStatement(node.parent) || ts.isReturnStatement(node.parent));
   if (rule === 'typescript:S7727') return member(node, 'map') && node.arguments.length > 0;
   if (rule === 'typescript:S3923') return ts.isConditionalExpression(node);
   return ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.BarBarToken;
@@ -97,8 +99,9 @@ export function captureBugTarget(sf: ts.SourceFile, rule: BugRule, line: number,
   const at = column === undefined ? undefined : lo + column;
   const candidates: ts.Expression[] = [];
   visit(sf, (node) => {
-    if (shape(rule, node) && node.getStart(sf) < hi && node.end > lo &&
-        (at === undefined || (node.getStart(sf) <= at && at < node.end))) candidates.push(node);
+    if (!shape(rule, node)) return;
+    const start = node.getStart(sf);
+    if (at === undefined ? start >= lo && start < hi : start <= at && at < node.end) candidates.push(node);
   });
   // The Sonar column normally identifies the exact expression/callback. Without a column, don't guess among siblings.
   const pick = at === undefined
@@ -125,7 +128,8 @@ export function timingReview(file: string, fn: Fn | undefined): string | undefin
   const name = scopeOf(fn.body).scope.at(-1) ?? '';
   const parameters = fn.parameters.map((p) => p.getText()).join(' ');
   if (/(?:^|\/)(?:route\.[cm]?tsx?|(?:pages\/)?api\/)/i.test(file) ||
-      /^(?:GET|POST|PATCH|DELETE|PUT|OPTIONS|HEAD|.*Handler|handler)$/.test(name) ||
+      /^(?:GET|POST|PATCH|DELETE|PUT|OPTIONS|HEAD|.*Handler|handler|loader|action)$/.test(name) ||
+      /(?:Handler|\.(?:get|post|put|patch|delete|use)) callback\b/.test(name) ||
       /\b(?:req|res|request|response|NextRequest|NextApiRequest)\b/i.test(parameters)) {
     return 'Human review: check request latency and response/error ordering because awaiting the call can delay or change the response.';
   }

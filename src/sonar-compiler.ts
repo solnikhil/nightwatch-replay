@@ -105,14 +105,19 @@ export function observeCompiler(root: string, finding: StaticFinding, base: bool
         [2307, 2688, 2792, 2834, 2835, 7016].includes(d.code));
       types.push(`${relative}: ${project.mode === 'standalone' ? 'project types not loaded (standalone TypeScript checker)' :
         missingTypes ? 'project config loaded; some dependency types unavailable' : 'project types loaded'}`);
+      const starts = source.getLineStarts();
+      const lineText = (line: number) => line < starts.length ? source.text.slice(starts[line], starts[line + 1]).trim() : '';
       for (const d of fileErrors) {
-        const line = d.start === undefined ? undefined : source.getLineAndCharacterOfPosition(d.start).line;
-        const context = line === undefined ? '' : source.text.slice(source.getLineStarts()[line], source.getLineStarts()[line + 1]).trim();
-        diagnostics.push(`${relative}: ${message(d).replaceAll(root, '<checkout>')} [${context}]`);
+        const context = d.start === undefined ? '' : lineText(source.getLineAndCharacterOfPosition(d.start).line);
+        const detail = message(d).replaceAll(root, '<checkout>').replaceAll(root.replaceAll('\\', '/'), '<checkout>');
+        diagnostics.push(`${relative}: ${detail} [${context}]`);
       }
       for (const match of source.text.matchAll(/(?:\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)/g)) {
         if (/nosonar|@ts-(?:ignore|expect-error|nocheck)|(?:eslint|sonar)[- :]+disable/i.test(match[0])) {
-          suppressions.push(`${relative}: ${match[0].trim()}`);
+          const start = source.getLineAndCharacterOfPosition(match.index).line;
+          const end = source.getLineAndCharacterOfPosition(match.index + match[0].length).line;
+          const context = lineText(start).replace(match[0], '').trim() || lineText(end + 1);
+          suppressions.push(`${relative}: ${match[0].trim()} [${context}]`);
         }
       }
       if (relative === finding.file) check = inspectBug(finding, source, program.getTypeChecker(), base);

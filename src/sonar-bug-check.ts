@@ -28,6 +28,12 @@ function handlesRejection(handler: ts.Expression | undefined, checker: ts.TypeCh
   if (seen.has(handler)) return false;
   seen.add(handler);
   if (isFunction(handler)) return meaningfulBody(handler.body);
+  if (ts.isPropertyAccessExpression(handler) && ts.isIdentifier(handler.expression) && handler.expression.text === 'console' &&
+      ['error', 'warn', 'log', 'info'].includes(handler.name.text)) {
+    const receiver = checker.getSymbolAtLocation(handler.expression);
+    if (receiver?.declarations?.length && receiver.declarations.every((d) => d.getSourceFile().isDeclarationFile) &&
+        checker.getTypeAtLocation(handler).getCallSignatures().length) return true;
+  }
   const location = ts.isPropertyAccessExpression(handler) ? handler.name : handler;
   let symbol = checker.getSymbolAtLocation(location);
   if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
@@ -45,14 +51,16 @@ function meaningfulBody(node: ts.Node): boolean {
       member(value, 'reject') && code(value.expression.expression) === 'Promise');
   };
   if (!ts.isBlock(node)) return ts.isExpression(node) && recovery(node);
+  if (node.statements.some((s) => ts.isThrowStatement(s) || ts.isReturnStatement(s) && s.expression && !recovery(s.expression))) return false;
   return node.statements.some((s) => ts.isExpressionStatement(s) && !isNoOp(s.expression) ||
     ts.isReturnStatement(s) && !!s.expression && recovery(s.expression) ||
     ts.isBlock(s) && meaningfulBody(s));
 }
 
-function promiseHandling(call: ts.CallExpression, checker: ts.TypeChecker, file: string, base: boolean): BugCheck {
-  let node: ts.Expression = call;
+function promiseHandling(operation: ts.Expression, checker: ts.TypeChecker, file: string, base: boolean): BugCheck {
+  let node = operation;
   let handler: ts.Expression | undefined;
+  let firstHandler: ts.Expression | undefined;
   while (true) {
     const parent = node.parent;
     if ((ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || ts.isTypeAssertionExpression(parent) ||
@@ -61,25 +69,28 @@ function promiseHandling(call: ts.CallExpression, checker: ts.TypeChecker, file:
       continue;
     }
     if (ts.isAwaitExpression(parent) && parent.expression === node) {
-      const timing = timingReview(file, scopeOf(call).fn);
+      const timing = timingReview(file, scopeOf(operation).fn);
       return { status: 'fixed', reason: 'the original promise is awaited',
-        rejectionBehavior: 'If the promise rejects, the await throws at this call site; enclosing error handling or the async caller receives the error.',
+        rejectionBehavior: firstHandler ? handlerBehavior(firstHandler) :
+          'If the promise rejects, the await throws at this call site; enclosing error handling or the async caller receives the error.',
         ...(timing ? { timingReview: timing } : {}) };
     }
     if (ts.isReturnStatement(parent) || isFunction(parent) && parent.body === node) {
-      const fn = scopeOf(call).fn;
+      const fn = scopeOf(operation).fn;
       const context = fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) ? checker.getContextualType(fn) : undefined;
       if (context?.getCallSignatures().some((s) => s.getReturnType().flags & ts.TypeFlags.Void)) {
         return { status: 'rejected', reason: 'the callback contract discards its return value' };
       }
       return { status: 'fixed', reason: 'the original promise is returned',
-        rejectionBehavior: 'If the promise rejects, the rejection is passed back to the caller through the returned promise.' };
+        rejectionBehavior: firstHandler ? handlerBehavior(firstHandler) :
+          'If the promise rejects, the rejection is passed back to the caller through the returned promise.' };
     }
     if (ts.isPropertyAccessExpression(parent) && parent.expression === node && ts.isCallExpression(parent.parent) &&
         parent.parent.expression === parent && ['catch', 'then', 'finally'].includes(parent.name.text)) {
       node = parent.parent;
       // Only a terminal rejection handler handles the resulting chain as well as the original promise.
       handler = member(node, 'catch') ? node.arguments[0] : member(node, 'then') ? node.arguments[1] : undefined;
+      firstHandler ??= handler;
       if (!base && (member(node, 'catch') || handler) && !handlesRejection(handler, checker)) {
         return { status: 'rejected', reason: 'the promise chain has an empty or unproven rejection handler' };
       }
@@ -91,15 +102,19 @@ function promiseHandling(call: ts.CallExpression, checker: ts.TypeChecker, file:
       return { status: 'rejected', reason: 'the baseline already passes a callable rejection handler; its body was not proven' };
     }
     if (discarded && handlesRejection(handler, checker) && (base || !ts.isVoidExpression(parent))) {
-      const description = code(handler!).replace(/\s+/g, ' ').slice(0, 200);
       return { status: 'fixed', reason: 'a terminal rejection handler consumes the original promise rejection',
-        rejectionBehavior: `If the promise rejects, the rejection is passed to the terminal handler \`${description.replace(/`/g, "'")}\`.` };
+        rejectionBehavior: handlerBehavior(firstHandler ?? handler!, firstHandler === handler) };
     }
     if (ts.isExpressionStatement(parent) || ts.isVoidExpression(parent)) {
       return { status: 'defect', reason: 'the promise is discarded without a substantive rejection handler' };
     }
     return { status: 'rejected', reason: 'could not establish what consumes this promise' };
   }
+}
+
+function handlerBehavior(handler: ts.Expression, terminal = false): string {
+  const description = code(handler).replace(/\s+/g, ' ').slice(0, 200).replace(/`/g, "'");
+  return `If the promise rejects, the rejection is passed to the ${terminal ? 'terminal' : 'first'} handler \`${description}\`.`;
 }
 
 function constantTruthiness(input: ts.Expression): boolean | undefined {
@@ -142,13 +157,16 @@ export function inspectBug(finding: StaticFinding, sf: ts.SourceFile, checker: t
     if (ts.isExpression(node) && JSON.stringify(scopeOf(node).scope) === JSON.stringify(target.scope)) matches.push(node);
   });
   if (finding.ruleId === 'typescript:S9383') {
-    const calls = matches.filter((n): n is ts.CallExpression => ts.isCallExpression(n) && code(n) === target.expression);
-    if (calls.length !== 1) return reject('the original call is absent or ambiguous in its enclosing function');
-    const call = calls[0]!;
-    if (!isPromise(checker, checker.getTypeAtLocation(call))) {
-      return { status: 'not_run', reason: 'the TypeScript checker could not prove that the original call returns a promise' };
+    const operations = matches.filter((n) => !ts.isParenthesizedExpression(n) && code(n) === target.expression);
+    if (operations.length !== 1) return reject('the original promise expression is absent or ambiguous in its enclosing function');
+    const operation = operations[0]!;
+    const type = checker.getTypeAtLocation(operation);
+    if (!isPromise(checker, type)) {
+      return type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)
+        ? { status: 'not_run', reason: 'the TypeScript checker could not resolve the type of the original promise expression' }
+        : reject('the flagged expression is not provably a promise');
     }
-    return promiseHandling(call, checker, finding.file, base);
+    return promiseHandling(operation, checker, finding.file, base);
   }
 
   const original = ts.createSourceFile('expression.ts', `(${target.expression});`, ts.ScriptTarget.Latest, true);
