@@ -220,7 +220,7 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
     </header>
 
     <div id="replay-live-box" class="card">
-      <h2 id="replay-live-title">Live Differential Replay</h2>
+      <h2 id="replay-live-title">${isBehavioral ? 'Live Differential Replay' : 'Live Static Re-check'}</h2>
       <div id="replay-live-status" class="subtitle">Ready</div>
       <pre id="replay-live-output"></pre>
     </div>
@@ -229,7 +229,7 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
       <div class="card">
         <div class="metric-label">${isBehavioral ? 'Behavioral Differential Replay' : 'Static Re-check Verification'}</div>
         <div class="metric-val"><span id="verdict-pill" class="pill ${badgeClass}">${esc(isBehavioral ? data.replay.differentialVerdict : (verdictOk ? 'static re-check OK' : data.replay.differentialVerdict))}</span></div>
-        <div class="subtitle">${isBehavioral ? 'Evidence kind: behavioral_replay · Base FAIL -> Head PASS' : `Evidence kind: static_recheck · flagged construct removed; public tests ${data.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${data.sonar.status === 'passed' ? 'OK' : data.sonar.status}`}</div>
+        <div class="subtitle">${isBehavioral ? 'Evidence kind: behavioral_replay · Base FAIL -> Head PASS' : `Evidence kind: static_recheck · ${data.replay.head.independentEvidencePassed ? 'flagged construct removed' : 'flagged construct still present'}; public tests ${data.replay.head.publicTestsPassed ? 'pass' : 'fail'}; Sonar gate ${data.sonar.status === 'passed' ? 'OK' : data.sonar.status}`}</div>
       </div>
       <div class="card">
         <div class="metric-label">PR Candidate State</div>
@@ -275,7 +275,7 @@ export function renderNineAmHtmlReport(data: NineAmReportData): string {
     </div>
 
     <div class="card section">
-      <h2>Independent Timezone Audit &amp; Selected Static Finding</h2>
+      <h2>${data.analysis.timezoneAudit ? 'Independent Timezone Audit &amp; Selected Static Finding' : 'Selected Static Finding'}</h2>
       ${
         data.analysis.timezoneAudit
           ? `<div class="callout">
@@ -372,7 +372,7 @@ ${esc(data.replay.head.independentEvidenceOutput)}</pre>
       <h2>Bounded Tirion Repair Attempts &amp; SQLite WAL Spend Ledger</h2>
       <table>
         <thead>
-          <tr><th>Attempt</th><th>Reservation ID</th><th>Tirion Session</th><th>Status</th><th>Tokens (In/Out)</th><th>Cost (USD)</th><th>OS Sandbox</th><th>Duration</th></tr>
+          <tr><th>Attempt</th><th>Reservation ID</th><th>Tirion Session</th><th>Status</th><th>Tokens (In/Out)</th><th>Cost (USD)</th><th>Shell Sandbox</th><th>Duration</th></tr>
         </thead>
         <tbody>${attemptsRows}</tbody>
       </table>
@@ -381,27 +381,41 @@ ${esc(data.replay.head.independentEvidenceOutput)}</pre>
 
     ${
       data.evidence.minimization
-        ? `<div class="card section">
+        ? (() => {
+            const m = data.evidence.minimization;
+            const isLegacyProxy =
+              (m.strategy as string) === 'binary_search_string_length' ||
+              (m.seedInput === '30000' &&
+                typeof m.baseObservedFailure === 'string' &&
+                m.baseObservedFailure.includes('"repeatCount"') &&
+                m.baseObservedFailure.includes('"threshold":10'));
+            const isNotApplicable =
+              isLegacyProxy || m.status === 'not_applicable' || m.strategy === 'not_applicable';
+            const naReason = isLegacyProxy
+              ? 'Discarded legacy proxy-timing record (verifier 0.1.0); value was produced by a synthetic loop, not target repository code.'
+              : (m.notApplicableReason ?? m.oracleDescription);
+            return `<div class="card section">
       <h2>Automatic Input Minimization Provenance</h2>
       <div class="kv-grid">
-        <div class="kv-key">Status</div><div>${esc(data.evidence.minimization.status ?? (data.evidence.minimization.strategy === 'not_applicable' ? 'not_applicable' : 'minimized'))}</div>
-        <div class="kv-key">Strategy</div><div>${esc(data.evidence.minimization.strategy)}</div>
+        <div class="kv-key">Status</div><div>${esc(isNotApplicable ? 'not_applicable' : (m.status ?? 'minimized'))}</div>
+        <div class="kv-key">Strategy</div><div>${esc(isNotApplicable ? 'not_applicable' : m.strategy)}</div>
         ${
-          data.evidence.minimization.status === 'not_applicable' || data.evidence.minimization.strategy === 'not_applicable'
-            ? `<div class="kv-key">Reason</div><div>${esc(data.evidence.minimization.notApplicableReason ?? data.evidence.minimization.oracleDescription)}</div>`
-            : `<div class="kv-key">Seed Input</div><div><code>${esc(data.evidence.minimization.seedInput)}</code></div>
-        <div class="kv-key">Minimal Input</div><div><code>${esc(data.evidence.minimization.minimalInput)}</code></div>
-        <div class="kv-key">Minimal Boundary Neighbor</div><div><code>${esc(data.evidence.minimization.minimalBoundaryNeighbor || 'n/a')}</code></div>
-        <div class="kv-key">Evaluations Count</div><div>${data.evidence.minimization.evaluationsCount}</div>
-        <div class="kv-key">Path Confirmed</div><div>${data.evidence.minimization.pathConfirmed ? 'Yes' : 'No'}</div>
-        <div class="kv-key">Path Lines Hit</div><div><code>${esc(data.evidence.minimization.pathLinesHit.join(', '))}</code></div>
-        <div class="kv-key">Oracle Description</div><div>${esc(data.evidence.minimization.oracleDescription)}</div>
-        <div class="kv-key">Base Observed Failure</div><div>${esc(data.evidence.minimization.baseObservedFailure)}</div>
-        <div class="kv-key">Expected Oracle Contract</div><div>${esc(data.evidence.minimization.expectedOracleContract)}</div>
-        <div class="kv-key">Duration (ms)</div><div>${data.evidence.minimization.durationMs}</div>`
+          isNotApplicable
+            ? `<div class="kv-key">Reason</div><div>${esc(naReason)}</div>`
+            : `${m.probeMode ? `<div class="kv-key">Probe Mode</div><div><code>${esc(m.probeMode)}</code></div>` : ''}<div class="kv-key">Seed Input</div><div><code>${esc(m.seedInput)}</code></div>
+        <div class="kv-key">Minimal Input</div><div><code>${esc(m.minimalInput)}</code></div>
+        <div class="kv-key">Minimal Boundary Neighbor</div><div><code>${esc(m.minimalBoundaryNeighbor || 'n/a')}</code></div>
+        <div class="kv-key">Evaluations Count</div><div>${m.evaluationsCount}</div>
+        <div class="kv-key">Path Confirmed</div><div>${m.pathConfirmed ? 'Yes' : 'No'}</div>
+        <div class="kv-key">Path Lines Hit</div><div><code>${esc(m.pathLinesHit.join(', '))}</code></div>
+        <div class="kv-key">Oracle Description</div><div>${esc(m.oracleDescription)}</div>
+        <div class="kv-key">Base Observed Failure</div><div>${esc(m.baseObservedFailure)}</div>
+        <div class="kv-key">Expected Oracle Contract</div><div>${esc(m.expectedOracleContract)}</div>
+        <div class="kv-key">Duration (ms)</div><div>${m.durationMs}</div>`
         }
       </div>
-    </div>`
+    </div>`;
+          })()
         : ''
     }
 
@@ -465,8 +479,8 @@ ${esc(data.replay.head.independentEvidenceOutput)}</pre>
           }
 
           replayBtn.disabled = true;
-          replayBtn.textContent = 'Replaying...';
-          liveTitle.textContent = 'Executing Live Differential Replay...';
+          replayBtn.textContent = ${isBehavioral ? "'Replaying...'" : "'Re-checking...'"};
+          liveTitle.textContent = ${isBehavioral ? "'Executing Live Differential Replay...'" : "'Executing Live Static Re-check...'"};
           liveStatus.textContent = 'Checking receipt integrity and running frozen independent evidence on baseCommit and headCommit...';
           liveOutput.textContent = '';
 

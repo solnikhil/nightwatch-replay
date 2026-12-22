@@ -186,8 +186,11 @@ export function evaluateCandidateReadiness(params: {
 }): CandidateReadinessEvaluation {
   const blockers: string[] = [];
 
+  const isBehavioral = (params.replay.evidenceKind ?? 'behavioral_replay') === 'behavioral_replay';
   if (params.replay.differentialVerdict !== 'fixed') {
-    blockers.push(`Differential replay did not pass (verdict=${params.replay.differentialVerdict}).`);
+    blockers.push(
+      `${isBehavioral ? 'Behavioral replay' : 'Static re-check'} did not pass (verdict=${params.replay.differentialVerdict}).`,
+    );
   }
   if (!params.replay.protectedTestsAudit.passed) {
     blockers.push('Protected tests integrity check failed.');

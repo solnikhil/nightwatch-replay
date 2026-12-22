@@ -174,9 +174,10 @@ function renderSchedulerTelemetryHtml(summary: ShiftSummary): string {
 
 function renderShiftSummarySection(summary: ShiftSummary): string {
   const { shiftWindow, scout, counts, spend, recoveries } = summary;
+  const committedUsd = spend.totalSettledUsd + spend.activeUnsettledUsd;
   const spendPct =
     spend.totalCapUsd && spend.totalCapUsd > 0
-      ? Math.min(100, (spend.totalSettledUsd / spend.totalCapUsd) * 100)
+      ? Math.min(100, (committedUsd / spend.totalCapUsd) * 100)
       : 0;
   const spendSub = formatSpendSubline(spend);
   const sourcesNote = formatShiftSourcesLine(summary.stateSources);
@@ -220,7 +221,7 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
     ? `${scout.totalOpenIssues ?? 'Missing'} open`
     : 'Missing';
   const scoutSub = scout.available
-    ? `${scout.replayableIssues ?? 'Missing'} replayable · ${scout.skippedIssues ?? 'Missing'} skipped`
+    ? `${scout.replayableIssues ?? 'Missing'} eligible · ${scout.skippedIssues ?? 'Missing'} skipped`
     : 'No scout ranking data found';
 
   return `
@@ -518,10 +519,16 @@ function renderCardActions(card: MorningCandidateCard, mode: 'live' | 'static'):
       ? `<div class="blockers-note">Approve blocked: ${safeText(card.approvalEligibility.blockers.join(' · '))}</div>`
       : '';
 
+  const isBehavioral = card.evidenceKind === 'behavioral_replay';
+  const replayBtnLabel = isBehavioral ? '▶ Replay Bundle' : '▶ Re-run Static Check';
+  const approvePlaceholder = isBehavioral
+    ? 'Verified behavioral replay and Sonar PR gate OK'
+    : 'Verified static re-check, public tests, and Sonar PR gate OK';
+
   return `
-  <div class="card-actions" data-candidate-key="${key}" data-head-commit="${head}" data-run-id="${escapeHtml(card.runId)}">
+  <div class="card-actions" data-candidate-key="${key}" data-head-commit="${head}" data-run-id="${escapeHtml(card.runId)}" data-evidence-kind="${escapeHtml(card.evidenceKind)}">
     <div class="action-buttons">
-      <button type="button" class="btn btn-primary js-replay-btn" data-key="${key}">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="${key}">${replayBtnLabel}</button>
       <button type="button" class="btn btn-approve js-approve-toggle" data-key="${key}" ${approveDisabled ? 'disabled' : ''}>✓ Approve (Mark Ready)</button>
       <button type="button" class="btn btn-reject js-reject-toggle" data-key="${key}" ${mode === 'static' ? 'disabled' : ''}>✕ Reject (Keep Draft)</button>
       ${
@@ -542,7 +549,7 @@ function renderCardActions(card: MorningCandidateCard, mode: 'live' | 'static'):
       <div class="small muted">Target: <strong>${safeText(prDesc)}</strong> · Head SHA <code>${safeText(shortSha(card.receipt.headCommit))}</code> · Receipt <code>${safeText(card.receipt.receiptId)}</code>.</div>
       <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
       <label class="field-label">Optional review note
-        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+        <input type="text" class="text-input js-approve-note" placeholder="${approvePlaceholder}" />
       </label>
       <label class="check-row">
         <input type="checkbox" class="js-approve-check" />
@@ -758,7 +765,14 @@ function renderClientScript(mode: 'live' | 'static'): string {
             return;
           }
           replayBtn.disabled = true;
-          showStatus(actionsEl, 'Running live differential replay on frozen evidence bundle...', false);
+          const cardKind = actionsEl.getAttribute('data-evidence-kind') || 'behavioral_replay';
+          showStatus(
+            actionsEl,
+            cardKind === 'behavioral_replay'
+              ? 'Running live behavioral replay on frozen evidence bundle...'
+              : 'Running frozen static re-check and public tests...',
+            false,
+          );
           try {
             const data = await postAction('/api/morning/replay/' + encodeURIComponent(key), {});
             const r = data.replay;
