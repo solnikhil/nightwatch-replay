@@ -5,8 +5,8 @@
  */
 import fs from 'node:fs';
 import { planOmegaDurableTaskSchedule } from '@future-agi/omega-core';
-import type { ShiftExtras } from '../../watch-shift.js';
-import type { WaitStore } from './publisher.js';
+import { addWatchTime, emptyWatchState, readWatchState, writeWatchState, type ShiftExtras, type WatchStateFile } from '../../watch-shift.js';
+import { activateRechecks, type WaitStore } from './publisher.js';
 import type { Outgoing } from './role.js';
 
 export type WatchExtras = Pick<
@@ -30,6 +30,7 @@ export interface WatchConfig {
 export interface WatcherContext {
   readonly runId: string;
   readonly scheduleFile: string;
+  readonly stateDir: string;
   readonly now: () => number;
   readonly send: (out: readonly Outgoing[]) => Promise<void>;
   readonly waits: WaitStore;
@@ -41,6 +42,7 @@ export class Watcher {
   private readonly extras: WatchExtras | undefined;
   private readonly delivered = new Set<string>();
   private driftStarted = false;
+  private accounting: WatchStateFile | undefined;
 
   constructor(
     private readonly config: WatchConfig,
@@ -50,6 +52,11 @@ export class Watcher {
       log: (event) => this.onEvent(event),
       heartbeat: (detail) => context.note('-', 'heartbeat', detail),
     });
+    if (!this.extras) {
+      const prior = readWatchState(context.stateDir);
+      this.accounting = prior?.shiftId === context.runId ? prior : emptyWatchState(context.runId, context.now());
+      writeWatchState(context.stateDir, this.accounting);
+    }
   }
 
   private onEvent(event: Record<string, unknown>): void {
@@ -90,11 +97,8 @@ export class Watcher {
     });
     if (!plan.due) return;
     const ticks = last.ticks + 1;
-    for (const [jobId, wait] of Object.entries(rechecks.all())) {
-      // A fresh time limit: this is a new, later wait.
-      waits.set(jobId, { ...wait, polls: 0, firstPollAt: now(), nextPollAt: now() });
-      rechecks.set(jobId, undefined);
-      this.context.note(jobId, 'recheck', `PR #${wait.pr} asked about SonarQube again`);
+    for (const wait of activateRechecks(waits, rechecks, now())) {
+      this.context.note(wait.message.jobId, 'recheck', `PR #${wait.pr} asked about SonarQube again`);
     }
     // Sent before saving: a kill in between sends the same id again, which the mailbox drops.
     const jobId = `${runId}-watch-${ticks}`;
@@ -118,11 +122,23 @@ export class Watcher {
   }
 
   /** Counts `work` as repair time, or as idle time when it is only waiting. */
-  time<T>(bucket: 'repair' | 'idle', work: () => Promise<T>): Promise<T> {
-    return this.extras ? this.extras.track(bucket, work) : work();
+  async time<T>(bucket: 'repair' | 'idle', work: () => Promise<T>): Promise<T> {
+    if (this.extras) return this.extras.track(bucket, work);
+    const { now, stateDir } = this.context;
+    const started = now();
+    try {
+      return await work();
+    } finally {
+      if (this.accounting) {
+        const at = now();
+        this.accounting = { ...addWatchTime(this.accounting, bucket, at - started), updatedAt: new Date(at).toISOString() };
+        writeWatchState(stateDir, this.accounting);
+      }
+    }
   }
 
   finish(): void {
-    this.extras?.logAccounting();
+    if (this.extras) this.extras.logAccounting();
+    else this.context.note('-', 'time_accounting', JSON.stringify(this.accounting?.accounting));
   }
 }
