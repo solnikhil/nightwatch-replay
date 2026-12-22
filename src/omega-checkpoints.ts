@@ -245,7 +245,8 @@ export class OmegaCheckpointEngine {
           status:
             receipt.sonarGate.status === 'passed'
               ? 'passed'
-              : receipt.sonarGate.status === 'unavailable'
+              // A missing gate verdict warns on the repair proof; it does not make the PR ready.
+              : receipt.sonarGate.status === 'unavailable' || receipt.sonarGate.status === 'not_checked'
                 ? 'warning'
                 : 'failed',
           assertions: [

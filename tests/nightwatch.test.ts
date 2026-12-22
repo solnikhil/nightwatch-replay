@@ -403,7 +403,7 @@ describe('Real Umami read-only analysis, differential replay, receipt & 9AM repo
       'src/lib/date-offset-range.additive.test.ts',
     );
     expect(summary.sonar?.status).toBe('not_checked');
-    expect(summary.prCandidate?.prState).toBe('draft'); // Sonar unavailable -> stays draft!
+    expect(summary.prCandidate?.prState).toBe('draft'); // No Sonar verdict: stays draft.
 
     // Verify commit-bound receipt & Omega SqliteOmegaProofReceiptStore entry
     const receipt = summary.receipt!;
@@ -422,6 +422,14 @@ describe('Real Umami read-only analysis, differential replay, receipt & 9AM repo
       const omegaProof = await omega.getOmegaProofReceipt(receipt.omegaProofReceiptId);
       expect(omegaProof).toBeDefined();
       expect(omegaProof?.passed).toBe(true);
+      expect(omegaProof?.receipt).toMatchObject({
+        checks: expect.arrayContaining([{
+          id: 'sonar-pr-candidate-gate',
+          status: 'warning',
+          assertions: ['Sonar status: not_checked', 'PR candidate state: draft'],
+          summary: summary.sonar?.reason,
+        }]),
+      });
     } finally {
       omega.close();
     }
