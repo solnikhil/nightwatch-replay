@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseDurationMs } from '../../spend-pacing.js';
+import { DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES } from '../../lane-b-flaky-test.js';
 import { exportRunsDir } from '../../runs-export.js';
 import { runCrew, type CrewRunResult } from '../crew.js';
 import { RunLease } from '../lease.js';
@@ -61,6 +62,8 @@ async function runLeasedShift(
   repairDriver: RepairDriver, lease: RunLease,
 ): Promise<CrewRunResult> {
   lease.verify(stateDir);
+  const lanes = options.lanes?.length ? options.lanes : (['sonar_public_test', 'lane_a_additive_test', 'lane_b_flaky_test'] as const);
+  const flakySuites = lanes.includes('lane_b_flaky_test') ? options.flakySuites ?? DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES : [];
   const tools = buildCrewTools(
     {
       ...options,
@@ -70,7 +73,7 @@ async function runLeasedShift(
       tirionModel: options.tirionModel ?? 'claude-haiku-4-5-20251001',
       maxModelRequests: options.maxModelRequests ?? 12,
       attemptTimeoutSec: options.attemptTimeoutSec ?? 120,
-      lanes: options.lanes?.length ? options.lanes : ['sonar_public_test', 'lane_a_additive_test', 'lane_b_flaky_test'],
+      lanes,
     },
     deps,
   );
@@ -80,7 +83,7 @@ async function runLeasedShift(
     const run = openRun(stateDir, options.shiftId, durationMs, options.budgetUsd);
     const { deadlineMs, startedAtMs } = run;
     const drift = Boolean(options.driftReceiptDirs?.length && options.driftUpstreamUrl && options.driftUpstreamRef);
-    const extrasState = options.watch || drift ? new ToolState(stateDir) : undefined;
+    const extrasState = options.watch || drift || flakySuites.length ? new ToolState(stateDir) : undefined;
     watchState = extrasState;
     const result = await runCrew(
       {
@@ -111,7 +114,9 @@ async function runLeasedShift(
                     watch: options.watch,
                     watchIntervalMin: options.watchIntervalMin,
                     watchRoundRuns: options.watchRoundRuns,
-                    flakySuites: options.flakySuites,
+                    flakySuites,
+                    flakyRuns: options.flakyRuns,
+                    trialRunner: deps.flakyTrialRunner,
                     currentCommit: () => git(['rev-parse', 'HEAD'], options.repoRoot).trim(),
                     shouldStop: () => Boolean(options.stopFilePath && fs.existsSync(options.stopFilePath)),
                   }),

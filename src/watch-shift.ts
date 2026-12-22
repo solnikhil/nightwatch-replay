@@ -11,6 +11,7 @@ import {
 import { DriftStepper } from './drift-lane.js';
 import { resolveExecutable } from './executable-resolver.js';
 import {
+  DEFAULT_FLAKY_DETECTION_RUNS,
   DEFAULT_FLAKY_TZ_VARIANTS,
   classifyFlakyCounts,
   computeWilsonCi95,
@@ -39,6 +40,8 @@ export interface FlakyCount {
   readonly runs: number;
   readonly failures: number;
   readonly rounds: number;
+  /** One real failure for diagnosis; cumulative counts are the statistical authority. */
+  readonly firstFailure?: FlakyRerunTrial;
 }
 
 export interface WatchStateFile {
@@ -111,10 +114,17 @@ export function flakyKey(suite: string, commit: string, tz: string): string {
   return `${suite}|${commit}|${tz}`;
 }
 
+/** Keep measurements across shifts, but reset the shift's clock and drift accounting. */
+export function resumeWatchState(prior: WatchStateFile | null, shiftId: string, nowMs: number): WatchStateFile {
+  if (prior?.shiftId === shiftId) return prior;
+  const fresh = emptyWatchState(shiftId, nowMs);
+  return prior ? { ...fresh, flaky: prior.flaky } : fresh;
+}
+
 /** Adds one finished round to the counts, once. Returns the same state when the round was already counted. */
 export function applyFlakyRound(
   state: WatchStateFile,
-  round: { readonly id: string; readonly suite: string; readonly commit: string; readonly tz: string; readonly runs: number; readonly failures: number },
+  round: Omit<FlakyCount, 'rounds'> & { readonly id: string },
 ): WatchStateFile {
   if (state.doneRounds.includes(round.id)) return state;
   const key = flakyKey(round.suite, round.commit, round.tz);
@@ -123,7 +133,12 @@ export function applyFlakyRound(
     ...state,
     flaky: {
       ...state.flaky,
-      [key]: { ...prev, runs: prev.runs + round.runs, failures: prev.failures + round.failures, rounds: prev.rounds + 1 },
+      [key]: {
+        ...prev, runs: prev.runs + round.runs, failures: prev.failures + round.failures, rounds: prev.rounds + 1,
+        ...(!prev.firstFailure && round.firstFailure
+          ? { firstFailure: { ...round.firstFailure, runIndex: prev.runs + round.firstFailure.runIndex } }
+          : {}),
+      },
     },
     doneRounds: [...state.doneRounds, round.id],
     nextRound: state.nextRound + 1,
@@ -150,15 +165,16 @@ export function pickFlakyTarget(params: {
   readonly suites: readonly string[];
   readonly tzs: readonly string[];
   readonly commit: string;
-}): { readonly suite: string; readonly tz: string } | null {
+  readonly limit?: number;
+}): { readonly suite: string; readonly tz: string; readonly runs: number } | null {
   let best: { suite: string; tz: string; runs: number } | null = null;
   for (const suite of params.suites) {
     for (const tz of params.tzs) {
       const runs = params.state.flaky[flakyKey(suite, params.commit, tz)]?.runs ?? 0;
-      if (!best || runs < best.runs) best = { suite, tz, runs };
+      if (runs < (params.limit ?? Infinity) && (!best || runs < best.runs)) best = { suite, tz, runs };
     }
   }
-  return best ? { suite: best.suite, tz: best.tz } : null;
+  return best;
 }
 
 export interface ShiftExtrasOptions {
@@ -177,6 +193,7 @@ export interface ShiftExtrasOptions {
   readonly watch?: boolean;
   readonly watchIntervalMin?: number;
   readonly watchRoundRuns?: number;
+  readonly flakyRuns?: number;
   readonly flakySuites?: readonly string[];
   readonly flakyTzVariants?: readonly string[];
   readonly trialRunner?: (opts: SingleSuiteRunOptions) => Promise<Omit<FlakyRerunTrial, 'runIndex'>>;
@@ -217,16 +234,16 @@ export class ShiftExtras {
   private readonly failedSteps = new Set<string>();
   private readonly intervalMs: number;
   private readonly roundRuns: number;
-  private readonly registry = new ProcessTreeRegistry();
+  private readonly flakyRuns: number;
 
   constructor(private readonly o: ShiftExtrasOptions) {
     this.driftEnabled = Boolean(o.receiptDirs && o.receiptDirs.length > 0 && o.upstreamUrl && o.upstreamRef);
     this.watchEnabled = o.watch === true;
     this.intervalMs = Math.max(1, (o.watchIntervalMin ?? DEFAULT_WATCH_INTERVAL_MIN) * 60_000);
     this.roundRuns = Math.max(1, Math.floor(o.watchRoundRuns ?? DEFAULT_WATCH_ROUND_RUNS));
+    this.flakyRuns = Math.max(1, Math.floor(o.flakyRuns ?? DEFAULT_FLAKY_DETECTION_RUNS));
     this.driftGitDir = path.join(o.stateDir, 'drift', 'mirror.git');
-    const prior = readWatchState(o.stateDir);
-    this.state = prior && prior.shiftId === o.shiftId ? prior : emptyWatchState(o.shiftId, o.now());
+    this.state = resumeWatchState(readWatchState(o.stateDir), o.shiftId, o.now());
     this.save();
   }
 
@@ -465,43 +482,52 @@ export class ShiftExtras {
     return { suites, tzs };
   }
 
+  private nextFlakyTarget() {
+    const { suites, tzs } = this.flakyTargets();
+    if (!suites.length) return null;
+    const commit = this.o.currentCommit();
+    const target = pickFlakyTarget({ state: this.state, suites, tzs, commit, limit: this.watchEnabled ? undefined : this.flakyRuns });
+    return target && { ...target, commit };
+  }
+
   flakyRoundAvailable(): boolean {
-    return this.watchEnabled && this.flakyTargets().suites.length > 0;
+    return !this.o.shouldStop() && this.o.now() < this.o.deadlineMs && this.nextFlakyTarget() !== null;
   }
 
   /** One rotating round: `roundRuns` trials of one suite in one timezone at the current commit. */
-  async flakyRound(): Promise<boolean> {
-    const { suites, tzs } = this.flakyTargets();
-    const commit = this.o.currentCommit();
-    const target = pickFlakyTarget({ state: this.state, suites, tzs, commit });
-    if (!target) return false;
+  async flakyRound(signal?: AbortSignal): Promise<boolean> {
+    const target = this.nextFlakyTarget();
+    if (!target || signal?.aborted) return false;
+    const { commit } = target;
+    const runs = target.runs < this.flakyRuns ? Math.min(this.roundRuns, this.flakyRuns - target.runs) : this.roundRuns;
     const id = `round-${this.state.nextRound}`;
     const runner = this.o.trialRunner ?? runSingleIsolatedSuiteTrial;
-    let done = false;
-    await this.track('flaky', () => this.beating(`Watch: flaky rerun round ${id} of ${target.suite} (TZ=${target.tz})`, async () => {
+    const registry = new ProcessTreeRegistry();
+    const abort = () => void registry.terminateAll('flaky-round-abort');
+    signal?.addEventListener('abort', abort, { once: true });
+    const run = async (): Promise<boolean> => {
       let failures = 0;
-      for (let i = 0; i < this.roundRuns; i++) {
+      let firstFailure: FlakyRerunTrial | undefined;
+      for (let i = 0; i < runs; i++) {
         // an unfinished round is discarded, never half counted
-        if (this.o.shouldStop() || this.o.now() >= this.o.deadlineMs) return;
+        if (signal?.aborted || this.o.shouldStop() || this.o.now() >= this.o.deadlineMs) return false;
         const t = await runner({
           repoRoot: this.o.repoRoot,
           suiteFile: target.suite,
           tz: target.tz,
           shuffleSeed: null,
-          processRegistry: this.registry,
+          processRegistry: registry,
         });
-        if (!t.passed) failures += 1;
+        if (!t.passed) {
+          failures += 1;
+          firstFailure ??= { ...t, runIndex: i + 1 };
+        }
       }
+      if (signal?.aborted || this.o.currentCommit() !== commit) return false;
       this.state = applyFlakyRound(this.state, {
-        id,
-        suite: target.suite,
-        commit,
-        tz: target.tz,
-        runs: this.roundRuns,
-        failures,
+        id, suite: target.suite, commit, tz: target.tz, runs, failures, firstFailure,
       });
       this.save();
-      done = true;
       const total = summarizeFlakyCount(this.state.flaky[flakyKey(target.suite, commit, target.tz)]);
       this.o.log({
         event: 'flaky_round',
@@ -509,15 +535,20 @@ export class ShiftExtras {
         suite: target.suite,
         commit,
         tz: target.tz,
-        roundRuns: this.roundRuns,
+        roundRuns: runs,
         roundFailures: failures,
         cumulativeRuns: total.runs,
         cumulativeFailures: total.failures,
         wilsonCi95: total.wilsonCi95,
         classification: total.classification,
       });
-    }));
-    return done;
+      return true;
+    };
+    try {
+      return await this.track('flaky', () => this.beating(`Watch: flaky rerun round ${id} of ${target.suite} (TZ=${target.tz})`, run));
+    } finally {
+      signal?.removeEventListener('abort', abort);
+    }
   }
 
   /** Writes the time accounting to the run log. */

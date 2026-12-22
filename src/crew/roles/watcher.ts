@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import { planOmegaDurableTaskSchedule } from '@future-agi/omega-core';
-import { addWatchTime, emptyWatchState, readWatchState, writeWatchState, type ShiftExtras, type WatchStateFile } from '../../watch-shift.js';
+import { addWatchTime, readWatchState, resumeWatchState, writeWatchState, type ShiftExtras, type WatchStateFile } from '../../watch-shift.js';
 import { activateRechecks, type WaitStore } from './publisher.js';
 import type { Outgoing } from './role.js';
 
@@ -54,7 +54,7 @@ export class Watcher {
     });
     if (!this.extras) {
       const prior = readWatchState(context.stateDir);
-      this.accounting = prior?.shiftId === context.runId ? prior : emptyWatchState(context.runId, context.now());
+      this.accounting = resumeWatchState(prior, context.runId, context.now());
       writeWatchState(context.stateDir, this.accounting);
     }
   }
@@ -107,7 +107,7 @@ export class Watcher {
   }
 
   /** One drift step or flaky round. False when there was nothing to do. */
-  async background(): Promise<boolean> {
+  async background(signal?: AbortSignal): Promise<boolean> {
     const extras = this.extras;
     if (!extras) return false;
     if (!this.driftStarted) {
@@ -117,7 +117,7 @@ export class Watcher {
     if (extras.fetchDue()) await extras.fetchAgain();
     let worked = await extras.driftStep();
     await this.sendDriftAlarms();
-    if (!worked && extras.flakyRoundAvailable()) worked = await extras.flakyRound();
+    if (!worked && extras.flakyRoundAvailable()) worked = await extras.flakyRound(signal);
     return worked;
   }
 

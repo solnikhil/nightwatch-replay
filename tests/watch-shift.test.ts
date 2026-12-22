@@ -248,7 +248,7 @@ describe('watch counts (pure)', () => {
     }
     expect(new Set(order).size).toBe(4);
     // A new commit starts a separate tally.
-    expect(pickFlakyTarget({ state: s, suites, tzs, commit: 'c2' })).toEqual({ suite: 'a.test.ts', tz: 'UTC' });
+    expect(pickFlakyTarget({ state: s, suites, tzs, commit: 'c2' })).toMatchObject({ suite: 'a.test.ts', tz: 'UTC' });
   });
 });
 

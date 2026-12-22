@@ -58,7 +58,7 @@ async function runShift(options: Pick<CrewShiftOptions, 'repoRoot' | 'stateDir'>
   const result = await runCrewShift({
     ...options,
     shiftId: 'crew-extras', duration: '18s', budgetUsd: 1,
-    publishMode: 'local', lanes: ['sonar_public_test'], fetchImpl: forbidden,
+    publishMode: 'local', lanes: options.lanes ?? ['sonar_public_test'], fetchImpl: forbidden,
   }, {
     scoutLoader: async () => emptyRanking, ghRunner: forbidden, gitRunner: forbidden,
     prepare: forbidden, repair: forbidden, replay: forbidden,
@@ -165,40 +165,39 @@ it('drains real local upstream drift steps through runCrewShift without watch mo
   expect(git(repoRoot, 'rev-parse', 'HEAD')).toBe(base);
 }, 25_000);
 
-it('runs and persists two timezone-specific rounds of a real local suite through runCrewShift', async () => {
+it('runs a real local suite in bounded pieces and stops at the quota without --watch', async () => {
   const repoRoot = initRepo('checkout');
   const stateDir = path.join(scratch, 'state');
-  const stopFilePath = path.join(scratch, 'watch-stop');
   const trials = path.join(scratch, 'trial-timezones');
   const suite = 'timezone.test.mjs';
-  const secondTz = DEFAULT_FLAKY_TZ_VARIANTS[0];
+  const [secondTz, thirdTz] = DEFAULT_FLAKY_TZ_VARIANTS;
   fs.writeFileSync(path.join(repoRoot, 'vitest.config.mjs'), 'export default { test: { globals: true, maxWorkers: 1 } };\n');
-  // Count actual child executions independently of Watcher's tally; stop exactly at the end of round two.
+  // Count actual child executions independently of Watcher's tally.
   fs.writeFileSync(path.join(repoRoot, suite), `
     import fs from 'node:fs';
     test('timezone-sensitive suite', () => {
       const trials = ${JSON.stringify(trials)};
       fs.appendFileSync(trials, process.env.TZ + '\\n');
-      if (fs.readFileSync(trials, 'utf8').trim().split('\\n').length === 4) {
-        fs.writeFileSync(${JSON.stringify(stopFilePath)}, 'fixture rounds complete');
-      }
       expect(process.env.TZ).toBe('UTC');
     });
   `);
   const head = commit(repoRoot, 'local timezone suite');
 
   const { result, state, details } = await runShift({
-    repoRoot, stateDir, stopFilePath, watch: true, watchRoundRuns: 2, flakySuites: ['missing.test.mjs', suite],
+    repoRoot, stateDir, watchRoundRuns: 2, flakyRuns: 1,
+    lanes: ['lane_b_flaky_test'], flakySuites: ['missing.test.mjs', suite],
   });
-  expect(result.reason).toBe('stop_file');
-  expect(fs.readFileSync(trials, 'utf8').trim().split('\n')).toEqual(['UTC', 'UTC', secondTz, secondTz]);
-  expect(state?.doneRounds).toEqual(['round-1', 'round-2']);
-  expect(state?.flaky).toEqual({
-    [flakyKey(suite, head, 'UTC')]: { suite, commit: head, tz: 'UTC', runs: 2, failures: 0, rounds: 1 },
-    [flakyKey(suite, head, secondTz)]: { suite, commit: head, tz: secondTz, runs: 2, failures: 2, rounds: 1 },
+  expect(result.reason).toBe('idle_done');
+  expect(fs.readFileSync(trials, 'utf8').trim().split('\n')).toEqual(['UTC', secondTz, thirdTz]);
+  expect(state?.doneRounds).toEqual(['round-1', 'round-2', 'round-3']);
+  expect(state?.flaky).toMatchObject({
+    [flakyKey(suite, head, 'UTC')]: { suite, commit: head, tz: 'UTC', runs: 1, failures: 0, rounds: 1 },
+    [flakyKey(suite, head, secondTz)]: { suite, commit: head, tz: secondTz, runs: 1, failures: 1, rounds: 1 },
+    [flakyKey(suite, head, thirdTz)]: { suite, commit: head, tz: thirdTz, runs: 1, failures: 1, rounds: 1 },
   });
   expect(details('flaky_round')).toMatchObject([
-    { round: 'round-1', suite, commit: head, tz: 'UTC', roundRuns: 2, roundFailures: 0 },
-    { round: 'round-2', suite, commit: head, tz: secondTz, roundRuns: 2, roundFailures: 2 },
+    { round: 'round-1', suite, commit: head, tz: 'UTC', roundRuns: 1, roundFailures: 0 },
+    { round: 'round-2', suite, commit: head, tz: secondTz, roundRuns: 1, roundFailures: 1 },
+    { round: 'round-3', suite, commit: head, tz: thirdTz, roundRuns: 1, roundFailures: 1 },
   ]);
 }, 25_000);

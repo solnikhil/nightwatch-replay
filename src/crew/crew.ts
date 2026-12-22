@@ -179,7 +179,7 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
         (d.message.to.id !== 'fixer' || ctx.acceptNewFixerJobs),
     );
     // No job is ready, so the Watcher gets the time: one step, then the queue is looked at again.
-    if (await watcher.background()) return true;
+    if (await watcher.background(ctx.signal)) return true;
     if (!pending && Object.keys(waits.all()).length === 0 && !config.watch?.untilDeadline) return false;
     await ctx.sleep(config.idleMs ?? 2_000);
     return 'waiting';
