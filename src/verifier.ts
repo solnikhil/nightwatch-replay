@@ -361,6 +361,34 @@ export async function captureLiveV8Coverage(params: {
   };
 }
 
+function matchesEvidence(findingId: string, raw: string, baseline: boolean): boolean {
+  try {
+    const data = JSON.parse(raw) as {
+      findingId?: string;
+      total?: number;
+      passed?: number;
+      failed?: number;
+      results?: Array<{ kind?: 'defect' | 'regression'; passed: boolean; error?: string }>;
+    };
+    if (data.findingId !== findingId || typeof data.total !== 'number' || data.total < 1 ||
+        !Array.isArray(data.results) || data.results.length !== data.total) return false;
+    const results = data.results;
+    if (!baseline) return data.failed === 0 && data.passed === data.total && results.every((r) => r.passed === true);
+    const defects = results.filter((r, i) => r.kind !== undefined ? r.kind === 'defect' : i < results.length - 1);
+    const regressions = results.filter((r, i) => r.kind !== undefined ? r.kind === 'regression' : i === results.length - 1);
+    return defects.length >= 1 &&
+      defects.every((r) => r.passed === false && typeof r.error === 'string' && r.error.length > 0) &&
+      regressions.every((r) => r.passed === true);
+  } catch {
+    return false;
+  }
+}
+
+/** A worker crash, import error, timeout or passing check is not reproduction. */
+export function reproducesFrozenFinding(findingId: string, exitCode: number, output: string): boolean {
+  return exitCode === 1 && matchesEvidence(findingId, output, true);
+}
+
 async function verifySingleCommit(params: {
   readonly commit: string;
   readonly role: 'base' | 'head';
@@ -587,49 +615,12 @@ export async function runDifferentialReplay(params: {
       differentialVerdict = 'fixed';
     }
   } else {
-    // A worker crash, import error or timeout is never evidence of a reproduced defect.
-    const matchesEvidence = (raw: string, baseline: boolean): boolean => {
-      try {
-        const data = JSON.parse(raw) as {
-          findingId?: string;
-          total?: number;
-          passed?: number;
-          failed?: number;
-          results?: Array<{ name: string; kind?: 'defect' | 'regression'; passed: boolean; error?: string }>;
-        };
-        if (data.findingId !== expectedFindingId) return false;
-        if (typeof data.total !== 'number' || data.total < 1) return false;
-        if (!Array.isArray(data.results) || data.results.length !== data.total) return false;
-        const results = data.results;
-        const defectCases = results.filter((r, i) =>
-          r.kind !== undefined ? r.kind === 'defect' : i < results.length - 1,
-        );
-        const regressionCases = results.filter((r, i) =>
-          r.kind !== undefined ? r.kind === 'regression' : i === results.length - 1,
-        );
-        if (baseline) {
-          return (
-            defectCases.length >= 1 &&
-            defectCases.every((r) => r.passed === false && typeof r.error === 'string' && r.error.length > 0) &&
-            regressionCases.every((r) => r.passed === true)
-          );
-        }
-        return (
-          data.failed === 0 &&
-          data.passed === data.total &&
-          results.every((r) => r.passed === true)
-        );
-      } catch {
-        return false;
-      }
-    };
     if (
       publicOutcome(base) === 'fail' ||
-      base.independentEvidenceExitCode !== 1 ||
-      !matchesEvidence(base.independentEvidenceOutput, true)
+      !reproducesFrozenFinding(expectedFindingId, base.independentEvidenceExitCode, base.independentEvidenceOutput)
     ) {
       differentialVerdict = 'not_reproduced_on_base';
-    } else if (!head.independentEvidencePassed || !matchesEvidence(head.independentEvidenceOutput, false)) {
+    } else if (!head.independentEvidencePassed || !matchesEvidence(expectedFindingId, head.independentEvidenceOutput, false)) {
       differentialVerdict = 'unfixed';
     } else if (rejects(publicOutcome(head), additiveOutcome(head))) {
       differentialVerdict = 'regressed';

@@ -60,6 +60,14 @@ describe('crew roles', () => {
     expect(report).toContain('rejected twice');
   });
 
+  it('does not send a base non-reproduction back to Fixer', async () => {
+    const { world, report } = await run({ checks: ['not_reproduced_on_base'] });
+    expect(world.calls).toMatchObject({ tirion: 1, verify: 1 });
+    expect(world.calls['push']).toBeUndefined();
+    expect(report).toContain('not reproduced on the current code during verification; no further session');
+    expect(report).not.toContain('retry_job');
+  });
+
   it('blocks a never-analysed commit after the poll limit and leaves the PR a draft', async () => {
     const { world, report } = await run({ gate: 'never_analysed' });
     expect(world.calls['gate']).toBe(2);

@@ -54,7 +54,7 @@ export type CrewMessage =
   | (MessageBase & { kind: 'fix_job'; finding: Record<string, unknown>; repoBase: string; budgetUsd: number })
   | (MessageBase & { kind: 'retry_job'; reason: string; budgetUsd: number })
   | (MessageBase & { kind: 'candidate'; commit: string; worktree: string; spendUsd: number })
-  | (MessageBase & { kind: 'fix_failed'; reason: string })
+  | (MessageBase & { kind: 'fix_failed' | 'not_reproduced'; reason: string })
   | (MessageBase & {
       kind: 'verified';
       commit: string;
@@ -80,6 +80,7 @@ const SPECS: Record<CrewMessageKind, Record<string, FieldType>> = {
   retry_job: { reason: 'string', budgetUsd: 'number' },
   candidate: { commit: 'string', worktree: 'string', spendUsd: 'number' },
   fix_failed: { reason: 'string' },
+  not_reproduced: { reason: 'string' },
   verified: { commit: 'string', evidence: 'object', publicTests: 'testrun', additiveTests: 'testrun' },
   rejected: { reason: 'string' },
   pr_ready: { pr: 'number', commit: 'string' },

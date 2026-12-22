@@ -75,7 +75,10 @@ it('retries rate-limited Lane A authoring under a fresh ledger ID and keeps evid
       repoRoot, stateDir: state.stateDir, publishMode: 'local', repairDriver: 'tirion',
       tirionProviderProfile: 'unused', tirionModel: 'unused', maxModelRequests: 1, attemptTimeoutSec: 1,
       lanes: ['lane_a_additive_test'],
-    }, state, { repair });
+    }, state, { repair, baseEvidenceCheck: async ({ evidence }) => ({
+      exitCode: 1, passed: false, durationMs: 0, output: JSON.stringify({ findingId: evidence.findingId, total: 1,
+        results: [{ kind: 'defect', passed: false, error: 'fixture reproduces' }] }),
+    }) });
 
     await expect(tools.repair(input)).rejects.toMatchObject({ name: 'ServiceLimitError', spendUsd: 0.125 });
     expect(repair).not.toHaveBeenCalled();

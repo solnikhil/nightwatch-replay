@@ -44,6 +44,7 @@ export interface Prepared {
   readonly analysis: AnalysisResult;
   readonly evidence: FrozenEvidenceBundle;
   readonly diagnosisOnly: boolean;
+  readonly paidAuthoringDeferred?: boolean;
 }
 
 export const attemptRunId = (jobId: string, attempt: number): string => `${jobId}-a${attempt}`;

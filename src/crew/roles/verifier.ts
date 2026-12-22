@@ -4,6 +4,7 @@
  */
 import { rejects } from '../honest.js';
 import type { CrewMessage, TestRun } from '../messages.js';
+import { NO_REPRODUCTION } from './fixer.js';
 import { jobRecord, record, recorded, type JobRecord, type Outgoing, type PublicTestsRun, type RoleContext } from './role.js';
 
 /** Free reruns of a verification whose evidence check could not run, before a person is asked. */
@@ -95,6 +96,10 @@ export async function handle(message: CrewMessage, context: RoleContext & { read
     await record(context, jobId, step, verdict);
   }
   const { rejection, evidence, publicTests, additiveTests } = verdict;
+  if (evidence['verdict'] === 'not_reproduced_on_base' || rejection === 'evidence check fail: not_reproduced_on_base') {
+    const reason = `${NO_REPRODUCTION} during verification; no further session`;
+    return [{ to: 'reporter', message: { kind: 'not_reproduced', jobId, attempt, commit, reason }, why: reason }];
+  }
   if (verdict.notRun !== undefined) {
     const reason = `evidence check not run after ${MAX_VERIFY_RUNS} tries: ${verdict.notRun}`;
     return [{ to: 'reporter', message: { kind: 'needs_human', jobId, attempt, commit, reason }, why: reason }];

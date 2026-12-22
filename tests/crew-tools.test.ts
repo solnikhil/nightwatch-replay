@@ -85,6 +85,13 @@ function fakes(stateDir: string, extra: Record<string, unknown> = {}): CrewTools
         evidenceSha256: 'e'.repeat(64),
       },
     }),
+    baseEvidenceCheck: async ({ worktreeDir, evidence }: any) => {
+      expect(git(worktreeDir, 'rev-parse', 'HEAD')).toBe(evidence.baseCommit);
+      return { passed: false, exitCode: 1, durationMs: 1, output: JSON.stringify({
+        findingId: evidence.findingId, total: 2,
+        results: [{ kind: 'defect', passed: false, error: 'wrong result' }, { kind: 'regression', passed: true }],
+      }) };
+    },
     repair: async ({ worktreeDir, baseCommit, branchName }: any) => {
       fs.writeFileSync(path.join(worktreeDir, 'src', 'a.ts'), 'export const a = () => 2;\n');
       git(worktreeDir, 'commit', '-qam', 'fix');
@@ -153,6 +160,22 @@ describe('real crew tools', () => {
     tools.close();
     // The reference repository is never written to.
     expect(git(repo, 'branch', '--list', 'nightwatch/*')).toBe('');
+  });
+
+  it.each([
+    { exitCode: 0, passed: true, output: '{}' },
+    { exitCode: 1, passed: false, output: 'module failed to import' },
+    { exitCode: 127, passed: false, output: 'runner not found' },
+    { exitCode: -1, passed: false, output: 'timed out' },
+  ])('ends with no paid session on a non-reproducing base (exit $exitCode)', async (base) => {
+    const { repo, stateDir } = tempRepo();
+    const result = await runCrewShift(
+      { repoRoot: repo, stateDir, duration: '1h', budgetUsd: 1, publishMode: 'local', lanes: ['sonar_public_test'] },
+      fakes(stateDir, { baseEvidenceCheck: async () => ({ ...base, durationMs: 1 }), repair: forbidden, replay: forbidden }),
+    );
+    const report = fs.readFileSync(result.reportPath, 'utf8');
+    expect(report).toContain('not reproduced on the current code, nothing spent');
+    expect(fs.existsSync(path.join(stateDir, 'budget.jsonl'))).toBe(false);
   });
 
   it('blocks an additive test written by a developer agent', async () => {
