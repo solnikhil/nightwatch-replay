@@ -30,6 +30,7 @@ export interface OmegaRunSnapshotItem {
   readonly status: string;
   readonly lastCompletedStage: string | null;
   readonly checkpointReasons: readonly string[];
+  readonly activeCrewFix?: { readonly jobId: string; readonly attempt: number };
 }
 
 type ProofReservation = SpendReservation & { readonly crewEnvelope?: true };
@@ -457,7 +458,7 @@ function committedRecoverySpend(reservations: readonly ProofReservation[]): numb
   let total = 0;
   for (const r of reservations) {
     if (r.crewEnvelope) continue;
-    const job = /^(job-[0-9a-f]{16})(?:-a[12]|_lane_a_author(?:_\d+)?)$/.exec(r.runId)?.[1];
+    const job = /^(job-[0-9a-f]{16})(?:-a[12]|_lane_a_author(?:_\d+)?)?$/.exec(r.runId)?.[1];
     if (job && envelope.has(job)) detail.set(job, (detail.get(job) ?? 0) + cost(r));
     else total += cost(r);
   }
@@ -469,19 +470,49 @@ function committedRecoverySpend(reservations: readonly ProofReservation[]): numb
 
 function checkNoDoubleChargedReservations(
   pre: RecoverySnapshot,
+  killed: RecoverySnapshot | null,
   post: RecoverySnapshot,
+  previousKills: readonly RecoverySnapshot[],
 ): RecoveryInvariantResult {
-  const seenAttempts = new Set<string>();
-  const dupAttempts: string[] = [];
+  const postById = new Map<string, ProofReservation>();
+  const attempts = new Map<string, ProofReservation[]>();
+  const conflicts = new Set<string>();
   for (const res of post.spendReservations) {
-    const key = `${res.runId}#${res.attemptIndex}`;
-    if (seenAttempts.has(key)) {
-      dupAttempts.push(key);
+    const first = postById.get(res.reservationId);
+    if (first) {
+      if (first.runId !== res.runId || first.attemptIndex !== res.attemptIndex || first.status !== res.status ||
+          first.reservedUsd !== res.reservedUsd || first.settledUsd !== res.settledUsd || first.createdAt !== res.createdAt) {
+        conflicts.add(res.reservationId);
+      }
+      // If the same row is visible from both sources, preserve its crew provenance.
+      if (res.crewEnvelope && !first.crewEnvelope) postById.set(res.reservationId, res);
+      continue;
     }
-    seenAttempts.add(key);
+    postById.set(res.reservationId, res);
   }
+  const unique = [...postById.values()];
+  for (const res of unique) {
+    const key = `${res.runId}#${res.attemptIndex}`;
+    const rows = attempts.get(key) ?? [];
+    rows.push(res);
+    attempts.set(key, rows);
+  }
+  const cap = post.shiftRun?.budgetCapUsd ?? null;
+  const committedUsd = committedRecoverySpend(unique);
+  const withinCap = cap === null || committedUsd <= cap + 1e-6;
+  const cuts = [...previousKills, killed ?? pre];
+  const dupAttempts = [...attempts].filter(([, rows]) => {
+    if (rows.length === 1) return false;
+    if (rows.length !== 2 || cap === null || !withinCap || !rows.every((r) => r.crewEnvelope)) return true;
+    const [first, retry] = [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return first!.status !== 'reserved' || !cuts.some((cut) =>
+      cut.shiftRun?.shiftId === post.shiftRun?.shiftId &&
+      cut.omegaRuns.some((work) => work.activeCrewFix?.jobId === first!.runId && work.activeCrewFix.attempt === first!.attemptIndex) &&
+      cut.unsettledReservations.some((r) => r.reservationId === first!.reservationId && r.reservedUsd === first!.reservedUsd) &&
+      !cut.spendReservations.some((r) => r.reservationId === retry!.reservationId) &&
+      Date.parse(retry!.createdAt) > Date.parse(cut.capturedAt));
+  }).map(([key]) => key);
 
-  const postById = new Map(post.spendReservations.map((r) => [r.reservationId, r]));
   const missingPreIds: string[] = [];
   for (const preUnsettled of pre.unsettledReservations) {
     if (!postById.has(preUnsettled.reservationId)) {
@@ -489,17 +520,13 @@ function checkNoDoubleChargedReservations(
     }
   }
 
-  const committedUsd = committedRecoverySpend(post.spendReservations);
-  const cap = post.shiftRun?.budgetCapUsd ?? null;
-  const withinCap = cap === null || committedUsd <= cap + 1e-6;
-
-  const passed = dupAttempts.length === 0 && missingPreIds.length === 0 && withinCap;
+  const passed = conflicts.size === 0 && dupAttempts.length === 0 && missingPreIds.length === 0 && withinCap;
   return {
     name: 'no_double_charged_reservations',
     passed,
     detail: passed
-      ? `All ${post.spendReservations.length} spend reservations unique; ${pre.unsettledReservations.length} pre-kill unsettled reservation(s) preserved; committed $${committedUsd.toFixed(4)}${cap === null ? '' : ` <= $${cap.toFixed(2)} cap`}.`
-      : `Spend invariant failed: dupAttempts=[${dupAttempts.join(', ')}], missingPreIds=[${missingPreIds.join(', ')}], committed=$${committedUsd.toFixed(4)} vs cap=$${cap ?? 'n/a'}.`,
+      ? `${unique.length} distinct spend reservations; ${pre.unsettledReservations.length} pre-kill unsettled reservation(s) preserved; committed $${committedUsd.toFixed(4)}${cap === null ? '' : ` <= $${cap.toFixed(2)} cap`}.`
+      : `Spend invariant failed: conflictingIds=[${[...conflicts].join(', ')}], dupAttempts=[${dupAttempts.join(', ')}], missingPreIds=[${missingPreIds.join(', ')}], committed=$${committedUsd.toFixed(4)} vs cap=$${cap ?? 'n/a'}.`,
   };
 }
 
@@ -612,11 +639,12 @@ export function verifyPostRecoveryInvariants(params: {
   readonly killedPid?: number | null;
   readonly killMethod?: string | null;
   readonly allowActiveNextWorker?: boolean;
+  readonly previousKills?: readonly RecoverySnapshot[];
 }): RecoveryProofVerification {
   const allowActive = params.allowActiveNextWorker === true;
   const invariants: RecoveryInvariantResult[] = [
     checkNoDuplicatePrs(params.postRecovery),
-    checkNoDoubleChargedReservations(params.preKill, params.postRecovery),
+    checkNoDoubleChargedReservations(params.preKill, params.postKill, params.postRecovery, params.previousKills ?? []),
     checkNoOrphans(params.preKill, params.postKill, params.postRecovery, allowActive),
     checkShiftDeadlinePreserved(params.preKill, params.postRecovery),
     checkInterruptedRunRecovered(params.preKill, params.postRecovery, allowActive),
@@ -1008,6 +1036,7 @@ export async function runAutomatedRecoveryProof(
       killedPid: currentRun.pid,
       killMethod,
       allowActiveNextWorker: !isFinalKill && !resumedRun.exited,
+      previousKills: cycles.map((cycle) => cycle.postKill),
     });
 
     cycles.push({

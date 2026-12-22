@@ -4,6 +4,7 @@ import path from 'node:path';
 import { FileAgentMailboxStore } from '@future-agi/omega-core';
 import type { ActiveWorkerLeaseRecord, PrCandidateRecord, ShiftRunRecord, SpendReservation } from '../types.js';
 import { CrewJournal } from './journal.js';
+import { validateMessage } from './messages.js';
 import { publishBranch } from './tools/shared.js';
 import type { Verification } from './tools/verifier-tools.js';
 
@@ -16,6 +17,7 @@ export interface CrewWorkItem {
   readonly status: string;
   readonly lastCompletedStage: null;
   readonly checkpointReasons: string[];
+  readonly activeCrewFix?: { readonly jobId: string; readonly attempt: number };
 }
 
 type CrewReservation = SpendReservation & { readonly crewEnvelope: true };
@@ -105,7 +107,17 @@ export async function readCrewSnapshot(stateDir: string): Promise<CrewSnapshot |
       let latest = d;
       while (replacement.has(latest.id)) latest = replacement.get(latest.id)!;
       // Releasing a claim is not completion. The same work must reach a terminal acknowledgement.
-      work.push(item(`mailbox:${d.id}`, latest.status === 'claimed' || (latest !== d && latest.status === 'queued')));
+      const row = item(`mailbox:${d.id}`, latest.status === 'claimed' || (latest !== d && latest.status === 'queued'));
+      let activeCrewFix: CrewWorkItem['activeCrewFix'];
+      if (latest.status === 'claimed') {
+        try {
+          const message = validateMessage(latest.message.content);
+          if (message.kind === 'fix_job' || message.kind === 'retry_job') {
+            activeCrewFix = { jobId: message.jobId, attempt: message.attempt };
+          }
+        } catch { /* A malformed delivery is not evidence of an active fix. */ }
+      }
+      work.push(activeCrewFix ? { ...row, activeCrewFix } : row);
     }
   }
 
