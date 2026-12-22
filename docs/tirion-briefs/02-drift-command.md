@@ -1,9 +1,12 @@
 # Brief 2: `drift` command over existing receipts
 
 ## How to run commands in this session (important)
-Never end a reply while a command is still running: an empty reply kills this session. When a command
-yields a task handle, call task_output with wait_for_completion=true and include_output=true, and keep
-waiting until it finishes. Run single test files, not the full suite (over 10 minutes; the reviewer runs it).
+Any shell command that runs longer than 30 seconds kills this session. So never run vitest directly, and
+never use `then_run` with a test. Run tests only through this helper, one or more named files at a time:
+- `node ../tirion-tools/job.mjs test tests/drift-lane.test.ts` starts the tests and waits up to 20 seconds.
+- If it prints STILL RUNNING, call `node ../tirion-tools/job.mjs wait`, and repeat until FINISHED.
+Pass `yield_time_ms: 30000` on those calls and on `node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit`.
+`npx` is blocked. Do not run the full suite; the reviewer does.
 
 ## First
 `src/drift-lane.ts`, `src/types.ts` and `tests/drift-lane.test.ts` hold your reviewed fixes from brief 1b.
