@@ -28,7 +28,19 @@ export interface DriftReportEntry {
   readonly changedAtCommit: string | null;
   readonly conflictFiles: readonly string[];
   readonly reason: string | null;
-  readonly counts: { readonly total: number; readonly ran: number; readonly carriedForward: number; readonly notRun: number };
+  readonly counts: {
+    readonly total: number;
+    /** Checks where something was executed (evidence, a function benchmark or public tests). */
+    readonly ran: number;
+    /** Decided by comparing text only; nothing was executed. */
+    readonly textComparisonOnly: number;
+    readonly carriedForward: number;
+    readonly notRun: number;
+  };
+  /** How the latest real (not carried forward) outcome was decided. */
+  readonly method: string | null;
+  /** Public test files that ran for the latest real outcome; empty means no public tests ran. */
+  readonly publicTestFilesRan: readonly string[];
   readonly lastRealCheckCommit: string | null;
   readonly lastRealCheckAtBase: boolean;
   readonly claimsBehavioralReplay: boolean;
@@ -41,7 +53,12 @@ export interface DriftReport {
   readonly stepsProcessedThisRun: number;
   readonly entries: readonly DriftReportEntry[];
   readonly skipped: readonly DriftSkippedSubject[];
-  readonly totals: { readonly ran: number; readonly carriedForward: number; readonly notRun: number };
+  readonly totals: {
+    readonly ran: number;
+    readonly textComparisonOnly: number;
+    readonly carriedForward: number;
+    readonly notRun: number;
+  };
   readonly notice: string;
 }
 
@@ -84,9 +101,12 @@ export function buildDriftEntry(subject: DriftReportSubject, records: readonly D
   const counts = {
     total: records.length,
     ran: records.filter((r) => r.executed).length,
+    textComparisonOnly: records.filter((r) => !r.executed && r.detail.method === 'text_comparison').length,
     carriedForward: records.filter((r) => r.outcome === 'carried_forward').length,
     notRun: records.filter((r) => !r.executed && r.outcome !== 'carried_forward').length,
   };
+  const lastReal = [...records].reverse().find((r) => r.outcome !== 'carried_forward') ?? null;
+  const lastRan = lastReal?.detail.publicTestFilesRan;
   let currentOutcome: DriftReportEntry['currentOutcome'] = 'not_checked';
   let changedAtCommit: string | null = null;
   if (last) {
@@ -117,6 +137,8 @@ export function buildDriftEntry(subject: DriftReportSubject, records: readonly D
     conflictFiles: currentOutcome === 'conflict' && reasonRec ? reasonRec.conflictFiles : [],
     reason: reasonRec?.reason ?? null,
     counts,
+    method: typeof lastReal?.detail.method === 'string' ? lastReal.detail.method : null,
+    publicTestFilesRan: Array.isArray(lastRan) ? lastRan.map(String) : [],
     lastRealCheckCommit,
     lastRealCheckAtBase,
     claimsBehavioralReplay: records.some((r) => r.claimsBehavioralReplay),
@@ -142,6 +164,7 @@ export function buildDriftReport(params: {
     skipped: params.skipped,
     totals: {
       ran: entries.reduce((n, e) => n + e.counts.ran, 0),
+      textComparisonOnly: entries.reduce((n, e) => n + e.counts.textComparisonOnly, 0),
       carriedForward: entries.reduce((n, e) => n + e.counts.carriedForward, 0),
       notRun: entries.reduce((n, e) => n + e.counts.notRun, 0),
     },
@@ -156,7 +179,7 @@ export function renderDriftReportMarkdown(report: DriftReport): string {
   out.push(`Upstream steps processed in this run: ${report.stepsProcessedThisRun}.`, '');
   out.push(`> ${report.notice}`, '');
   out.push(
-    `Checks that ran: ${report.totals.ran}. Carried forward (ran nothing): ${report.totals.carriedForward}. Decided without running evidence (conflict or inconclusive): ${report.totals.notRun}.`,
+    `Executed: ${report.totals.ran}. Text comparison only (nothing executed): ${report.totals.textComparisonOnly}. Carried forward (ran nothing): ${report.totals.carriedForward}. Decided without executing anything (text comparison, conflict or inconclusive): ${report.totals.notRun}.`,
     '',
   );
   out.push('## Pull requests', '');
@@ -173,7 +196,13 @@ export function renderDriftReportMarkdown(report: DriftReport): string {
       `- Last real check: \`${short(e.lastRealCheckCommit)}\`${e.lastRealCheckAtBase ? ' (the PR base: no upstream commit has been executed against)' : ''}`,
     );
     out.push(
-      `- Checks: ${e.counts.total} total, ${e.counts.ran} ran, ${e.counts.carriedForward} carried forward (ran nothing), ${e.counts.notRun} decided without running evidence`,
+      `- Checks: ${e.counts.total} total, ${e.counts.ran} executed, ${e.counts.textComparisonOnly} text comparison only, ${e.counts.carriedForward} carried forward (ran nothing), ${e.counts.notRun} decided without executing anything`,
+    );
+    out.push(`- Method: ${e.method ?? 'none recorded'}`);
+    out.push(
+      e.publicTestFilesRan.length > 0
+        ? `- Public tests ran: ${e.publicTestFilesRan.map((f) => `\`${f}\``).join(', ')}`
+        : '- No public tests ran',
     );
     if (e.conflictFiles.length > 0) out.push(`- Conflict files: ${e.conflictFiles.map((f) => `\`${f}\``).join(', ')}`);
     if (e.reason) out.push(`- Reason: ${e.reason}`);

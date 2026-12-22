@@ -119,7 +119,13 @@ export function loadDriftSubjects(params: {
           continue;
         }
         valid.push({
-          subject: { prId, baseCommit: c.baseCommit, headCommit: c.headCommit, bundle },
+          subject: {
+            prId,
+            baseCommit: c.baseCommit,
+            headCommit: c.headCommit,
+            bundle,
+            publicTestFiles: publicTestFilesFor(bundle),
+          },
           prNumber: c.prNumber,
           sourceStateDir: dir,
           createdAt: c.createdAt,
@@ -148,6 +154,23 @@ export function loadDriftSubjects(params: {
     }
   }
   return { subjects: chosen, skipped };
+}
+
+/** Public test files for a finding: its recorded target test file plus the public test mapping saved with the evidence. */
+export function publicTestFilesFor(bundle: { readonly findingJsonPath: string }): string[] {
+  try {
+    const f = JSON.parse(fs.readFileSync(bundle.findingJsonPath, 'utf8')) as {
+      selectedFinding?: { targetTestFile?: string };
+      publicTestCoverage?: Array<{ testFile?: string }>;
+    };
+    const files = [
+      f.selectedFinding?.targetTestFile,
+      ...(f.publicTestCoverage ?? []).map((c) => c.testFile),
+    ].filter((x): x is string => typeof x === 'string' && x.length > 0);
+    return [...new Set(files.map((x) => x.replaceAll('\\', '/')))];
+  } catch {
+    return [];
+  }
 }
 
 function msg(err: unknown): string {
@@ -255,6 +278,8 @@ export async function runDriftCommand(options: DriftCommandOptions): Promise<Dri
             reason: rec.reason,
             conflictFiles: rec.conflictFiles,
             carriedFromCommit: rec.carriedFromCommit,
+            method: rec.detail.method ?? null,
+            publicTestFilesRan: rec.detail.publicTestFilesRan ?? [],
           })}\n`,
         );
       },

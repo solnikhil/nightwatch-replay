@@ -921,6 +921,49 @@ export async function benchmarkS8786Differential(params: {
   };
 }
 
+/**
+ * Runs the same real-function S8786 growth ladders as `benchmarkS8786Differential`, but on ONE tree.
+ * The adversarial inputs come from the regex literals at the finding's lines in `regexSourceDir` (the
+ * commit the finding was recorded on); the function that is timed is the one in `treeDir`. This lets
+ * a later commit be judged without trusting that its line numbers still match.
+ */
+export async function probeS8786TargetFunction(params: {
+  readonly regexSourceDir: string;
+  readonly treeDir: string;
+  readonly finding: StaticFinding;
+  readonly processRegistry: ProcessTreeRegistry;
+  readonly timeoutMs?: number;
+}): Promise<
+  | { readonly status: 'not_runnable'; readonly reason: string }
+  | { readonly status: 'measured'; readonly growth: S8786GrowthResult }
+> {
+  const lines = params.finding.sonarLines?.length ? params.finding.sonarLines : [params.finding.line];
+  const regexes = extractRegexLiteralsAtLines(params.regexSourceDir, params.finding.file, lines);
+  if (regexes.length === 0) return { status: 'not_runnable', reason: 'no regex literal at the finding lines' };
+  const invocation = resolveS8786TargetInvocation(params.treeDir, params.finding);
+  if (!invocation) {
+    return { status: 'not_runnable', reason: 'the flagged function is not an exported string function in this tree' };
+  }
+  const attempt = await findSuperLinearGrowthForMode({
+    repoRoot: params.treeDir,
+    finding: params.finding,
+    mode: 'target_function',
+    invocation,
+    regexes,
+    timeoutMs: params.timeoutMs ?? 20_000,
+    processRegistry: params.processRegistry,
+  });
+  if (attempt.error) return { status: 'not_runnable', reason: `function could not run standalone: ${attempt.error.slice(0, 160)}` };
+  const best = attempt.best;
+  if (!best || (!best.superLinear && (best.timedOut || best.measurements.length < 3))) {
+    return { status: 'not_runnable', reason: 'the function produced no usable timing ladder' };
+  }
+  if (best.measurements.length > 0 && best.measurements.every((m) => m.threw === true && m.medianMs < 0.05)) {
+    return { status: 'not_runnable', reason: 'the function threw on every probe input' };
+  }
+  return { status: 'measured', growth: best };
+}
+
 // ---------------------------------------------------------------------------
 // Case A: typescript:S7767 — parseTime 32-bit signed integer overflow
 // ---------------------------------------------------------------------------
