@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { appendLine } from './append.js';
 import { evaluateSpendPacing, type PacingDecisionKind } from '../spend-pacing.js';
 
 export interface BudgetConfig {
@@ -82,7 +83,22 @@ export class CrewBudget {
     for (const row of this.rows()) if (row.t === 'settle' && !settled.has(row.id)) settled.set(row.id, row.usd);
     let total = 0;
     for (const row of this.rows()) if (row.t === 'reserve') total += settled.get(row.id) ?? row.usd;
+    total += this.tornReservations() * this.config.perJobCapUsd;
     return Number(total.toFixed(6));
+  }
+
+  /** Unreadable lines that may have been reservations. A torn settle row leaves its reservation charged anyway. */
+  private tornReservations(): number {
+    if (!fs.existsSync(this.file)) return 0;
+    return fs.readFileSync(this.file, 'utf8').split('\n').filter((line) => {
+      if (!line.trim() || line.startsWith('{"t":"s')) return false;
+      try {
+        JSON.parse(line);
+        return false;
+      } catch {
+        return true;
+      }
+    }).length;
   }
 
   /** Reservations with no settle row: sessions whose spend is unknown. */
@@ -128,12 +144,6 @@ export class CrewBudget {
   }
 
   private append(row: BudgetRow): void {
-    const fd = fs.openSync(this.file, 'a');
-    try {
-      fs.writeSync(fd, `${JSON.stringify(row)}\n`);
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
+    appendLine(this.file, JSON.stringify(row));
   }
 }

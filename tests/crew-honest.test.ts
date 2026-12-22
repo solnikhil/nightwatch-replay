@@ -182,6 +182,8 @@ describe('run log', () => {
     expect(skipped).toBe(0);
     fs.appendFileSync(log.jsonlPath, '{"at": "torn');
     expect(readRunLogEvents(log.jsonlPath).skipped).toBe(1);
+    log.write('fixer', 'job1', 'after-torn');
+    expect(readRunLogEvents(log.jsonlPath).events.at(-1)?.event).toBe('after-torn');
     expect(isoWithOffset(new Date())).toMatch(/[+-]\d\d:\d\d$/);
     expect(() => new RunLog(dir, '../evil')).toThrow(/unsafe run id/);
   });
