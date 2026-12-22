@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import path from 'node:path';
 import { NightwatchLedgerStore } from './ledger-store.js';
+import { exportMorningReportArtifacts } from './morning-report-html.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { runNightwatchPipeline } from './pipeline.js';
 import { replayStoredRun, startReportServer } from './report-server.js';
@@ -58,7 +59,8 @@ Commands:
   replay   --state-dir <path> --run-id <id>
   inspect  --state-dir <path> --run-id <id>
   scout    --repo <path> [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
-  serve    --state-dir <path> [--port 4319]
+  morning  --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>] [--out <htmlPath>] [--json-out <jsonPath>] [--shift-cap-usd <usd>]
+  serve    --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>] [--shift-cap-usd <usd>] [--port 4319]
 `);
     return;
   }
@@ -244,11 +246,58 @@ Commands:
     return;
   }
 
+  if (command === 'morning') {
+    const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch');
+    const extraRaw = strFlag(flags, 'extra-state-dir');
+    const extraStateDirs = extraRaw
+      ? extraRaw
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0)
+      : undefined;
+    const exported = await exportMorningReportArtifacts({
+      stateDir,
+      extraStateDirs,
+      scoutRankingPath: strFlag(flags, 'scout-ranking'),
+      shiftBudgetCapUsd: numFlag(flags, 'shift-cap-usd'),
+      outPath: strFlag(flags, 'out'),
+      jsonOutPath: strFlag(flags, 'json-out'),
+    });
+    console.log(
+      JSON.stringify(
+        {
+          htmlPath: exported.htmlPath,
+          jsonPath: exported.jsonPath,
+          generatedAt: exported.data.generatedAt,
+          shiftSummary: exported.data.shiftSummary,
+          decisionQueueCount: exported.data.decisionQueue.length,
+          rejectedAttemptsCount: exported.data.rejectedAttempts.length,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
   if (command === 'serve') {
     const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch');
+    const extraRaw = strFlag(flags, 'extra-state-dir');
+    const extraStateDirs = extraRaw
+      ? extraRaw
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0)
+      : undefined;
     const port = numFlag(flags, 'port') ?? 4319;
-    const handle = await startReportServer({ stateDir, port });
-    console.log(`Nightwatch Replay 9AM report server listening at ${handle.baseUrl}`);
+    const handle = await startReportServer({
+      stateDir,
+      extraStateDirs,
+      scoutRankingPath: strFlag(flags, 'scout-ranking'),
+      shiftBudgetCapUsd: numFlag(flags, 'shift-cap-usd'),
+      port,
+    });
+    console.log(`Nightwatch Replay 9AM Morning Report server listening at ${handle.baseUrl}`);
     process.on('SIGINT', async () => {
       await handle.close();
       process.exit(0);

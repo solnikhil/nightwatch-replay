@@ -12,6 +12,8 @@ export * from './verifier.js';
 export * from './sonar-gate.js';
 export * from './receipt.js';
 export * from './report-html.js';
+export * from './morning-report.js';
+export * from './morning-report-html.js';
 export * from './report-server.js';
 export * from './pipeline.js';
 export * from './sonar-scout.js';

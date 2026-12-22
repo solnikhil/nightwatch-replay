@@ -1,0 +1,1623 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { DurableRunRecord } from '@future-agi/omega-core';
+import {
+  fetchGitHubPrHeadState,
+  promoteGitHubDraftPrIfReady,
+  type GitHubPrHeadState,
+} from './github-publisher.js';
+import { redactSecrets } from './isolation.js';
+import { NightwatchLedgerStore } from './ledger-store.js';
+import { OmegaCheckpointEngine } from './omega-checkpoints.js';
+import { verifyCommitBoundReceipt } from './receipt.js';
+import type { NineAmReportData } from './report-html.js';
+import type {
+  CommitBoundReceipt,
+  DifferentialReplayResult,
+  FrozenEvidenceBundle,
+  HumanDecisionAuditRecord,
+  PrCandidateRecord,
+  RepairAttemptRecord,
+  SonarFullRankingReport,
+  SonarScoutReport,
+  SpendReservation,
+} from './types.js';
+
+export interface MorningReportBuildOptions {
+  readonly stateDir: string;
+  readonly extraStateDirs?: readonly string[];
+  readonly scoutRankingPath?: string;
+  readonly shiftBudgetCapUsd?: number;
+  readonly generatedAt?: string;
+}
+
+export interface RecoveryEventSummary {
+  readonly runId: string;
+  readonly stateLabel: string;
+  readonly kind: 'crash_recovery' | 'requeue';
+  readonly reason: string;
+  readonly timestamp: string;
+}
+
+export interface ShiftScoutSummary {
+  readonly available: boolean;
+  readonly sourceLabel: string | null;
+  readonly projectKey: string | null;
+  readonly branch: string | null;
+  readonly analyzedBranchSha: string | null;
+  readonly fetchedAt: string | null;
+  readonly totalOpenIssues: number | null;
+  readonly replayableIssues: number | null;
+  readonly skippedIssues: number | null;
+  readonly skipReasonBreakdown: Readonly<Record<string, number>> | null;
+}
+
+export interface ShiftSummary {
+  readonly shiftWindow: {
+    readonly startedAt: string | null;
+    readonly endedAt: string | null;
+    readonly durationMs: number | null;
+  };
+  readonly scout: ShiftScoutSummary;
+  readonly counts: {
+    readonly attemptedRuns: number;
+    readonly verifiedRuns: number;
+    readonly failedOrIncompleteRuns: number;
+    readonly verifiedCandidates: number;
+    readonly readyForApproval: number;
+    readonly needsReviewOrBlocked: number;
+    readonly failureEventsCount: number;
+    readonly humanApproved: number;
+    readonly humanRejected: number;
+  };
+  readonly spend: {
+    readonly totalSettledUsd: number;
+    readonly totalReservedUsd: number;
+    readonly activeUnsettledUsd: number;
+    readonly totalCapUsd: number | null;
+    readonly capSource: 'override' | 'run_caps_sum' | 'missing';
+    readonly reservationCount: number;
+    readonly unsettledReservationCount: number;
+    readonly attemptCount: number;
+  };
+  readonly recoveries: {
+    readonly totalCount: number;
+    readonly crashRecoveryCount: number;
+    readonly requeueCount: number;
+    readonly events: readonly RecoveryEventSummary[];
+  };
+  readonly stateSources: readonly string[];
+}
+
+export interface MorningCandidateCard {
+  readonly candidateKey: string;
+  readonly runId: string;
+  readonly stateDir: string;
+  readonly stateLabel: string;
+  readonly priorityRank: number;
+  readonly priorityBucket: 'action_needed' | 'review_or_blocked' | 'decided';
+  readonly priorityReason: string;
+  readonly supersededByRunId: string | null;
+  readonly finding: {
+    readonly findingId: string;
+    readonly ruleId: string | null;
+    readonly source: string | null;
+    readonly file: string | null;
+    readonly line: number | null;
+    readonly symbol: string | null;
+    readonly title: string | null;
+    readonly severity: string | null;
+    readonly sonarIssueKey: string | null;
+    readonly relatedIssueCount: number;
+    readonly sonarIssueUrl: string | null;
+  };
+  readonly minimization: {
+    readonly available: boolean;
+    readonly strategy: string | null;
+    readonly seedInput: string | null;
+    readonly minimalInput: string | null;
+    readonly boundaryNeighbor: string | null;
+    readonly evaluationsCount: number | null;
+    readonly pathConfirmed: boolean | null;
+    readonly pathLinesHit: readonly number[];
+    readonly baseObservedFailure: string | null;
+  };
+  readonly replay: {
+    readonly available: boolean;
+    readonly replayId: string | null;
+    readonly executedAt: string | null;
+    readonly historyCount: number;
+    readonly verdict: string | null;
+    readonly baseCommit: string | null;
+    readonly headCommit: string | null;
+    readonly baseEvidencePassed: boolean | null;
+    readonly baseExitCode: number | null;
+    readonly baseDurationMs: number | null;
+    readonly headEvidencePassed: boolean | null;
+    readonly headExitCode: number | null;
+    readonly headDurationMs: number | null;
+  };
+  readonly publicTests: {
+    readonly available: boolean;
+    readonly passed: boolean | null;
+    readonly testFiles: readonly string[];
+    readonly summaryExcerpt: string | null;
+    readonly parsedPassedCount: number | null;
+    readonly parsedFailedCount: number | null;
+    readonly protectedPreserved: boolean | null;
+    readonly preExistingCount: number | null;
+    readonly additiveCount: number | null;
+  };
+  readonly sonarGate: {
+    readonly status: string | null;
+    readonly graphAvailable: boolean | null;
+    readonly commitBound: boolean | null;
+    readonly qualityGateStatus: string | null;
+    readonly newIssuesCount: number | null;
+    readonly expectedHeadCommit: string | null;
+    readonly analyzedCommitSha: string | null;
+    readonly pullRequestKey: string | null;
+    readonly analysisDate: string | null;
+    readonly reason: string | null;
+  };
+  readonly receipt: {
+    readonly receiptId: string;
+    readonly omegaProofReceiptId: string | null;
+    readonly verifierVersion: string;
+    readonly baseCommit: string;
+    readonly headCommit: string;
+    readonly evidenceSha256: string;
+    readonly patchSha256: string;
+    readonly receiptDigest: string;
+    readonly issuedAt: string;
+    readonly digestValid: boolean;
+    readonly commitsPresent: boolean;
+    readonly valid: boolean;
+    readonly issues: readonly string[];
+    readonly headMatchesSonar: boolean | null;
+  };
+  readonly diffSize: {
+    readonly available: boolean;
+    readonly filesChanged: number | null;
+    readonly insertions: number | null;
+    readonly deletions: number | null;
+    readonly totalChangedLines: number | null;
+    readonly diffStat: string | null;
+  };
+  readonly pr: {
+    readonly available: boolean;
+    readonly idempotencyKey: string | null;
+    readonly publishMode: 'github_draft_pr' | 'local_staged' | null;
+    readonly prState: 'draft' | 'ready' | null;
+    readonly prNumber: number | null;
+    readonly prUrl: string | null;
+    readonly repoFullName: string | null;
+    readonly branchName: string | null;
+    readonly headCommit: string | null;
+    readonly reconciled: boolean | null;
+  };
+  readonly spendUsd: number | null;
+  readonly attemptsUsed: number | null;
+  readonly approvalEligibility: {
+    readonly canApprove: boolean;
+    readonly blockers: readonly string[];
+  };
+  readonly latestDecision: HumanDecisionAuditRecord | null;
+  readonly decisionHistory: readonly HumanDecisionAuditRecord[];
+}
+
+export type RejectedAttemptCategory =
+  | 'permission_blocked'
+  | 'diff_policy_rejected'
+  | 'step_limit'
+  | 'interrupted_crash'
+  | 'replay_failed'
+  | 'sonar_unbound'
+  | 'human_rejected'
+  | 'approve_refused'
+  | 'other_failure';
+
+export interface RejectedAttemptEntry {
+  readonly id: string;
+  readonly runId: string;
+  readonly stateLabel: string;
+  readonly findingId: string | null;
+  readonly attemptIndex: number | null;
+  readonly category: RejectedAttemptCategory;
+  readonly categoryLabel: string;
+  readonly status: string;
+  readonly rootCause: string;
+  readonly costUsd: number | null;
+  readonly timestamp: string | null;
+  readonly tirionSessionId: string | null;
+  readonly modelSteps: number | null;
+  readonly worktreeHead: string | null;
+}
+
+export interface MorningReportData {
+  readonly schemaVersion: 1;
+  readonly generatedAt: string;
+  readonly shiftSummary: ShiftSummary;
+  readonly decisionQueue: readonly MorningCandidateCard[];
+  readonly rejectedAttempts: readonly RejectedAttemptEntry[];
+}
+
+interface StateDirSnapshot {
+  readonly stateDir: string;
+  readonly stateLabel: string;
+  readonly receipts: readonly CommitBoundReceipt[];
+  readonly prCandidates: readonly PrCandidateRecord[];
+  readonly spendReservations: readonly SpendReservation[];
+  readonly repairAttempts: readonly { readonly runId: string; readonly attempt: RepairAttemptRecord }[];
+  readonly evidenceBundles: readonly FrozenEvidenceBundle[];
+  readonly replays: readonly DifferentialReplayResult[];
+  readonly humanDecisions: readonly HumanDecisionAuditRecord[];
+  readonly omegaRuns: readonly DurableRunRecord[];
+  readonly reportsByRunId: ReadonlyMap<string, NineAmReportData>;
+  readonly tirionResultsByKey: ReadonlyMap<string, TirionRawResultMeta>;
+}
+
+interface TirionRawResultMeta {
+  readonly exitCode: number | null;
+  readonly exitClassification: string | null;
+  readonly outcomeStatus: string | null;
+  readonly outcomeReason: string | null;
+  readonly incompleteReason: string | null;
+  readonly modelSteps: number | null;
+  readonly error: string | null;
+}
+
+function safeStateLabel(dirPath: string): string {
+  const base = path.basename(path.resolve(dirPath));
+  const cleaned = base.replace(/^\.+/, '').replaceAll(/[^A-Za-z0-9_-]+/g, '-');
+  return cleaned || 'state';
+}
+
+function readJsonIfExists<T>(filePath: string): T | null {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
+function loadTirionResultMetas(stateDir: string): Map<string, TirionRawResultMeta> {
+  const map = new Map<string, TirionRawResultMeta>();
+  const tirionDir = path.join(stateDir, 'tirion-results');
+  if (!fs.existsSync(tirionDir)) return map;
+
+  for (const name of fs.readdirSync(tirionDir)) {
+    if (!name.endsWith('.json')) continue;
+    const match = /^(.+)-attempt-(\d+)\.json$/.exec(name);
+    if (!match) continue;
+    const raw = readJsonIfExists<Record<string, unknown>>(path.join(tirionDir, name));
+    if (!raw) continue;
+
+    const outcome = raw.outcome as Record<string, unknown> | undefined;
+    const incomplete = raw.incomplete as Record<string, unknown> | undefined;
+    const meta: TirionRawResultMeta = {
+      exitCode: typeof raw.exit_code === 'number' ? raw.exit_code : null,
+      exitClassification: typeof raw.exit_classification === 'string' ? raw.exit_classification : null,
+      outcomeStatus: typeof outcome?.status === 'string' ? outcome.status : null,
+      outcomeReason: typeof outcome?.reason === 'string' ? outcome.reason : null,
+      incompleteReason: typeof incomplete?.reason === 'string' ? incomplete.reason : null,
+      modelSteps: typeof raw.model_steps === 'number' ? raw.model_steps : null,
+      error: typeof raw.error === 'string' ? redactSecrets(raw.error) : null,
+    };
+    map.set(`${match[1]}#${match[2]}`, meta);
+  }
+  return map;
+}
+
+function loadReportsByRunId(stateDir: string): Map<string, NineAmReportData> {
+  const reports = new Map<string, NineAmReportData>();
+  const reportsRoot = path.join(stateDir, 'reports');
+  if (!fs.existsSync(reportsRoot)) return reports;
+
+  for (const entry of fs.readdirSync(reportsRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const reportJson = readJsonIfExists<NineAmReportData>(
+      path.join(reportsRoot, entry.name, 'report.json'),
+    );
+    if (reportJson && reportJson.runId) {
+      reports.set(reportJson.runId, reportJson);
+    }
+  }
+  return reports;
+}
+
+async function loadStateDirSnapshot(stateDir: string): Promise<StateDirSnapshot> {
+  const resolved = path.resolve(stateDir);
+  const label = safeStateLabel(resolved);
+  const ledgerPath = path.join(resolved, 'nightwatch-ledger.sqlite');
+  const omegaPath = path.join(resolved, 'omega-durable-runs.sqlite');
+
+  let receipts: CommitBoundReceipt[] = [];
+  let prCandidates: PrCandidateRecord[] = [];
+  let spendReservations: SpendReservation[] = [];
+  let repairAttempts: Array<{ runId: string; attempt: RepairAttemptRecord }> = [];
+  let evidenceBundles: FrozenEvidenceBundle[] = [];
+  let replays: DifferentialReplayResult[] = [];
+  let humanDecisions: HumanDecisionAuditRecord[] = [];
+
+  if (fs.existsSync(ledgerPath)) {
+    const ledger = new NightwatchLedgerStore(ledgerPath);
+    try {
+      receipts = ledger.listReceipts();
+      prCandidates = ledger.listPrCandidates();
+      spendReservations = ledger.listAllSpendReservations();
+      repairAttempts = ledger.listAllRepairAttempts();
+      evidenceBundles = ledger.listAllEvidenceBundles();
+      replays = ledger.listAllReplays();
+      humanDecisions = ledger.listHumanDecisions();
+    } finally {
+      ledger.close();
+    }
+  }
+
+  let omegaRuns: DurableRunRecord[] = [];
+  if (fs.existsSync(omegaPath)) {
+    const omega = await OmegaCheckpointEngine.open(resolved);
+    try {
+      omegaRuns = await omega.listRuns();
+    } finally {
+      omega.close();
+    }
+  }
+
+  return {
+    stateDir: resolved,
+    stateLabel: label,
+    receipts,
+    prCandidates,
+    spendReservations,
+    repairAttempts,
+    evidenceBundles,
+    replays,
+    humanDecisions,
+    omegaRuns,
+    reportsByRunId: loadReportsByRunId(resolved),
+    tirionResultsByKey: loadTirionResultMetas(resolved),
+  };
+}
+
+export function parseDiffStatSummary(diffStat: string | null | undefined): {
+  readonly available: boolean;
+  readonly filesChanged: number | null;
+  readonly insertions: number | null;
+  readonly deletions: number | null;
+  readonly totalChangedLines: number | null;
+  readonly diffStat: string | null;
+} {
+  if (!diffStat || !diffStat.trim()) {
+    return {
+      available: false,
+      filesChanged: null,
+      insertions: null,
+      deletions: null,
+      totalChangedLines: null,
+      diffStat: null,
+    };
+  }
+  const filesMatch = /(\d+)\s+files?\s+changed/.exec(diffStat);
+  const insMatch = /(\d+)\s+insertions?\(\+\)/.exec(diffStat);
+  const delMatch = /(\d+)\s+deletions?\(-\)/.exec(diffStat);
+  const filesChanged = filesMatch ? Number.parseInt(filesMatch[1], 10) : null;
+  const insertions = insMatch ? Number.parseInt(insMatch[1], 10) : 0;
+  const deletions = delMatch ? Number.parseInt(delMatch[1], 10) : 0;
+  const totalChangedLines = filesChanged === null ? null : insertions + deletions;
+
+  return {
+    available: true,
+    filesChanged,
+    insertions: filesChanged === null ? null : insertions,
+    deletions: filesChanged === null ? null : deletions,
+    totalChangedLines,
+    diffStat: redactSecrets(diffStat.trim()),
+  };
+}
+
+function parsePublicTestsSummary(summary: string | null | undefined): {
+  readonly passedCount: number | null;
+  readonly failedCount: number | null;
+  readonly excerpt: string | null;
+} {
+  if (!summary || !summary.trim()) {
+    return { passedCount: null, failedCount: null, excerpt: null };
+  }
+  const clean = redactSecrets(summary);
+  const testsLineMatch = /Tests\s+([^\r\n]+)/.exec(clean);
+  let passedCount: number | null = null;
+  let failedCount: number | null = null;
+
+  if (testsLineMatch) {
+    const line = testsLineMatch[1];
+    const passMatch = /(\d+)\s+passed/.exec(line);
+    const failMatch = /(\d+)\s+failed/.exec(line);
+    if (passMatch) passedCount = Number.parseInt(passMatch[1], 10);
+    if (failMatch) failedCount = Number.parseInt(failMatch[1], 10);
+  }
+
+  const lines = clean
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  const excerpt = lines.slice(-4).join(' | ');
+  return {
+    passedCount,
+    failedCount,
+    excerpt: excerpt || null,
+  };
+}
+
+function loadScoutSummary(
+  snapshots: readonly StateDirSnapshot[],
+  scoutRankingPath?: string,
+): ShiftScoutSummary {
+  if (scoutRankingPath) {
+    const ranking = readJsonIfExists<SonarFullRankingReport>(path.resolve(scoutRankingPath));
+    if (ranking && typeof ranking.totalOpenIssues === 'number') {
+      return {
+        available: true,
+        sourceLabel: path.basename(scoutRankingPath),
+        projectKey: ranking.projectKey ?? null,
+        branch: ranking.branch ?? null,
+        analyzedBranchSha: ranking.analyzedBranchSha ?? null,
+        fetchedAt: ranking.fetchedAt ?? null,
+        totalOpenIssues: ranking.totalOpenIssues,
+        replayableIssues: ranking.replayableIssuesCount ?? null,
+        skippedIssues: ranking.skippedIssuesCount ?? null,
+        skipReasonBreakdown: ranking.skipReasonBreakdown ?? null,
+      };
+    }
+  }
+
+  for (const snap of snapshots) {
+    for (const report of snap.reportsByRunId.values()) {
+      const scout: SonarScoutReport | undefined = report.analysis?.sonarScout;
+      if (scout) {
+        const skippedFromRejected =
+          scout.rejected.securityOrHotspot +
+          scout.rejected.sensitiveFile +
+          scout.rejected.nonSourceOrScript +
+          scout.rejected.unsupportedRule +
+          scout.rejected.missingPublicTest;
+        return {
+          available: true,
+          sourceLabel: `${snap.stateLabel}/${report.runId}`,
+          projectKey: scout.projectKey,
+          branch: scout.branch,
+          analyzedBranchSha: scout.analyzedBranchSha,
+          fetchedAt: scout.fetchedAt,
+          totalOpenIssues: scout.totalOpenIssues,
+          replayableIssues: scout.replayableIssuesCount ?? scout.eligibleCandidates.length,
+          skippedIssues: scout.skippedIssuesCount ?? skippedFromRejected,
+          skipReasonBreakdown: scout.skipReasonBreakdown ?? {
+            security_or_hotspot: scout.rejected.securityOrHotspot,
+            sensitive_file: scout.rejected.sensitiveFile,
+            non_source_or_script: scout.rejected.nonSourceOrScript,
+            unsupported_rule: scout.rejected.unsupportedRule,
+            missing_public_test: scout.rejected.missingPublicTest,
+          },
+        };
+      }
+    }
+  }
+
+  return {
+    available: false,
+    sourceLabel: null,
+    projectKey: null,
+    branch: null,
+    analyzedBranchSha: null,
+    fetchedAt: null,
+    totalOpenIssues: null,
+    replayableIssues: null,
+    skippedIssues: null,
+    skipReasonBreakdown: null,
+  };
+}
+
+function collectShiftWindow(
+  snapshots: readonly StateDirSnapshot[],
+): { startedAt: string | null; endedAt: string | null; durationMs: number | null } {
+  const timestamps: number[] = [];
+  const pushIso = (val: string | null | undefined) => {
+    if (!val) return;
+    const ms = Date.parse(val);
+    if (Number.isFinite(ms)) timestamps.push(ms);
+  };
+
+  for (const snap of snapshots) {
+    for (const run of snap.omegaRuns) {
+      pushIso(run.createdAt);
+      pushIso(run.startedAt);
+      pushIso(run.endedAt);
+    }
+    for (const s of snap.spendReservations) {
+      pushIso(s.createdAt);
+      pushIso(s.updatedAt);
+    }
+    for (const { attempt } of snap.repairAttempts) {
+      pushIso(attempt.startedAt);
+      pushIso(attempt.endedAt);
+    }
+    for (const r of snap.receipts) pushIso(r.issuedAt);
+    for (const rpl of snap.replays) pushIso(rpl.executedAt);
+    for (const dec of snap.humanDecisions) pushIso(dec.createdAt);
+  }
+
+  if (timestamps.length === 0) {
+    return { startedAt: null, endedAt: null, durationMs: null };
+  }
+  const minMs = Math.min(...timestamps);
+  const maxMs = Math.max(...timestamps);
+  return {
+    startedAt: new Date(minMs).toISOString(),
+    endedAt: new Date(maxMs).toISOString(),
+    durationMs: Math.max(0, maxMs - minMs),
+  };
+}
+
+function collectRecoveries(snapshots: readonly StateDirSnapshot[]): ShiftSummary['recoveries'] {
+  const events: RecoveryEventSummary[] = [];
+  let crashRecoveryCount = 0;
+  let requeueCount = 0;
+
+  for (const snap of snapshots) {
+    for (const run of snap.omegaRuns) {
+      const nwRunId = String(run.metadata?.nightwatchRunId ?? run.id);
+      for (const cp of run.checkpoints ?? []) {
+        if (cp.reason.startsWith('recovered_stale:')) {
+          crashRecoveryCount += 1;
+          events.push({
+            runId: nwRunId,
+            stateLabel: snap.stateLabel,
+            kind: 'crash_recovery',
+            reason: cp.reason,
+            timestamp: cp.createdAt,
+          });
+        } else if (cp.reason.startsWith('requeued:')) {
+          requeueCount += 1;
+          events.push({
+            runId: nwRunId,
+            stateLabel: snap.stateLabel,
+            kind: 'requeue',
+            reason: cp.reason,
+            timestamp: cp.createdAt,
+          });
+        }
+      }
+    }
+  }
+
+  events.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  return {
+    totalCount: events.length,
+    crashRecoveryCount,
+    requeueCount,
+    events,
+  };
+}
+
+function collectSpendSummary(
+  snapshots: readonly StateDirSnapshot[],
+  shiftBudgetCapUsd?: number,
+): ShiftSummary['spend'] {
+  let totalSettledUsd = 0;
+  let totalReservedUsd = 0;
+  let activeUnsettledUsd = 0;
+  let reservationCount = 0;
+  let unsettledReservationCount = 0;
+  let attemptCount = 0;
+  let runCapsSum = 0;
+  let hasAnyRunCap = false;
+
+  for (const snap of snapshots) {
+    const runCapByRunId = new Map<string, number>();
+    for (const run of snap.omegaRuns) {
+      const nwRunId = String(run.metadata?.nightwatchRunId ?? run.id);
+      const cap = run.metadata?.maxBudgetUsd;
+      if (typeof cap === 'number' && Number.isFinite(cap)) {
+        runCapByRunId.set(nwRunId, cap);
+      }
+    }
+    for (const receipt of snap.receipts) {
+      const cap = receipt.spendSummary?.maxBudgetUsd;
+      if (typeof cap === 'number' && Number.isFinite(cap) && !runCapByRunId.has(receipt.runId)) {
+        runCapByRunId.set(receipt.runId, cap);
+      }
+    }
+    for (const cap of runCapByRunId.values()) {
+      runCapsSum += cap;
+      hasAnyRunCap = true;
+    }
+
+    for (const res of snap.spendReservations) {
+      reservationCount += 1;
+      totalReservedUsd += res.reservedUsd;
+      totalSettledUsd += res.settledUsd ?? 0;
+      if (res.status === 'reserved') {
+        activeUnsettledUsd += res.reservedUsd;
+        unsettledReservationCount += 1;
+      }
+    }
+    attemptCount += snap.repairAttempts.length;
+  }
+
+  let totalCapUsd: number | null = null;
+  let capSource: 'override' | 'run_caps_sum' | 'missing' = 'missing';
+  if (typeof shiftBudgetCapUsd === 'number' && Number.isFinite(shiftBudgetCapUsd)) {
+    totalCapUsd = Number(shiftBudgetCapUsd.toFixed(6));
+    capSource = 'override';
+  } else if (hasAnyRunCap) {
+    totalCapUsd = Number(runCapsSum.toFixed(6));
+    capSource = 'run_caps_sum';
+  }
+
+  return {
+    totalSettledUsd: Number(totalSettledUsd.toFixed(6)),
+    totalReservedUsd: Number(totalReservedUsd.toFixed(6)),
+    activeUnsettledUsd: Number(activeUnsettledUsd.toFixed(6)),
+    totalCapUsd,
+    capSource,
+    reservationCount,
+    unsettledReservationCount,
+    attemptCount,
+  };
+}
+
+function classifyFailure(
+  attempt: RepairAttemptRecord,
+  tirionMeta: TirionRawResultMeta | undefined,
+): { category: RejectedAttemptCategory; categoryLabel: string; rootCause: string } {
+  const errText = redactSecrets(attempt.errorSummary ?? tirionMeta?.error ?? '').trim();
+  const lower = errText.toLowerCase();
+
+  if (tirionMeta?.incompleteReason === 'fail_on_ask' || lower.includes('permission')) {
+    return {
+      category: 'permission_blocked',
+      categoryLabel: 'Permission Ask Blocked',
+      rootCause:
+        errText ||
+        'Tirion non-interactive session blocked by --prompt-permission-mode fail-on-ask.',
+    };
+  }
+  if (lower.includes('diff policy') || lower.includes('150') || lower.includes('exceeds diff')) {
+    return {
+      category: 'diff_policy_rejected',
+      categoryLabel: 'Diff Policy Rejected (>150 lines)',
+      rootCause: errText || 'Candidate patch exceeded maximum diff policy size.',
+    };
+  }
+  if (
+    tirionMeta?.outcomeReason === 'step_limit' ||
+    tirionMeta?.incompleteReason === 'step_limit' ||
+    lower.includes('step_limit') ||
+    lower.includes('step limit')
+  ) {
+    const stepsNote = tirionMeta?.modelSteps ? ` (${tirionMeta.modelSteps} model steps)` : '';
+    return {
+      category: 'step_limit',
+      categoryLabel: 'Tirion Step Limit',
+      rootCause:
+        errText ||
+        `Tirion reached its step limit${stepsNote} before completing cleanly (exit_code=${tirionMeta?.exitCode ?? attempt.exitCode ?? 'unknown'}).`,
+    };
+  }
+  return {
+    category: 'other_failure',
+    categoryLabel: 'Repair Attempt Failed',
+    rootCause: errText || `Repair attempt ended with status "${attempt.status}".`,
+  };
+}
+
+function buildFindingByRunMap(snap: StateDirSnapshot): Map<string, string> {
+  const findingByRun = new Map<string, string>();
+  for (const ev of snap.evidenceBundles) {
+    findingByRun.set(ev.runId, ev.findingId);
+  }
+  for (const rcpt of snap.receipts) {
+    findingByRun.set(rcpt.runId, rcpt.findingId);
+  }
+  return findingByRun;
+}
+
+function collectRepairAttemptFailures(
+  snap: StateDirSnapshot,
+  findingByRun: ReadonlyMap<string, string>,
+): RejectedAttemptEntry[] {
+  const out: RejectedAttemptEntry[] = [];
+  for (const { runId, attempt } of snap.repairAttempts) {
+    const tirionMeta = snap.tirionResultsByKey.get(`${runId}#${attempt.attemptIndex}`);
+    const hitStepLimit =
+      tirionMeta?.outcomeReason === 'step_limit' ||
+      tirionMeta?.incompleteReason === 'step_limit';
+    if (attempt.status === 'succeeded' && !hitStepLimit) continue;
+
+    const classified = classifyFailure(attempt, tirionMeta);
+    const statusLabel =
+      attempt.status === 'succeeded' && hitStepLimit ? 'incomplete (step_limit)' : attempt.status;
+    out.push({
+      id: `${snap.stateLabel}:${runId}:attempt-${attempt.attemptIndex}`,
+      runId,
+      stateLabel: snap.stateLabel,
+      findingId: findingByRun.get(runId) ?? null,
+      attemptIndex: attempt.attemptIndex,
+      category: classified.category,
+      categoryLabel: classified.categoryLabel,
+      status: statusLabel,
+      rootCause: classified.rootCause,
+      costUsd: attempt.usage?.estimatedUsd ?? null,
+      timestamp: attempt.endedAt || attempt.startedAt,
+      tirionSessionId: attempt.tirionSessionId,
+      modelSteps: tirionMeta?.modelSteps ?? attempt.usage?.modelSteps ?? null,
+      worktreeHead: attempt.worktreeHead,
+    });
+  }
+  return out;
+}
+
+function collectUnsettledReservationFailures(
+  snap: StateDirSnapshot,
+  findingByRun: ReadonlyMap<string, string>,
+): RejectedAttemptEntry[] {
+  const attemptsByRun = new Set(
+    snap.repairAttempts.map((a) => `${a.runId}#${a.attempt.attemptIndex}`),
+  );
+  const out: RejectedAttemptEntry[] = [];
+  for (const res of snap.spendReservations) {
+    if (res.status !== 'reserved' || attemptsByRun.has(`${res.runId}#${res.attemptIndex}`)) continue;
+    out.push({
+      id: `${snap.stateLabel}:${res.runId}:unsettled-${res.attemptIndex}`,
+      runId: res.runId,
+      stateLabel: snap.stateLabel,
+      findingId: findingByRun.get(res.runId) ?? null,
+      attemptIndex: res.attemptIndex,
+      category: 'interrupted_crash',
+      categoryLabel: 'Interrupted / Crash Before Completion',
+      status: 'interrupted',
+      rootCause: `Spend reservation ${res.reservationId} ($${res.reservedUsd.toFixed(2)}) was never settled because the run was interrupted or crashed mid-attempt.`,
+      costUsd: res.settledUsd,
+      timestamp: res.updatedAt || res.createdAt,
+      tirionSessionId: null,
+      modelSteps: null,
+      worktreeHead: null,
+    });
+  }
+  return out;
+}
+
+function collectFailedReplayEntries(
+  snap: StateDirSnapshot,
+  findingByRun: ReadonlyMap<string, string>,
+): RejectedAttemptEntry[] {
+  const out: RejectedAttemptEntry[] = [];
+  for (const rpl of snap.replays) {
+    if (rpl.differentialVerdict === 'fixed') continue;
+    out.push({
+      id: `${snap.stateLabel}:${rpl.runId}:replay-${rpl.replayId}`,
+      runId: rpl.runId,
+      stateLabel: snap.stateLabel,
+      findingId: findingByRun.get(rpl.runId) ?? null,
+      attemptIndex: null,
+      category: 'replay_failed',
+      categoryLabel: 'Differential Replay Rejected',
+      status: rpl.differentialVerdict,
+      rootCause: `Replay ${rpl.replayId} on head ${rpl.headCommit.slice(0, 12)} returned verdict "${rpl.differentialVerdict}" (base reproduced=${!rpl.base.independentEvidencePassed}, head fixed=${rpl.head.independentEvidencePassed}, public tests=${rpl.head.publicTestsPassed}).`,
+      costUsd: null,
+      timestamp: rpl.executedAt,
+      tirionSessionId: null,
+      modelSteps: null,
+      worktreeHead: rpl.headCommit,
+    });
+  }
+  return out;
+}
+
+function collectOmegaCheckpointFailures(
+  snap: StateDirSnapshot,
+  findingByRun: ReadonlyMap<string, string>,
+): RejectedAttemptEntry[] {
+  const failedRunIdsWithAttempt = new Set(
+    snap.repairAttempts.filter((a) => a.attempt.status !== 'succeeded').map((a) => a.runId),
+  );
+  const out: RejectedAttemptEntry[] = [];
+  for (const run of snap.omegaRuns) {
+    const nwRunId = String(run.metadata?.nightwatchRunId ?? run.id);
+    if (failedRunIdsWithAttempt.has(nwRunId)) continue;
+    for (let idx = 0; idx < (run.checkpoints?.length ?? 0); idx++) {
+      const cp = run.checkpoints[idx];
+      if (cp.reason !== 'run:failed') continue;
+      const err = typeof cp.metadata?.error === 'string' ? redactSecrets(cp.metadata.error) : '';
+      if (err.includes('Differential replay verdict')) continue;
+      out.push({
+        id: `${snap.stateLabel}:${nwRunId}:omega-fail-${idx}`,
+        runId: nwRunId,
+        stateLabel: snap.stateLabel,
+        findingId: findingByRun.get(nwRunId) ?? null,
+        attemptIndex: null,
+        category: 'other_failure',
+        categoryLabel: 'Controller Stage Failure (Recovered)',
+        status: 'failed_checkpoint',
+        rootCause: err || 'Omega checkpoint recorded run:failed before subsequent requeue.',
+        costUsd: null,
+        timestamp: cp.createdAt,
+        tirionSessionId: null,
+        modelSteps: null,
+        worktreeHead: null,
+      });
+    }
+  }
+  return out;
+}
+
+function collectHumanDecisionFailures(
+  snap: StateDirSnapshot,
+  findingByRun: ReadonlyMap<string, string>,
+): RejectedAttemptEntry[] {
+  const out: RejectedAttemptEntry[] = [];
+  for (const dec of snap.humanDecisions) {
+    if (dec.action !== 'rejected' && dec.action !== 'approve_refused') continue;
+    const isRejected = dec.action === 'rejected';
+    out.push({
+      id: `${snap.stateLabel}:${dec.runId}:decision-${dec.decisionId}`,
+      runId: dec.runId,
+      stateLabel: snap.stateLabel,
+      findingId: findingByRun.get(dec.runId) ?? null,
+      attemptIndex: null,
+      category: isRejected ? 'human_rejected' : 'approve_refused',
+      categoryLabel: isRejected ? 'Human Rejected' : 'Approve Refused (Guard)',
+      status: dec.action,
+      rootCause: redactSecrets(dec.reason),
+      costUsd: null,
+      timestamp: dec.createdAt,
+      tirionSessionId: null,
+      modelSteps: null,
+      worktreeHead: dec.headCommit,
+    });
+  }
+  return out;
+}
+
+function collectRejectedAttempts(snapshots: readonly StateDirSnapshot[]): RejectedAttemptEntry[] {
+  const entries: RejectedAttemptEntry[] = [];
+  for (const snap of snapshots) {
+    const findingByRun = buildFindingByRunMap(snap);
+    entries.push(
+      ...collectRepairAttemptFailures(snap, findingByRun),
+      ...collectUnsettledReservationFailures(snap, findingByRun),
+      ...collectFailedReplayEntries(snap, findingByRun),
+      ...collectOmegaCheckpointFailures(snap, findingByRun),
+      ...collectHumanDecisionFailures(snap, findingByRun),
+    );
+  }
+  entries.sort((a, b) => (b.timestamp ?? '').localeCompare(a.timestamp ?? ''));
+  return entries;
+}
+
+function evaluateApprovalEligibility(params: {
+  readonly receipt: CommitBoundReceipt;
+  readonly receiptValid: boolean;
+  readonly receiptIssues: readonly string[];
+  readonly prCandidate: PrCandidateRecord | null;
+  readonly latestDecision: HumanDecisionAuditRecord | null;
+}): { readonly canApprove: boolean; readonly blockers: readonly string[] } {
+  const blockers: string[] = [];
+
+  if (!params.receiptValid) {
+    blockers.push(`Receipt invalid: ${params.receiptIssues.join('; ') || 'verification failed'}`);
+  }
+  if (params.receipt.differentialVerdict !== 'fixed') {
+    blockers.push(`Differential replay verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`);
+  }
+  if (!params.receipt.protectedTestsPreserved) {
+    blockers.push('Protected tests were modified or deleted.');
+  }
+  if (!params.receipt.headPublicTestsPassed) {
+    blockers.push('Public tests did not pass on candidate head.');
+  }
+  if (params.receipt.sonarGate.status !== 'passed' || !params.receipt.sonarGate.graphAvailable) {
+    blockers.push(`Sonar PR gate is "${params.receipt.sonarGate.status}" (must be "passed").`);
+  }
+  if (
+    !params.receipt.sonarGate.commitBound ||
+    params.receipt.sonarGate.analyzedCommitSha !== params.receipt.headCommit
+  ) {
+    blockers.push(
+      `Sonar analysis is not bound to candidate head ${params.receipt.headCommit.slice(0, 12)} (analyzed=${params.receipt.sonarGate.analyzedCommitSha?.slice(0, 12) ?? 'missing'}).`,
+    );
+  }
+  if (!params.prCandidate || params.prCandidate.publishMode !== 'github_draft_pr' || !params.prCandidate.prNumber) {
+    blockers.push('Candidate is a local staged draft without a published GitHub draft PR.');
+  } else {
+    if (params.prCandidate.headCommit !== params.receipt.headCommit) {
+      blockers.push(
+        `Stale receipt: PR record head ${params.prCandidate.headCommit.slice(0, 12)} differs from receipt head ${params.receipt.headCommit.slice(0, 12)}.`,
+      );
+    }
+    if (params.prCandidate.prState === 'ready') {
+      blockers.push('PR is already marked ready for review.');
+    }
+  }
+  if (params.latestDecision?.action === 'approved') {
+    blockers.push('Candidate was already approved.');
+  }
+
+  return { canApprove: blockers.length === 0, blockers };
+}
+
+function resolvePriorityBucket(params: {
+  readonly canApprove: boolean;
+  readonly latestDecision: HumanDecisionAuditRecord | null;
+  readonly prCandidate: PrCandidateRecord | null;
+  readonly receipt: CommitBoundReceipt;
+  readonly receiptValid: boolean;
+}): { bucket: 'action_needed' | 'review_or_blocked' | 'decided'; reason: string } {
+  if (params.latestDecision?.action === 'approved') {
+    return { bucket: 'decided', reason: 'Approved by human — draft PR marked ready for review.' };
+  }
+  if (params.latestDecision?.action === 'rejected') {
+    return { bucket: 'decided', reason: 'Rejected by human — PR kept in draft.' };
+  }
+  if (params.canApprove) {
+    return {
+      bucket: 'action_needed',
+      reason: 'Ready for 9 AM decision: replay fixed, receipt valid, Sonar PR gate OK & SHA-bound.',
+    };
+  }
+  if (!params.receiptValid) {
+    return { bucket: 'review_or_blocked', reason: 'Blocked: commit-bound receipt failed integrity check.' };
+  }
+  if (params.prCandidate?.publishMode === 'github_draft_pr' && !params.receipt.sonarGate.commitBound) {
+    return {
+      bucket: 'review_or_blocked',
+      reason: 'Blocked: Sonar PR gate is not bound to this commit SHA (stays draft).',
+    };
+  }
+  return {
+    bucket: 'review_or_blocked',
+    reason: 'Local draft / Sonar unavailable — review evidence or publish before promoting.',
+  };
+}
+
+function buildCandidateCard(params: {
+  readonly snap: StateDirSnapshot;
+  readonly receipt: CommitBoundReceipt;
+  readonly useQualifiedKey: boolean;
+}): MorningCandidateCard {
+  const { snap, receipt } = params;
+  const report = snap.reportsByRunId.get(receipt.runId);
+  const mirrorDir = path.join(snap.stateDir, 'mirror.git');
+  const verification = verifyCommitBoundReceipt(
+    receipt,
+    fs.existsSync(mirrorDir) ? mirrorDir : undefined,
+  );
+
+  const prCandidate =
+    snap.prCandidates.find((p) => p.runId === receipt.runId) ??
+    report?.prCandidate ??
+    snap.prCandidates.find((p) => p.idempotencyKey === receipt.prIdempotencyKey) ??
+    null;
+
+  const runReplays = snap.replays.filter((r) => r.runId === receipt.runId);
+  const latestReplay = runReplays[0] ?? report?.replay ?? null;
+  const evidence =
+    snap.evidenceBundles.find((e) => e.runId === receipt.runId) ?? report?.evidence ?? null;
+
+  const decisionHistory = snap.humanDecisions.filter(
+    (d) => d.runId === receipt.runId && (d.receiptId === null || d.receiptId === receipt.receiptId),
+  );
+  const latestFinalDecision =
+    decisionHistory.find((d) => d.action === 'approved' || d.action === 'rejected') ?? null;
+
+  const finding = report?.analysis?.selectedFinding;
+  const min = evidence?.minimization ?? report?.evidence?.minimization ?? null;
+  const diffSize = parseDiffStatSummary(report?.repair?.diffStat);
+  const parsedPub = parsePublicTestsSummary(latestReplay?.head.publicTestsSummary);
+
+  const testFiles = Array.from(
+    new Set([
+      ...(finding?.targetTestFile ? [finding.targetTestFile] : []),
+      ...(report?.analysis?.publicTestCoverage?.map((c) => c.testFile) ?? []),
+    ]),
+  );
+
+  const approvalEligibility = evaluateApprovalEligibility({
+    receipt,
+    receiptValid: verification.valid,
+    receiptIssues: verification.issues,
+    prCandidate,
+    latestDecision: latestFinalDecision,
+  });
+
+  const priority = resolvePriorityBucket({
+    canApprove: approvalEligibility.canApprove,
+    latestDecision: latestFinalDecision,
+    prCandidate,
+    receipt,
+    receiptValid: verification.valid,
+  });
+
+  const candidateKey = params.useQualifiedKey
+    ? `${snap.stateLabel}__${receipt.runId}`
+    : receipt.runId;
+
+  const headMatchesSonar = receipt.sonarGate.analyzedCommitSha
+    ? receipt.sonarGate.analyzedCommitSha === receipt.headCommit
+    : null;
+
+  return {
+    candidateKey,
+    runId: receipt.runId,
+    stateDir: snap.stateDir,
+    stateLabel: snap.stateLabel,
+    priorityRank: 0,
+    priorityBucket: priority.bucket,
+    priorityReason: priority.reason,
+    supersededByRunId: null,
+    finding: {
+      findingId: finding?.findingId ?? receipt.findingId,
+      ruleId: finding?.ruleId ?? null,
+      source: finding?.source ?? report?.analysis?.source ?? null,
+      file: finding?.file ?? null,
+      line: finding?.line ?? null,
+      symbol: finding?.symbol ?? null,
+      title: finding?.title ?? null,
+      severity: finding?.severity ?? null,
+      sonarIssueKey: finding?.sonarIssueKey ?? null,
+      relatedIssueCount: finding?.relatedSonarIssueKeys?.length ?? 0,
+      sonarIssueUrl: finding?.sonarIssueUrl ?? null,
+    },
+    minimization: {
+      available: min !== null,
+      strategy: min?.strategy ?? null,
+      seedInput: min?.seedInput ?? null,
+      minimalInput: min?.minimalInput ?? null,
+      boundaryNeighbor: min?.minimalBoundaryNeighbor ?? null,
+      evaluationsCount: min?.evaluationsCount ?? null,
+      pathConfirmed: min?.pathConfirmed ?? null,
+      pathLinesHit: min?.pathLinesHit ?? [],
+      baseObservedFailure: min?.baseObservedFailure ? redactSecrets(min.baseObservedFailure) : null,
+    },
+    replay: {
+      available: latestReplay !== null,
+      replayId: latestReplay?.replayId ?? null,
+      executedAt: latestReplay?.executedAt ?? null,
+      historyCount: runReplays.length || (report?.replayHistory?.length ?? 0),
+      verdict: latestReplay?.differentialVerdict ?? receipt.differentialVerdict,
+      baseCommit: latestReplay?.baseCommit ?? receipt.baseCommit,
+      headCommit: latestReplay?.headCommit ?? receipt.headCommit,
+      baseEvidencePassed: latestReplay ? latestReplay.base.independentEvidencePassed : !receipt.baseReproducedDefect,
+      baseExitCode: latestReplay?.base.independentEvidenceExitCode ?? null,
+      baseDurationMs: latestReplay?.base.durationMs ?? null,
+      headEvidencePassed: latestReplay ? latestReplay.head.independentEvidencePassed : receipt.headFixedDefect,
+      headExitCode: latestReplay?.head.independentEvidenceExitCode ?? null,
+      headDurationMs: latestReplay?.head.durationMs ?? null,
+    },
+    publicTests: {
+      available: latestReplay !== null,
+      passed: latestReplay ? latestReplay.head.publicTestsPassed : receipt.headPublicTestsPassed,
+      testFiles,
+      summaryExcerpt: parsedPub.excerpt,
+      parsedPassedCount: parsedPub.passedCount,
+      parsedFailedCount: parsedPub.failedCount,
+      protectedPreserved: latestReplay?.protectedTestsAudit.passed ?? receipt.protectedTestsPreserved,
+      preExistingCount: latestReplay?.protectedTestsAudit.preExistingCount ?? null,
+      additiveCount:
+        latestReplay?.protectedTestsAudit.additiveTestFiles.length ?? receipt.additiveTestFiles.length,
+    },
+    sonarGate: {
+      status: receipt.sonarGate.status,
+      graphAvailable: receipt.sonarGate.graphAvailable,
+      commitBound: receipt.sonarGate.commitBound,
+      qualityGateStatus: receipt.sonarGate.qualityGateStatus,
+      newIssuesCount: receipt.sonarGate.newIssuesCount ?? null,
+      expectedHeadCommit: receipt.sonarGate.expectedHeadCommit,
+      analyzedCommitSha: receipt.sonarGate.analyzedCommitSha,
+      pullRequestKey: receipt.sonarGate.pullRequestKey,
+      analysisDate: receipt.sonarGate.analysisDate ?? null,
+      reason: redactSecrets(receipt.sonarGate.reason),
+    },
+    receipt: {
+      receiptId: receipt.receiptId,
+      omegaProofReceiptId: receipt.omegaProofReceiptId,
+      verifierVersion: receipt.verifierVersion,
+      baseCommit: receipt.baseCommit,
+      headCommit: receipt.headCommit,
+      evidenceSha256: receipt.evidenceSha256,
+      patchSha256: receipt.patchSha256,
+      receiptDigest: receipt.receiptDigest,
+      issuedAt: receipt.issuedAt,
+      digestValid: verification.digestValid,
+      commitsPresent: verification.commitsPresent,
+      valid: verification.valid,
+      issues: verification.issues,
+      headMatchesSonar,
+    },
+    diffSize,
+    pr: {
+      available: prCandidate !== null,
+      idempotencyKey: prCandidate?.idempotencyKey ?? receipt.prIdempotencyKey,
+      publishMode: prCandidate?.publishMode ?? null,
+      prState: prCandidate?.prState ?? receipt.prState,
+      prNumber: prCandidate?.prNumber ?? null,
+      prUrl: prCandidate?.prUrl ?? null,
+      repoFullName: prCandidate?.repoFullName ?? null,
+      branchName: prCandidate?.branchName ?? null,
+      headCommit: prCandidate?.headCommit ?? receipt.headCommit,
+      reconciled: prCandidate?.reconciled ?? null,
+    },
+    spendUsd: receipt.spendSummary?.totalSettledUsd ?? null,
+    attemptsUsed: receipt.spendSummary?.attemptsUsed ?? null,
+    approvalEligibility,
+    latestDecision: latestFinalDecision,
+    decisionHistory,
+  };
+}
+
+function sortAndRankDecisionQueue(cards: MorningCandidateCard[]): MorningCandidateCard[] {
+  const bucketWeight = (b: MorningCandidateCard['priorityBucket']): number => {
+    if (b === 'action_needed') return 0;
+    if (b === 'review_or_blocked') return 1;
+    return 2;
+  };
+
+  // Detect superseded candidates for the same (findingId, baseCommit)
+  const bestByFindingBase = new Map<string, MorningCandidateCard>();
+  for (const card of cards) {
+    const key = `${card.finding.findingId}::${card.receipt.baseCommit}`;
+    const current = bestByFindingBase.get(key);
+    if (!current) {
+      bestByFindingBase.set(key, card);
+      continue;
+    }
+    const cardScore =
+      (card.approvalEligibility.canApprove ? 100 : 0) +
+      (card.pr.publishMode === 'github_draft_pr' ? 20 : 0) +
+      (card.sonarGate.commitBound ? 30 : 0);
+    const currentScore =
+      (current.approvalEligibility.canApprove ? 100 : 0) +
+      (current.pr.publishMode === 'github_draft_pr' ? 20 : 0) +
+      (current.sonarGate.commitBound ? 30 : 0);
+    if (
+      cardScore > currentScore ||
+      (cardScore === currentScore && card.receipt.issuedAt > current.receipt.issuedAt)
+    ) {
+      bestByFindingBase.set(key, card);
+    }
+  }
+
+  const annotated = cards.map((card) => {
+    const key = `${card.finding.findingId}::${card.receipt.baseCommit}`;
+    const best = bestByFindingBase.get(key);
+    if (best && best.candidateKey !== card.candidateKey) {
+      return {
+        ...card,
+        supersededByRunId: best.runId,
+      };
+    }
+    return card;
+  });
+
+  annotated.sort((a, b) => {
+    const bw = bucketWeight(a.priorityBucket) - bucketWeight(b.priorityBucket);
+    if (bw !== 0) return bw;
+    const supA = a.supersededByRunId ? 1 : 0;
+    const supB = b.supersededByRunId ? 1 : 0;
+    if (supA !== supB) return supA - supB;
+    const ghA = a.pr.publishMode === 'github_draft_pr' ? 0 : 1;
+    const ghB = b.pr.publishMode === 'github_draft_pr' ? 0 : 1;
+    if (ghA !== ghB) return ghA - ghB;
+    return b.receipt.issuedAt.localeCompare(a.receipt.issuedAt);
+  });
+
+  return annotated.map((card, index) => ({
+    ...card,
+    priorityRank: index + 1,
+  }));
+}
+
+/**
+ * Builds the 9 AM Morning Report strictly from real SQLite ledgers, Omega durable runs,
+ * frozen evidence bundles, report artifacts, and optional SonarCloud scout ranking JSON.
+ * Never fabricates missing data.
+ */
+export async function buildMorningReport(
+  options: MorningReportBuildOptions,
+): Promise<MorningReportData> {
+  const uniqueDirs = Array.from(
+    new Set([path.resolve(options.stateDir), ...(options.extraStateDirs ?? []).map((d) => path.resolve(d))]),
+  );
+
+  const snapshots = await Promise.all(uniqueDirs.map((d) => loadStateDirSnapshot(d)));
+
+  // Determine whether any runId appears in multiple state dirs
+  const runIdCounts = new Map<string, number>();
+  for (const snap of snapshots) {
+    for (const rcpt of snap.receipts) {
+      runIdCounts.set(rcpt.runId, (runIdCounts.get(rcpt.runId) ?? 0) + 1);
+    }
+  }
+
+  const rawCards: MorningCandidateCard[] = [];
+  for (const snap of snapshots) {
+    for (const receipt of snap.receipts) {
+      const duplicate = (runIdCounts.get(receipt.runId) ?? 0) > 1;
+      rawCards.push(
+        buildCandidateCard({
+          snap,
+          receipt,
+          useQualifiedKey: duplicate,
+        }),
+      );
+    }
+  }
+
+  const decisionQueue = sortAndRankDecisionQueue(rawCards);
+  const rejectedAttempts = collectRejectedAttempts(snapshots);
+
+  const distinctRuns = new Set<string>();
+  for (const snap of snapshots) {
+    for (const run of snap.omegaRuns) {
+      distinctRuns.add(`${snap.stateLabel}:${String(run.metadata?.nightwatchRunId ?? run.id)}`);
+    }
+    for (const ev of snap.evidenceBundles) distinctRuns.add(`${snap.stateLabel}:${ev.runId}`);
+    for (const rcpt of snap.receipts) distinctRuns.add(`${snap.stateLabel}:${rcpt.runId}`);
+    for (const att of snap.repairAttempts) distinctRuns.add(`${snap.stateLabel}:${att.runId}`);
+    for (const res of snap.spendReservations) distinctRuns.add(`${snap.stateLabel}:${res.runId}`);
+  }
+
+  const verifiedCards = decisionQueue.filter((c) => c.replay.verdict === 'fixed' && c.receipt.valid);
+  const verifiedRunKeys = new Set(verifiedCards.map((c) => `${c.stateLabel}:${c.runId}`));
+  const verifiedRuns = verifiedRunKeys.size;
+  const failedOrIncompleteRuns = Math.max(0, distinctRuns.size - verifiedRuns);
+
+  const shiftSummary: ShiftSummary = {
+    shiftWindow: collectShiftWindow(snapshots),
+    scout: loadScoutSummary(snapshots, options.scoutRankingPath),
+    counts: {
+      attemptedRuns: distinctRuns.size,
+      verifiedRuns,
+      failedOrIncompleteRuns,
+      verifiedCandidates: verifiedCards.length,
+      readyForApproval: decisionQueue.filter((c) => c.priorityBucket === 'action_needed').length,
+      needsReviewOrBlocked: decisionQueue.filter((c) => c.priorityBucket === 'review_or_blocked')
+        .length,
+      failureEventsCount: rejectedAttempts.length,
+      humanApproved: decisionQueue.filter((c) => c.latestDecision?.action === 'approved').length,
+      humanRejected: decisionQueue.filter((c) => c.latestDecision?.action === 'rejected').length,
+    },
+    spend: collectSpendSummary(snapshots, options.shiftBudgetCapUsd),
+    recoveries: collectRecoveries(snapshots),
+    stateSources: snapshots.map((s) => s.stateLabel),
+  };
+
+  return {
+    schemaVersion: 1,
+    generatedAt: options.generatedAt ?? new Date().toISOString(),
+    shiftSummary,
+    decisionQueue,
+    rejectedAttempts,
+  };
+}
+
+export interface ApproveCandidateParams {
+  readonly stateDir: string;
+  readonly runId: string;
+  readonly confirm: boolean;
+  readonly expectedHeadCommit?: string;
+  readonly note?: string;
+  readonly actor?: string;
+  readonly allowedRepos?: ReadonlySet<string>;
+  readonly prHeadFetcher?: (params: {
+    readonly repoFullName: string;
+    readonly prNumber: number;
+    readonly allowedRepos?: ReadonlySet<string>;
+    readonly cwd?: string;
+  }) => GitHubPrHeadState;
+  readonly promotePr?: typeof promoteGitHubDraftPrIfReady;
+  readonly cwd?: string;
+}
+
+export type ApproveCandidateResult =
+  | {
+      readonly ok: true;
+      readonly statusCode: 200;
+      readonly decision: HumanDecisionAuditRecord;
+      readonly prState: 'ready';
+      readonly prUrl: string;
+      readonly prNumber: number;
+    }
+  | {
+      readonly ok: false;
+      readonly statusCode: 400 | 404 | 409;
+      readonly error: string;
+      readonly blockers: readonly string[];
+      readonly decision?: HumanDecisionAuditRecord;
+    };
+
+function collectApprovePrecheckBlockers(params: {
+  readonly resolvedState: string;
+  readonly receipt: CommitBoundReceipt;
+  readonly prCandidate: PrCandidateRecord | null;
+  readonly expectedHeadCommit?: string;
+}): string[] {
+  const mirrorDir = path.join(params.resolvedState, 'mirror.git');
+  const verification = verifyCommitBoundReceipt(
+    params.receipt,
+    fs.existsSync(mirrorDir) ? mirrorDir : undefined,
+  );
+  const blockers: string[] = [];
+
+  if (!verification.valid) {
+    blockers.push(`Receipt integrity invalid: ${verification.issues.join('; ')}`);
+  }
+  if (params.expectedHeadCommit && params.expectedHeadCommit !== params.receipt.headCommit) {
+    blockers.push(
+      `Stale receipt: expected head ${params.expectedHeadCommit.slice(0, 12)} does not match receipt head ${params.receipt.headCommit.slice(0, 12)}.`,
+    );
+  }
+  if (params.receipt.differentialVerdict !== 'fixed') {
+    blockers.push(`Replay verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`);
+  }
+  if (!params.receipt.protectedTestsPreserved || !params.receipt.headPublicTestsPassed) {
+    blockers.push('Protected tests or public tests did not pass.');
+  }
+  const sonar = params.receipt.sonarGate;
+  if (
+    sonar.status !== 'passed' ||
+    !sonar.graphAvailable ||
+    !sonar.commitBound ||
+    sonar.analyzedCommitSha !== params.receipt.headCommit
+  ) {
+    blockers.push('Sonar PR gate is not passed and bound to candidate headCommit.');
+  }
+  if (
+    !params.prCandidate ||
+    params.prCandidate.publishMode !== 'github_draft_pr' ||
+    !params.prCandidate.repoFullName ||
+    !params.prCandidate.prNumber
+  ) {
+    blockers.push('No published GitHub draft PR associated with this candidate.');
+  } else if (params.prCandidate.headCommit !== params.receipt.headCommit) {
+    blockers.push(
+      `Stale receipt: ledger PR head ${params.prCandidate.headCommit.slice(0, 12)} differs from receipt head ${params.receipt.headCommit.slice(0, 12)}.`,
+    );
+  }
+  return blockers;
+}
+
+/**
+ * Controller-only Approve action for the 9 AM Morning Report.
+ * Marks a draft PR ready for review (NEVER merges).
+ * Requires explicit confirmation, verifies receipt cryptographic integrity + Sonar SHA binding,
+ * checks live PR head SHA against receipt.headCommit, refuses stale receipts, and audits every outcome.
+ */
+export function approveMorningCandidate(params: ApproveCandidateParams): ApproveCandidateResult {
+  if (params.confirm !== true) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: 'Explicit confirmation (confirm: true) is required before approving a candidate.',
+      blockers: ['Missing explicit confirmation.'],
+    };
+  }
+
+  const resolvedState = path.resolve(params.stateDir);
+  const ledger = new NightwatchLedgerStore(path.join(resolvedState, 'nightwatch-ledger.sqlite'));
+
+  try {
+    const receipt = ledger.getReceiptByRun(params.runId);
+    if (!receipt) {
+      return {
+        ok: false,
+        statusCode: 404,
+        error: `No commit-bound receipt found for runId "${params.runId}".`,
+        blockers: ['Receipt not found.'],
+      };
+    }
+
+    const prCandidate =
+      ledger.listPrCandidates().find((p) => p.runId === params.runId) ??
+      ledger.listPrCandidates().find((p) => p.idempotencyKey === receipt.prIdempotencyKey) ??
+      null;
+
+    const refuse = (
+      reason: string,
+      blockers: readonly string[],
+      observedRemoteHead: string | null = null,
+    ): ApproveCandidateResult => {
+      const decision = ledger.recordHumanDecision({
+        runId: params.runId,
+        receiptId: receipt.receiptId,
+        prIdempotencyKey: prCandidate?.idempotencyKey ?? receipt.prIdempotencyKey,
+        action: 'approve_refused',
+        reason,
+        headCommit: receipt.headCommit,
+        observedRemoteHead,
+        prUrl: prCandidate?.prUrl ?? null,
+        prNumber: prCandidate?.prNumber ?? null,
+        actor: params.actor ?? 'human',
+      });
+      return {
+        ok: false,
+        statusCode: 409,
+        error: reason,
+        blockers,
+        decision,
+      };
+    };
+
+    const blockers = collectApprovePrecheckBlockers({
+      resolvedState,
+      receipt,
+      prCandidate,
+      expectedHeadCommit: params.expectedHeadCommit,
+    });
+    if (blockers.length > 0) {
+      return refuse(blockers.join(' '), blockers);
+    }
+
+    // Live check: confirm PR's current head SHA matches receipt.headCommit (fail closed on stale receipt!)
+    const fetchHead = params.prHeadFetcher ?? fetchGitHubPrHeadState;
+    const remoteState = fetchHead({
+      repoFullName: prCandidate!.repoFullName!,
+      prNumber: prCandidate!.prNumber!,
+      allowedRepos: params.allowedRepos,
+      cwd: params.cwd,
+    });
+
+    if (remoteState.state.toUpperCase() !== 'OPEN') {
+      const msg = `Refused: PR #${remoteState.prNumber} is not OPEN (state=${remoteState.state}).`;
+      return refuse(msg, [msg], remoteState.headRefOid);
+    }
+
+    if (remoteState.headRefOid !== receipt.headCommit) {
+      const msg = `Stale receipt refused: PR #${remoteState.prNumber} current head SHA ${remoteState.headRefOid.slice(0, 12)} does not match receipt head SHA ${receipt.headCommit.slice(0, 12)}. Re-verify before approving.`;
+      return refuse(msg, [msg], remoteState.headRefOid);
+    }
+
+    if (!remoteState.isDraft) {
+      const msg = `PR #${remoteState.prNumber} is already marked ready for review.`;
+      return refuse(msg, [msg], remoteState.headRefOid);
+    }
+
+    const promote = params.promotePr ?? promoteGitHubDraftPrIfReady;
+    const promo = promote({
+      repoFullName: prCandidate!.repoFullName!,
+      prNumber: prCandidate!.prNumber!,
+      readiness: { ready: true, blockers: [] },
+      allowedRepos: params.allowedRepos,
+      cwd: params.cwd,
+    });
+    if (!promo.promoted) {
+      return refuse(promo.reason, [promo.reason], remoteState.headRefOid);
+    }
+
+    ledger.updatePrCandidateEvaluation(prCandidate!.idempotencyKey, {
+      prState: 'ready',
+      sonarStatus: receipt.sonarGate.status,
+    });
+
+    const reasonText =
+      params.note?.trim() ||
+      `Approved via Morning Report: marked draft PR #${remoteState.prNumber} ready for review (never merged).`;
+
+    const decision = ledger.recordHumanDecision({
+      runId: params.runId,
+      receiptId: receipt.receiptId,
+      prIdempotencyKey: prCandidate!.idempotencyKey,
+      action: 'approved',
+      reason: redactSecrets(reasonText),
+      headCommit: receipt.headCommit,
+      observedRemoteHead: remoteState.headRefOid,
+      prUrl: remoteState.prUrl,
+      prNumber: remoteState.prNumber,
+      actor: params.actor ?? 'human',
+    });
+
+    return {
+      ok: true,
+      statusCode: 200,
+      decision,
+      prState: 'ready',
+      prUrl: remoteState.prUrl,
+      prNumber: remoteState.prNumber,
+    };
+  } finally {
+    ledger.close();
+  }
+}
+
+export interface RejectCandidateParams {
+  readonly stateDir: string;
+  readonly runId: string;
+  readonly reason: string;
+  readonly actor?: string;
+}
+
+export type RejectCandidateResult =
+  | {
+      readonly ok: true;
+      readonly statusCode: 200;
+      readonly decision: HumanDecisionAuditRecord;
+      readonly prState: 'draft' | 'ready';
+    }
+  | {
+      readonly ok: false;
+      readonly statusCode: 400 | 404;
+      readonly error: string;
+    };
+
+/**
+ * Controller-only Reject action for the 9 AM Morning Report.
+ * Records the human rejection reason in the SQLite audit ledger; PR stays draft and GitHub is untouched.
+ */
+export function rejectMorningCandidate(params: RejectCandidateParams): RejectCandidateResult {
+  const cleanReason = redactSecrets(params.reason ?? '').trim();
+  if (!cleanReason) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: 'A non-empty rejection reason is required.',
+    };
+  }
+
+  const resolvedState = path.resolve(params.stateDir);
+  const ledger = new NightwatchLedgerStore(path.join(resolvedState, 'nightwatch-ledger.sqlite'));
+
+  try {
+    const receipt = ledger.getReceiptByRun(params.runId) ?? null;
+    const prCandidate =
+      ledger.listPrCandidates().find((p) => p.runId === params.runId) ??
+      (receipt
+        ? ledger.listPrCandidates().find((p) => p.idempotencyKey === receipt.prIdempotencyKey)
+        : undefined) ??
+      null;
+
+    if (!receipt && !prCandidate) {
+      return {
+        ok: false,
+        statusCode: 404,
+        error: `No candidate found for runId "${params.runId}".`,
+      };
+    }
+
+    const decision = ledger.recordHumanDecision({
+      runId: params.runId,
+      receiptId: receipt?.receiptId ?? null,
+      prIdempotencyKey: prCandidate?.idempotencyKey ?? receipt?.prIdempotencyKey ?? null,
+      action: 'rejected',
+      reason: cleanReason,
+      headCommit: receipt?.headCommit ?? prCandidate?.headCommit ?? null,
+      observedRemoteHead: null,
+      prUrl: prCandidate?.prUrl ?? null,
+      prNumber: prCandidate?.prNumber ?? null,
+      actor: params.actor ?? 'human',
+    });
+
+    return {
+      ok: true,
+      statusCode: 200,
+      decision,
+      prState: prCandidate?.prState ?? receipt?.prState ?? 'draft',
+    };
+  } finally {
+    ledger.close();
+  }
+}
+
+/**
+ * Strips absolute local filesystem paths (`stateDir`) before serializing to static export or external API.
+ */
+export function sanitizeMorningReportForExport(data: MorningReportData): MorningReportData {
+  return {
+    ...data,
+    decisionQueue: data.decisionQueue.map((c) => ({
+      ...c,
+      stateDir: '',
+    })),
+  };
+}
