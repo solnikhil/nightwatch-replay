@@ -107,11 +107,8 @@ export class CrewBudget {
     return this.rows().filter((r): r is ReserveRow => r.t === 'reserve' && !settled.has(r.id));
   }
 
-  /** Reserves spend for one session, or says why not. Writes the row before returning ok. */
-  reserve(jobId: string, attempt: number): ReserveResult {
-    const usd = this.capFor(attempt);
-    const nowMs = this.now();
-    const evaluation = evaluateSpendPacing(
+  private pacing(usd: number, nowMs: number) {
+    return evaluateSpendPacing(
       {
         shiftBudgetCapUsd: this.config.nightCapUsd,
         perSessionCapUsd: usd,
@@ -121,6 +118,18 @@ export class CrewBudget {
       this.committedUsd(),
       nowMs,
     );
+  }
+
+  /** True while a full session must wait for its paced slot: a delay, not a refusal. */
+  mustWait(): boolean {
+    return this.pacing(this.capFor(1), this.now()).decision === 'wait_for_pacing';
+  }
+
+  /** Reserves spend for one session, or says why not. Writes the row before returning ok. */
+  reserve(jobId: string, attempt: number): ReserveResult {
+    const usd = this.capFor(attempt);
+    const nowMs = this.now();
+    const evaluation = this.pacing(usd, nowMs);
     if (evaluation.decision !== 'allow') {
       return { ok: false, decision: evaluation.decision, reason: evaluation.reason, waitMs: evaluation.waitMs };
     }

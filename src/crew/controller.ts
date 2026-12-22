@@ -68,8 +68,8 @@ export interface ControllerConfig {
 }
 
 export interface ControllerHandlers {
-  /** One unit of work. Returns true when it did something, false when idle. */
-  step(ctx: StepContext): Promise<boolean>;
+  /** One unit of work. True when it did something, false when idle, 'waiting' when it only waited for work to come. */
+  step(ctx: StepContext): Promise<boolean | 'waiting'>;
   /** Called once when STOP is seen, so the caller can kill the current process tree and release claims. */
   onStop?(reason: StopReason): Promise<void> | void;
   /** Called after every failed step. */
@@ -142,7 +142,7 @@ export async function runController(config: ControllerConfig, handlers: Controll
         reason = 'deadline';
         break;
       }
-      let worked: boolean;
+      let worked: boolean | 'waiting';
       try {
         worked = await handlers.step({
           acceptNewFixerJobs: now() < config.deadlineMs - config.graceMs,
@@ -170,7 +170,7 @@ export async function runController(config: ControllerConfig, handlers: Controll
       }
       steps += 1;
       // An idle step proves nothing about the failing job, so only real work resets the count.
-      if (worked) failures = 0;
+      if (worked === true) failures = 0;
       if (reason !== undefined) break;
       if (!worked) {
         if (config.stopWhenIdle) reason = 'idle_done';

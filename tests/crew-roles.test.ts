@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { runCrew, type CrewConfig } from '../src/crew/crew.js';
 import { fakeTools, readWorld, type FakeOptions } from './crew-fakes.js';
 
-async function run(options: FakeOptions, extra: Partial<CrewConfig> = {}) {
+async function run(options: FakeOptions, extra: Partial<CrewConfig> = {}, seed?: (stateDir: string) => void) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-roles-'));
+  seed?.(path.join(dir, 'state'));
   const tools = fakeTools(dir, options);
   const config: CrewConfig = {
     stateDir: path.join(dir, 'state'),
@@ -63,6 +64,17 @@ describe('crew roles', () => {
     expect(world.calls['gate']).toBe(2);
     expect(report).toContain('sonar_never_analysed');
     expect(Object.values(world.prs)[0]!.ready).toBe(false);
+  });
+
+  it('waits for its paced slot instead of failing the job', async () => {
+    const { world, report } = await run({}, {}, (stateDir) => {
+      // A killed session's reservation: still charged, so the next full session is ahead of the pace.
+      fs.mkdirSync(stateDir, { recursive: true });
+      const row = { t: 'reserve', id: 'dead', jobId: 'other', attempt: 1, usd: 2, at: new Date().toISOString() };
+      fs.writeFileSync(path.join(stateDir, 'budget.jsonl'), `${JSON.stringify(row)}\n`);
+    });
+    expect(world.calls['tirion']).toBe(1);
+    expect(report).toContain('pr_ready');
   });
 
   it('never claims public tests passed when none ran', async () => {
