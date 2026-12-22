@@ -1,0 +1,139 @@
+/**
+ * Crew budget: a reservation row is written (and flushed) before a paid session starts, and settled after.
+ * A reservation with no settle row (the process was killed) stays charged at its full amount, so dying can never
+ * bypass the cap. A crash retry is a new reservation inside the same nightly cap. Appends only.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { evaluateSpendPacing, type PacingDecisionKind } from '../spend-pacing.js';
+
+export interface BudgetConfig {
+  readonly nightCapUsd: number;
+  readonly perJobCapUsd: number;
+  /** Fraction of the per-job cap given to the one allowed retry. Default 0.5. */
+  readonly retryFraction?: number;
+  readonly startedAtMs: number;
+  readonly durationMs: number;
+  readonly now?: () => number;
+}
+
+interface ReserveRow {
+  readonly t: 'reserve';
+  readonly id: string;
+  readonly jobId: string;
+  readonly attempt: number;
+  readonly usd: number;
+  readonly at: string;
+}
+interface SettleRow {
+  readonly t: 'settle';
+  readonly id: string;
+  readonly usd: number;
+  readonly at: string;
+}
+export type BudgetRow = ReserveRow | SettleRow;
+
+export type ReserveResult =
+  | { readonly ok: true; readonly id: string; readonly usd: number }
+  | {
+      readonly ok: false;
+      readonly decision: PacingDecisionKind | 'invalid';
+      readonly reason: string;
+      readonly waitMs: number;
+    };
+
+export class CrewBudget {
+  private readonly now: () => number;
+
+  constructor(
+    readonly file: string,
+    private readonly config: BudgetConfig,
+  ) {
+    if (!(config.nightCapUsd > 0) || !(config.perJobCapUsd > 0)) throw new Error('budget caps must be > 0');
+    this.now = config.now ?? Date.now;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+  }
+
+  /** Cap for one session: the per-job cap, or the retry fraction of it for attempt 2. */
+  capFor(attempt: number): number {
+    return attempt <= 1 ? this.config.perJobCapUsd : this.config.perJobCapUsd * (this.config.retryFraction ?? 0.5);
+  }
+
+  rows(): BudgetRow[] {
+    if (!fs.existsSync(this.file)) return [];
+    const rows: BudgetRow[] = [];
+    for (const line of fs.readFileSync(this.file, 'utf8').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const row = JSON.parse(line) as BudgetRow;
+        if ((row.t === 'reserve' || row.t === 'settle') && typeof row.id === 'string' && Number.isFinite(row.usd)) {
+          rows.push(row);
+        }
+      } catch {
+        // A torn last line from a kill is skipped; nothing before it is lost.
+      }
+    }
+    return rows;
+  }
+
+  /** Settled spend plus every unsettled reservation at its full amount. */
+  committedUsd(): number {
+    const settled = new Map<string, number>();
+    for (const row of this.rows()) if (row.t === 'settle' && !settled.has(row.id)) settled.set(row.id, row.usd);
+    let total = 0;
+    for (const row of this.rows()) if (row.t === 'reserve') total += settled.get(row.id) ?? row.usd;
+    return Number(total.toFixed(6));
+  }
+
+  /** Reservations with no settle row: sessions whose spend is unknown. */
+  unsettled(): ReserveRow[] {
+    const settled = new Set(this.rows().filter((r) => r.t === 'settle').map((r) => r.id));
+    return this.rows().filter((r): r is ReserveRow => r.t === 'reserve' && !settled.has(r.id));
+  }
+
+  /** Reserves spend for one session, or says why not. Writes the row before returning ok. */
+  reserve(jobId: string, attempt: number): ReserveResult {
+    const usd = this.capFor(attempt);
+    const nowMs = this.now();
+    const evaluation = evaluateSpendPacing(
+      {
+        shiftBudgetCapUsd: this.config.nightCapUsd,
+        perSessionCapUsd: usd,
+        shiftStartedAtMs: this.config.startedAtMs,
+        shiftDurationMs: this.config.durationMs,
+      },
+      this.committedUsd(),
+      nowMs,
+    );
+    if (evaluation.decision !== 'allow') {
+      return { ok: false, decision: evaluation.decision, reason: evaluation.reason, waitMs: evaluation.waitMs };
+    }
+    const id = `rsv-${jobId}-a${attempt}-${nowMs.toString(36)}-${this.rows().length}`;
+    this.append({ t: 'reserve', id, jobId, attempt, usd, at: new Date(nowMs).toISOString() });
+    return { ok: true, id, usd };
+  }
+
+  /** Records what a session really cost. The first settle row for a reservation wins. */
+  settle(reservationId: string, actualUsd: number): void {
+    if (!Number.isFinite(actualUsd) || actualUsd < 0) throw new Error('actual spend must be a number >= 0');
+    if (!this.rows().some((r) => r.t === 'reserve' && r.id === reservationId)) {
+      throw new Error(`unknown reservation ${reservationId}`);
+    }
+    this.append({ t: 'settle', id: reservationId, usd: actualUsd, at: new Date(this.now()).toISOString() });
+  }
+
+  /** True once the night cap leaves no room for even a retry-sized session. */
+  exhausted(): boolean {
+    return this.config.nightCapUsd - this.committedUsd() < this.capFor(2);
+  }
+
+  private append(row: BudgetRow): void {
+    const fd = fs.openSync(this.file, 'a');
+    try {
+      fs.writeSync(fd, `${JSON.stringify(row)}\n`);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+}
