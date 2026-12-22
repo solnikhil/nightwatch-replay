@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { classifySonarWait, describeRun, type SonarWaitOutcome } from '../honest.js';
-import type { CrewMessage } from '../messages.js';
+import type { CrewMessage, TestRun } from '../messages.js';
 import { jobRecord, record, recorded, type JobRecord, type Outgoing, type RoleContext, type VerifiedMessage } from './role.js';
 
 export type GateResult = Parameters<typeof classifySonarWait>[0] & { readonly evaluationSequence?: number };
@@ -103,6 +103,13 @@ export function prBody(job: JobRecord, message: VerifiedMessage, sonar: string):
     `${job.finding.title} (${job.finding.ruleId}, ${job.finding.file})`,
     '',
     `- evidence: ${String(message.evidence['evidenceKind'] ?? job.finding.evidenceKind)} (from ${String(message.evidence['provenance'] ?? job.finding.provenance)})`,
+    ...(typeof message.evidence['staticMethod'] === 'string' ? [
+      `- method: ${message.evidence['staticMethod']} (not a behavioral replay)`,
+      `- type resolution: ${String(message.evidence['typeResolution'] ?? 'not recorded')}`,
+      `- TypeScript comparison: ${String((message.evidence['typeScriptCheck'] as TestRun | undefined)?.outcome ?? 'not recorded')}`,
+    ] : []),
+    ...(typeof message.evidence['rejectionBehavior'] === 'string' ? [`- ${message.evidence['rejectionBehavior']}`] : []),
+    ...(typeof message.evidence['timingReview'] === 'string' ? [`- ${message.evidence['timingReview']}`] : []),
     `- ${publicLine}`,
     `- ${describeRun('additive tests', message.additiveTests)}`,
     `- SonarQube: ${sonar}`,
