@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runCrewShift } from './crew/tools/shift.js';
 import { runDriftCommand } from './drift-command.js';
 import { runBehavioralE2eReplay } from './e2e-replay.js';
 import { inferLegacyEvidenceKind } from './evidence-freezer.js';
@@ -656,6 +657,44 @@ Commands:
       : undefined;
     const laneScheduleRaw = strFlag(flags, 'lane-schedule');
     const laneSchedule = laneScheduleRaw === 'priority' ? 'priority' : 'interleaved';
+
+    if (flags['crew']) {
+      // The crew Publisher writes (push, PR body, ready); refuse rather than ignore a read-only request.
+      if (flags['github-reconcile-only']) throw new Error('--github-reconcile-only is not supported with --crew');
+      const crew = await runCrewShift({
+        repoRoot,
+        stateDir,
+        duration,
+        budgetUsd,
+        shiftId: strFlag(flags, 'shift-id'),
+        perSessionCapUsd: numFlag(flags, 'per-session-cap-usd'),
+        maxTasks: numFlag(flags, 'max-tasks'),
+        maxModelRequests: numFlag(flags, 'max-model-requests'),
+        attemptTimeoutSec: numFlag(flags, 'attempt-timeout-sec'),
+        stopFilePath: strFlag(flags, 'stop-file'),
+        publishMode,
+        githubPublishRepo: publishMode === 'local' ? undefined : githubRepo,
+        githubBaseBranch: strFlag(flags, 'github-base'),
+        sonarHostUrl: strFlag(flags, 'sonar-host'),
+        sonarProjectKey: strFlag(flags, 'sonar-project'),
+        sonarBranch: strFlag(flags, 'sonar-branch'),
+        scoutRankingPath: strFlag(flags, 'scout-ranking'),
+        sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
+        sonarPollIntervalMs: numFlag(flags, 'sonar-poll-interval-ms'),
+        tirionModel: strFlag(flags, 'tirion-model'),
+        tirionProviderProfile: strFlag(flags, 'tirion-provider-profile'),
+        repairDriver,
+        allowFixtureSmokeMode: Boolean(flags['allow-fixture-smoke']),
+        lanes,
+        flakySuites,
+        flakyRuns: numFlag(flags, 'flaky-runs'),
+        flakyCandidateRuns: numFlag(flags, 'flaky-candidate-runs'),
+        preferredSonarRule: strFlag(flags, 'preferred-rule'),
+        preferredTargetFile: strFlag(flags, 'preferred-file'),
+      });
+      console.log(JSON.stringify(crew, null, 2));
+      return;
+    }
 
     const result = await runOvernightShift({
       repoRoot,
