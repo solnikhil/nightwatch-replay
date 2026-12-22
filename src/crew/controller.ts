@@ -20,7 +20,35 @@ export interface StepContext {
   sleep(ms: number): Promise<boolean>;
 }
 
+export const DEFAULT_MAX_CONSECUTIVE_FAILURES = 10;
+
+/** Thrown by `step` so the controller can say which role and job failed. */
+export class StepFailure extends Error {
+  constructor(
+    readonly role: string,
+    readonly jobId: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'StepFailure';
+  }
+}
+
+export interface StepError {
+  readonly role: string;
+  readonly jobId: string;
+  readonly message: string;
+  /** Failures in a row, this one included. */
+  readonly consecutive: number;
+  /** True when this failure reached the limit and the run is ending; mark the job as needing a person. */
+  readonly giveUp: boolean;
+}
+
 export interface ControllerConfig {
+  /** Failures in a row before the run stops. Default 10. */
+  readonly maxConsecutiveFailures?: number;
+  /** First back-off after a failed step; doubles per consecutive failure, at most 60 s. Default 1 s. */
+  readonly errorBackoffMs?: number;
   readonly stateDir: string;
   readonly owner: string;
   /** Epoch ms after which the run ends. */
@@ -44,6 +72,8 @@ export interface ControllerHandlers {
   step(ctx: StepContext): Promise<boolean>;
   /** Called once when STOP is seen, so the caller can kill the current process tree and release claims. */
   onStop?(reason: StopReason): Promise<void> | void;
+  /** Called after every failed step. */
+  onStepError?(failure: StepError): Promise<void> | void;
   /** The Reporter. Always runs, once, after the loop ends. */
   finish(reason: StopReason): Promise<void> | void;
 }
@@ -72,6 +102,8 @@ export async function runController(config: ControllerConfig, handlers: Controll
   let reason: StopReason | undefined;
   let steps = 0;
   let error: string | undefined;
+  let failures = 0;
+  const maxFailures = config.maxConsecutiveFailures ?? DEFAULT_MAX_CONSECUTIVE_FAILURES;
 
   const heartbeat = setInterval(() => {
     if (!lease.renew()) {
@@ -119,10 +151,26 @@ export async function runController(config: ControllerConfig, handlers: Controll
         });
       } catch (caught) {
         error = caught instanceof Error ? caught.message : String(caught);
-        reason = 'step_error';
-        break;
+        failures += 1;
+        const role = caught instanceof StepFailure ? caught.role : 'controller';
+        const jobId = caught instanceof StepFailure ? caught.jobId : '-';
+        const giveUp = failures >= maxFailures;
+        log?.write(role, jobId, 'step_failed', `${failures}/${maxFailures}: ${error}`);
+        try {
+          await handlers.onStepError?.({ role, jobId, message: error, consecutive: failures, giveUp });
+        } catch (hookError) {
+          log?.write('controller', jobId, 'step_error_hook_failed', String(hookError));
+        }
+        if (giveUp) {
+          reason = 'step_error';
+          break;
+        }
+        await sleep(Math.min(60_000, (config.errorBackoffMs ?? 1_000) * 2 ** (failures - 1)));
+        continue;
       }
       steps += 1;
+      // An idle step proves nothing about the failing job, so only real work resets the count.
+      if (worked) failures = 0;
       if (reason !== undefined) break;
       if (!worked) {
         if (config.stopWhenIdle) reason = 'idle_done';
