@@ -62,7 +62,8 @@ export type CrewMessage =
       additiveTests: TestRun;
     })
   | (MessageBase & { kind: 'rejected'; reason: string })
-  | (MessageBase & { kind: 'pr_ready'; pr: number; commit: string })
+  /** `draft`: passed everything, but the run was not allowed to mark it ready. */
+  | (MessageBase & { kind: 'pr_ready'; pr: number; commit: string; draft?: boolean })
   | (MessageBase & { kind: 'pr_blocked'; pr: number; commit: string; reason: string })
   | (MessageBase & { kind: 'recheck'; pr: number })
   | (MessageBase & { kind: 'flaky_rerun'; pr: number })

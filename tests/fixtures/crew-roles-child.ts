@@ -17,6 +17,7 @@ await runCrew(
     heartbeatMs: 300,
     claimLeaseMs: 1500,
     nightCapUsd: 10,
+    allowPromoteReady: true,
     perJobCapUsd: 2,
     maxJobs: 1,
   },

@@ -125,7 +125,10 @@ export async function handle(message: CrewMessage, context: Context): Promise<Ou
 }
 
 /** One gate check for one due wait. */
-export async function poll(wait: PrWait, context: Context & { readonly policy: SonarWaitPolicy }): Promise<Outgoing[]> {
+export async function poll(
+  wait: PrWait,
+  context: Context & { readonly policy: SonarWaitPolicy; readonly allowPromoteReady?: boolean },
+): Promise<Outgoing[]> {
   const { message, pr, firstPollAt } = wait;
   const { jobId, commit, attempt } = message;
   const result = await context.tools.gate(pr, commit, context.signal);
@@ -143,12 +146,13 @@ export async function poll(wait: PrWait, context: Context & { readonly policy: S
   const testsPassed = message.publicTests.outcome === 'pass';
   let out: Outgoing[];
   if (sonar === 'passed' && testsPassed) {
-    await context.tools.markReady(pr, commit);
+    const draft = context.allowPromoteReady !== true;
+    if (!draft) await context.tools.markReady(pr, commit);
     out = [
       {
         to: 'watcher',
-        message: { kind: 'pr_ready', jobId, attempt, commit, pr },
-        why: 'SonarQube gate passed and public tests passed',
+        message: { kind: 'pr_ready', jobId, attempt, commit, pr, ...(draft ? { draft } : {}) },
+        why: draft ? 'ready for review, left as draft' : 'SonarQube gate passed and public tests passed',
       },
     ];
   } else {
