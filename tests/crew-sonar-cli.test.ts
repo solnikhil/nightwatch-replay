@@ -56,6 +56,17 @@ it('uses the shared default host and controller credentials when shift argv omit
   expect(calls).toContain('https://sonarcloud.io/api/qualitygates/project_status?projectKey=fixture&pullRequest=33');
 });
 
+it('refuses a GitHub shift before creating state when the PR gate denies access', async () => {
+  const { runCrewShift: run } = await vi.importActual<typeof import('../src/crew/tools/shift.js')>('../src/crew/tools/shift.js');
+  const root = temp();
+  const stateDir = path.join(root, 'state');
+  await expect(run({ repoRoot: root, stateDir, duration: '1h', budgetUsd: 1,
+    publishMode: 'github', githubPublishRepo: 'solnikhil/umami', sonarProbePr: '33',
+    fetchImpl: async () => new Response(null, { status: 403 }),
+  })).rejects.toThrow(/working SonarQube PR gate access: .*HTTP 403/);
+  expect(fs.existsSync(stateDir)).toBe(false);
+});
+
 it('retries an unreadable gate and only a valid response supplies a verdict', async () => {
   const answers = [() => { throw new Error('network down'); }, () => Response.json({}),
     () => new Response(null, { status: 403 }), () => Response.json({ projectStatus: { status: 'NONE' } })];

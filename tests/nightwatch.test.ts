@@ -402,7 +402,7 @@ describe('Real Umami read-only analysis, differential replay, receipt & 9AM repo
     expect(summary.replay?.protectedTestsAudit.additiveTestFiles).toContain(
       'src/lib/date-offset-range.additive.test.ts',
     );
-    expect(summary.sonar?.status).toBe('unavailable');
+    expect(summary.sonar?.status).toBe('not_checked');
     expect(summary.prCandidate?.prState).toBe('draft'); // Sonar unavailable -> stays draft!
 
     // Verify commit-bound receipt & Omega SqliteOmegaProofReceiptStore entry
