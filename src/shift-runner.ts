@@ -30,6 +30,7 @@ import type {
   FindingSource,
   PipelineConfig,
   PipelineRunSummary,
+  PublishTargetMode,
   ShiftHeartbeatRecord,
   ShiftPhase,
   ShiftRunRecord,
@@ -59,6 +60,7 @@ export interface ShiftConfig {
   readonly heartbeatIntervalMs?: number;
   readonly stopFilePath?: string;
   readonly findingSource?: FindingSource;
+  readonly publishMode?: PublishTargetMode;
   readonly sonarHostUrl?: string;
   readonly sonarProjectKey?: string;
   readonly sonarBranch?: string;
@@ -585,6 +587,8 @@ function buildBasePipelineConfig(
   const perTaskBudgetCap = Number(
     (rt.shift.perSessionCapUsd * Math.max(1, maxAttempts)).toFixed(6),
   );
+  const isLocalPublish = rt.config.publishMode === 'local';
+  const effectiveGithubRepo = isLocalPublish ? undefined : rt.config.githubPublishRepo;
   return {
     repoRoot: rt.repoRoot,
     stateDir: rt.stateDir,
@@ -598,16 +602,17 @@ function buildBasePipelineConfig(
     tirionProviderProfile: rt.config.tirionProviderProfile ?? 'claude_code',
     repairDriver: rt.config.repairDriver ?? 'tirion',
     findingSource: rt.config.findingSource ?? 'sonarcloud',
+    publishMode: rt.config.publishMode,
     sonarHostUrl: rt.config.sonarHostUrl ?? 'https://sonarcloud.io',
     sonarProjectKey: rt.config.sonarProjectKey ?? 'solnikhil_umami',
     sonarBranch: rt.config.sonarBranch ?? 'master',
     sonarToken: rt.config.sonarToken,
-    githubPublishRepo: rt.config.githubPublishRepo,
+    githubPublishRepo: effectiveGithubRepo,
     githubBaseBranch: rt.config.githubBaseBranch ?? 'master',
     sonarPollAttempts: rt.config.sonarPollAttempts ?? 8,
     sonarPollIntervalMs: rt.config.sonarPollIntervalMs ?? 12_000,
     sonarInitialDelayMs:
-      rt.config.sonarInitialDelayMs ?? (rt.config.githubPublishRepo ? 15_000 : 0),
+      rt.config.sonarInitialDelayMs ?? (effectiveGithubRepo ? 15_000 : 0),
     preferredSonarRule: rt.config.preferredSonarRule,
     preferredTargetFile: rt.config.preferredTargetFile,
     fetchImpl: rt.config.fetchImpl,
@@ -862,7 +867,7 @@ async function loadScoutCandidates(rt: ShiftRuntime): Promise<{
 }
 
 function fetchOpenPrsSafely(rt: ShiftRuntime): OpenGitHubPrInfo[] {
-  if (!rt.config.githubPublishRepo) return [];
+  if (rt.config.publishMode === 'local' || !rt.config.githubPublishRepo) return [];
   try {
     if (rt.config.openPrsLoader) {
       return [...rt.config.openPrsLoader(rt.config.githubPublishRepo)];

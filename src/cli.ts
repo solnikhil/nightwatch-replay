@@ -1,16 +1,33 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runBehavioralE2eReplay } from './e2e-replay.js';
+import { inferLegacyEvidenceKind } from './evidence-freezer.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
 import { exportMorningReportArtifacts } from './morning-report-html.js';
 import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { runNightwatchPipeline } from './pipeline.js';
+import { formatPreflightReportText, runPreflightChecks } from './preflight.js';
+import {
+  captureRecoverySnapshot,
+  renderRecoveryProofMarkdown,
+  runAutomatedRecoveryProof,
+  verifyPostRecoveryInvariants,
+  type RecoverySnapshot,
+} from './recovery-proof.js';
 import { replayStoredRun, startReportServer } from './report-server.js';
 import { runOvernightShift } from './shift-runner.js';
 import { fetchSonarOpenIssues, rankAllSonarIssues } from './sonar-scout.js';
-import type { PipelineStage } from './types.js';
+import type { PipelineStage, PublishTargetMode } from './types.js';
 
-function parseArgs(argv: string[]): { command: string; flags: Record<string, string | boolean> } {
+function parseArgs(argv: string[]): {
+  command: string;
+  positionals: string[];
+  flags: Record<string, string | boolean>;
+} {
   const [command = 'help', ...rest] = argv;
+  const positionals: string[] = [];
   const flags: Record<string, string | boolean> = {};
   for (let i = 0; i < rest.length; i++) {
     const token = rest[i];
@@ -23,9 +40,11 @@ function parseArgs(argv: string[]): { command: string; flags: Record<string, str
       } else {
         flags[key] = true;
       }
+    } else {
+      positionals.push(token);
     }
   }
-  return { command, flags };
+  return { command, positionals, flags };
 }
 
 function strFlag(flags: Record<string, string | boolean>, name: string): string | undefined {
@@ -40,38 +59,240 @@ function numFlag(flags: Record<string, string | boolean>, name: string): number 
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+function parsePublishModeFlag(
+  flags: Record<string, string | boolean>,
+  githubRepo?: string,
+): PublishTargetMode | undefined {
+  const raw = strFlag(flags, 'publish');
+  if (raw === undefined) return undefined;
+  if (raw !== 'local' && raw !== 'github') {
+    throw new Error(`Invalid --publish value "${raw}" (expected "local" or "github").`);
+  }
+  if (raw === 'github' && !githubRepo) {
+    throw new Error('--publish github requires --github-repo <owner/repo>.');
+  }
+  return raw;
+}
+
+function buildShiftArgsForRecoveryProof(flags: Record<string, string | boolean>): string[] {
+  const passThroughStringFlags = [
+    'repo',
+    'state-dir',
+    'duration',
+    'budget-usd',
+    'per-session-cap-usd',
+    'max-attempts-per-turn',
+    'max-task-failures',
+    'task-timeout-sec',
+    'attempt-timeout-sec',
+    'max-model-requests',
+    'backoff-base-ms',
+    'backoff-max-ms',
+    'heartbeat-interval-ms',
+    'stop-file',
+    'shift-id',
+    'max-tasks',
+    'source',
+    'publish',
+    'sonar-host',
+    'sonar-project',
+    'sonar-branch',
+    'scout-ranking',
+    'github-repo',
+    'github-base',
+    'sonar-poll-attempts',
+    'sonar-poll-interval-ms',
+    'sonar-initial-delay-ms',
+    'tirion-model',
+    'tirion-provider-profile',
+    'preferred-rule',
+    'preferred-file',
+  ];
+  const args: string[] = [];
+  for (const key of passThroughStringFlags) {
+    const val = strFlag(flags, key);
+    if (val !== undefined) {
+      args.push(`--${key}`, val);
+    }
+  }
+  return args;
+}
+
+async function handleRecoveryProofCommand(
+  positionals: readonly string[],
+  flags: Record<string, string | boolean>,
+): Promise<void> {
+  const sub = positionals[0] ?? 'run';
+  const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch-shift');
+  const githubRepo = strFlag(flags, 'publish') === 'local' ? undefined : strFlag(flags, 'github-repo');
+
+  if (sub === 'snapshot') {
+    const snap = await captureRecoverySnapshot({
+      stateDir,
+      phase: 'pre_kill',
+      controllerPid: numFlag(flags, 'controller-pid') ?? null,
+      githubPublishRepo: githubRepo,
+    });
+    const outPath = strFlag(flags, 'out');
+    if (outPath) {
+      fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
+      fs.writeFileSync(path.resolve(outPath), `${JSON.stringify(snap, null, 2)}\n`, 'utf8');
+    }
+    console.log(JSON.stringify(snap, null, 2));
+    return;
+  }
+
+  if (sub === 'verify') {
+    const prePath = strFlag(flags, 'pre-snapshot');
+    if (!prePath) {
+      throw new Error('recovery-proof verify requires --pre-snapshot <path>');
+    }
+    const preKill = JSON.parse(fs.readFileSync(path.resolve(prePath), 'utf8')) as RecoverySnapshot;
+    const postKillPath = strFlag(flags, 'post-kill-snapshot');
+    const postKill = postKillPath
+      ? (JSON.parse(fs.readFileSync(path.resolve(postKillPath), 'utf8')) as RecoverySnapshot)
+      : null;
+    const postRecovery = await captureRecoverySnapshot({
+      stateDir,
+      phase: 'post_recovery',
+      githubPublishRepo: githubRepo,
+    });
+    const mode = strFlag(flags, 'mode') === 'automated_taskkill' ? 'automated_taskkill' : 'manual_reboot';
+    const proof = verifyPostRecoveryInvariants({
+      mode,
+      preKill,
+      postKill,
+      postRecovery,
+    });
+    const outPath = strFlag(flags, 'out');
+    if (outPath) {
+      fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
+      fs.writeFileSync(path.resolve(outPath), `${JSON.stringify(proof, null, 2)}\n`, 'utf8');
+    }
+    const mdOutPath = strFlag(flags, 'md-out');
+    if (mdOutPath) {
+      fs.mkdirSync(path.dirname(path.resolve(mdOutPath)), { recursive: true });
+      fs.writeFileSync(path.resolve(mdOutPath), renderRecoveryProofMarkdown(proof), 'utf8');
+    }
+    console.log(JSON.stringify(proof, null, 2));
+    if (!proof.passed) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (sub === 'run') {
+    const cliEntryPath = fileURLToPath(import.meta.url);
+    const shiftCliArgs = buildShiftArgsForRecoveryProof(flags);
+    const proof = await runAutomatedRecoveryProof({
+      cliEntryPath,
+      stateDir,
+      shiftCliArgs,
+      githubPublishRepo: githubRepo,
+      minKillDelaySec: numFlag(flags, 'min-kill-delay-sec'),
+      maxKillDelaySec: numFlag(flags, 'max-kill-delay-sec'),
+      waitForActiveWorkerTimeoutSec: numFlag(flags, 'wait-active-timeout-sec'),
+      restartDelayMs: numFlag(flags, 'restart-delay-ms'),
+    });
+    console.log(JSON.stringify(proof, null, 2));
+    if (!proof.passed) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  throw new Error(`Unknown recovery-proof subcommand: ${sub} (expected run|snapshot|verify)`);
+}
+
 async function main(): Promise<void> {
-  const { command, flags } = parseArgs(process.argv.slice(2));
+  const { command, positionals, flags } = parseArgs(process.argv.slice(2));
 
   if (command === 'help' || command === '--help' || command === '-h') {
     console.log(`Nightwatch Replay CLI
 
 Commands:
-  run      --repo <path> --state-dir <path> [--run-id <id>] [--driver tirion|deterministic_test_patch]
-           [--max-budget-usd 1.0] [--max-attempts 2] [--max-model-requests 12] [--timeout-sec 120]
-           [--tirion-model claude-haiku-4-5-20251001] [--stop-after <stage>]
-           [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
-           [--github-repo <owner/repo>] [--github-base <branch>] [--github-reconcile-only] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
-           [--preferred-rule <ruleId>] [--preferred-file <path>] [--allow-promote-ready]
-  resume   --repo <path> --state-dir <path> --run-id <id> [--driver tirion|deterministic_test_patch]
-           [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
-           [--github-repo <owner/repo>] [--github-base <branch>] [--github-reconcile-only] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
-           [--preferred-rule <ruleId>] [--preferred-file <path>] [--allow-promote-ready]
-  replay   --state-dir <path> --run-id <id>
-  inspect  --state-dir <path> --run-id <id>
-  scout    --repo <path> [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
-  shift    --repo <path> --state-dir <path> --duration <1h|30m|...> --budget-usd <usd>
-           [--per-session-cap-usd 0.35] [--max-attempts-per-turn 1] [--max-task-failures 2]
-           [--task-timeout-sec 420] [--attempt-timeout-sec 120] [--max-model-requests 12]
-           [--backoff-base-ms 15000] [--backoff-max-ms 300000] [--heartbeat-interval-ms 15000]
-           [--stop-file <path>] [--shift-id <id>] [--max-tasks <n>]
-           [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
-           [--scout-ranking <path>] [--github-repo <owner/repo>] [--github-base <branch>]
-           [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>] [--sonar-initial-delay-ms <ms>]
-           [--tirion-model claude-haiku-4-5-20251001] [--driver tirion|deterministic_test_patch]
-  morning  --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>] [--out <htmlPath>] [--json-out <jsonPath>] [--shift-cap-usd <usd>]
-  serve    --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>] [--shift-cap-usd <usd>] [--port 4319]
+  run            --repo <path> --state-dir <path> [--run-id <id>] [--driver tirion|deterministic_test_patch]
+                 [--max-budget-usd 1.0] [--max-attempts 2] [--max-model-requests 12] [--timeout-sec 120]
+                 [--tirion-model claude-haiku-4-5-20251001] [--stop-after <stage>]
+                 [--source sonarcloud|local_static] [--publish local|github]
+                 [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
+                 [--github-repo <owner/repo>] [--github-base <branch>] [--github-reconcile-only]
+                 [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
+                 [--preferred-rule <ruleId>] [--preferred-file <path>] [--allow-promote-ready]
+  resume         --repo <path> --state-dir <path> --run-id <id> [same options as run]
+  replay         --state-dir <path> --run-id <id>
+  inspect        --state-dir <path> [--run-id <id>]
+  scout          --repo <path> [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
+  preflight      --repo <path> --state-dir <path> [--duration 6h] [--budget-usd 8] [--per-session-cap-usd 0.35]
+                 [--publish local|github] [--github-repo <owner/repo>] [--sonar-host <url>]
+                 [--sonar-project <key>] [--sonar-branch <branch>] [--tirion-provider-profile claude_code]
+                 [--allow-existing-state] [--json]
+  e2e            [--repo <path>] [--out-dir <path>] [--skip-live-sonar]
+  recovery-proof <run|snapshot|verify> --state-dir <path> [shift or verification options]
+  shift          --repo <path> --state-dir <path> --duration <1h|30m|...> --budget-usd <usd>
+                 [--per-session-cap-usd 0.35] [--publish local|github] [--max-attempts-per-turn 1]
+                 [--max-task-failures 2] [--task-timeout-sec 420] [--attempt-timeout-sec 120]
+                 [--max-model-requests 12] [--backoff-base-ms 15000] [--backoff-max-ms 300000]
+                 [--heartbeat-interval-ms 15000] [--stop-file <path>] [--shift-id <id>] [--max-tasks <n>]
+                 [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>]
+                 [--sonar-branch <branch>] [--scout-ranking <path>] [--github-repo <owner/repo>]
+                 [--github-base <branch>] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
+                 [--sonar-initial-delay-ms <ms>] [--tirion-model claude-haiku-4-5-20251001]
+  morning        --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>]
+                 [--out <htmlPath>] [--json-out <jsonPath>] [--shift-cap-usd <usd>]
+  serve          --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>]
+                 [--shift-cap-usd <usd>] [--port 4319]
 `);
+    return;
+  }
+
+  if (command === 'preflight') {
+    const repoRoot = strFlag(flags, 'repo') ?? path.resolve(process.cwd(), '..', 'umami-reference');
+    const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch-overnight');
+    const githubRepo = strFlag(flags, 'github-repo');
+    const publishMode = parsePublishModeFlag(flags, githubRepo);
+    const report = await runPreflightChecks({
+      repoRoot,
+      stateDir,
+      duration: strFlag(flags, 'duration') ?? '6h',
+      budgetUsd: numFlag(flags, 'budget-usd') ?? 8.0,
+      perSessionCapUsd: numFlag(flags, 'per-session-cap-usd') ?? 0.35,
+      tirionProviderProfile: strFlag(flags, 'tirion-provider-profile') ?? 'claude_code',
+      sonarHostUrl: strFlag(flags, 'sonar-host') ?? 'https://sonarcloud.io',
+      sonarProjectKey: strFlag(flags, 'sonar-project') ?? 'solnikhil_umami',
+      sonarBranch: strFlag(flags, 'sonar-branch') ?? 'master',
+      publishMode,
+      githubPublishRepo: githubRepo,
+      allowExistingStateDir: Boolean(flags['allow-existing-state']),
+    });
+    if (flags['json']) {
+      console.log(JSON.stringify(report, null, 2));
+    } else {
+      console.log(formatPreflightReportText(report));
+    }
+    if (!report.ready) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (command === 'e2e') {
+    const repoRoot = strFlag(flags, 'repo') ?? path.resolve(process.cwd(), '..', 'umami-reference');
+    const summary = await runBehavioralE2eReplay({
+      repoRoot,
+      projectRoot: process.cwd(),
+      workStateDir: strFlag(flags, 'out-dir'),
+      skipLiveSonar: Boolean(flags['skip-live-sonar']),
+    });
+    console.log(JSON.stringify(summary, null, 2));
+    if (!summary.passed) {
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (command === 'recovery-proof') {
+    await handleRecoveryProofCommand(positionals, flags);
     return;
   }
 
@@ -107,6 +328,9 @@ Commands:
       throw new Error('resume requires --run-id <id>');
     }
 
+    const githubRepo = strFlag(flags, 'github-repo');
+    const publishMode = parsePublishModeFlag(flags, githubRepo);
+
     const driverRaw = strFlag(flags, 'driver');
     const repairDriver =
       driverRaw === 'deterministic_test_patch' ? 'deterministic_test_patch' : 'tirion';
@@ -131,10 +355,11 @@ Commands:
       stopAfterStage: strFlag(flags, 'stop-after') as PipelineStage | undefined,
       stageDelayMs,
       findingSource: strFlag(flags, 'source') as 'sonarcloud' | 'local_static' | undefined,
+      publishMode,
       sonarHostUrl: strFlag(flags, 'sonar-host'),
       sonarProjectKey: strFlag(flags, 'sonar-project'),
       sonarBranch: strFlag(flags, 'sonar-branch'),
-      githubPublishRepo: strFlag(flags, 'github-repo'),
+      githubPublishRepo: publishMode === 'local' ? undefined : githubRepo,
       githubBaseBranch: strFlag(flags, 'github-base'),
       githubReconcileOnly: Boolean(flags['github-reconcile-only']),
       sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
@@ -143,6 +368,14 @@ Commands:
       preferredTargetFile: strFlag(flags, 'preferred-file'),
       allowPromoteReady: Boolean(flags['allow-promote-ready']),
     });
+
+    const min = summary.evidence?.minimization;
+    const minStatus = min ? (min.status ?? (min.strategy === 'not_applicable' ? 'not_applicable' : 'minimized')) : null;
+    const evidenceKind =
+      summary.receipt?.evidenceKind ??
+      summary.replay?.evidenceKind ??
+      summary.evidence?.evidenceKind ??
+      null;
 
     console.log(
       JSON.stringify(
@@ -154,7 +387,9 @@ Commands:
           completedStages: summary.completedStages,
           baseCommit: summary.analysis?.baseCommit,
           headCommit: summary.repair?.headCommit,
+          evidenceKind,
           differentialVerdict: summary.replay?.differentialVerdict,
+          baseReproducedDefect: summary.receipt?.baseReproducedDefect ?? null,
           sonarStatus: summary.sonar?.status,
           prState: summary.prCandidate?.prState,
           prCreatedNew: summary.prCandidate?.createdNew,
@@ -166,7 +401,8 @@ Commands:
           findingId: summary.analysis?.selectedFinding.findingId,
           ruleId: summary.analysis?.selectedFinding.ruleId,
           sonarIssueKey: summary.analysis?.selectedFinding.sonarIssueKey,
-          minimizationMinimalInput: summary.evidence?.minimization?.minimalInput,
+          minimizationStatus: minStatus,
+          minimizationMinimalInput: minStatus === 'minimized' ? min?.minimalInput ?? null : null,
           publishMode: summary.prCandidate?.publishMode,
           prNumber: summary.prCandidate?.prNumber,
           prUrl: summary.prCandidate?.prUrl,
@@ -218,9 +454,14 @@ Commands:
               receipts: receipts.map((r) => ({
                 runId: r.runId,
                 receiptId: r.receiptId,
+                evidenceKind: inferLegacyEvidenceKind({
+                  evidenceKind: r.evidenceKind,
+                  findingId: r.findingId,
+                }),
                 baseCommit: r.baseCommit,
                 headCommit: r.headCommit,
                 verdict: r.differentialVerdict,
+                baseReproducedDefect: r.baseReproducedDefect,
                 prState: r.prState,
               })),
             },
@@ -261,6 +502,8 @@ Commands:
     const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch-shift');
     const duration = strFlag(flags, 'duration') ?? '1h';
     const budgetUsd = numFlag(flags, 'budget-usd') ?? 3.0;
+    const githubRepo = strFlag(flags, 'github-repo');
+    const publishMode = parsePublishModeFlag(flags, githubRepo);
     const driverRaw = strFlag(flags, 'driver');
     const repairDriver =
       driverRaw === 'deterministic_test_patch' ? 'deterministic_test_patch' : 'tirion';
@@ -282,11 +525,12 @@ Commands:
       heartbeatIntervalMs: numFlag(flags, 'heartbeat-interval-ms'),
       stopFilePath: strFlag(flags, 'stop-file'),
       findingSource: strFlag(flags, 'source') as 'sonarcloud' | 'local_static' | undefined,
+      publishMode,
       sonarHostUrl: strFlag(flags, 'sonar-host'),
       sonarProjectKey: strFlag(flags, 'sonar-project'),
       sonarBranch: strFlag(flags, 'sonar-branch'),
       scoutRankingPath: strFlag(flags, 'scout-ranking'),
-      githubPublishRepo: strFlag(flags, 'github-repo'),
+      githubPublishRepo: publishMode === 'local' ? undefined : githubRepo,
       githubBaseBranch: strFlag(flags, 'github-base'),
       sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
       sonarPollIntervalMs: numFlag(flags, 'sonar-poll-interval-ms'),
