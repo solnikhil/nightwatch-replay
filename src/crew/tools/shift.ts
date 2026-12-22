@@ -6,6 +6,7 @@ import { runCrew, type CrewRunResult } from '../crew.js';
 import { RunLease } from '../lease.js';
 import { DEFAULT_WATCH_INTERVAL_MIN, ShiftExtras } from '../../watch-shift.js';
 import { buildCrewTools, type CrewToolsDeps } from './index.js';
+import { openRun } from './run-state.js';
 import { git, ToolState, type CrewToolsConfig, type RepairDriver } from './shared.js';
 
 export interface CrewShiftOptions
@@ -35,23 +36,6 @@ export interface CrewShiftOptions
   readonly sonarPollIntervalMs?: number;
 }
 
-/**
- * A run that was killed keeps its id, budget and pacing clock and is resumed. A new shift in the same state
- * directory gets its own id and starts the night's budget from zero; the old spend rows are kept aside.
- */
-function openRun(stateDir: string, shiftId: string | undefined): { runId: string; finish: () => void } {
-  const marker = path.join(stateDir, 'crew-run-id');
-  let runId = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').trim() : '';
-  if (!runId || (shiftId && shiftId !== runId)) {
-    runId = shiftId ?? `crew-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`;
-    const budget = path.join(stateDir, 'budget.jsonl');
-    if (fs.existsSync(budget)) fs.renameSync(budget, path.join(stateDir, `budget-before-${runId}.jsonl`));
-    fs.rmSync(path.join(stateDir, 'shift-start'), { force: true });
-    fs.writeFileSync(marker, runId);
-  }
-  return { runId, finish: () => fs.rmSync(marker, { force: true }) };
-}
-
 export async function runCrewShift(options: CrewShiftOptions, deps: CrewToolsDeps = {}): Promise<CrewRunResult> {
   const repairDriver = options.repairDriver ?? 'tirion';
   if (repairDriver === 'deterministic_test_patch' && process.env['VITEST'] !== 'true' && !options.allowFixtureSmokeMode) {
@@ -75,6 +59,8 @@ async function runLeasedShift(
   repairDriver: RepairDriver, lease: RunLease,
 ): Promise<CrewRunResult> {
   lease.verify(stateDir);
+  const run = openRun(stateDir, options.shiftId, durationMs);
+  const { deadlineMs, startedAtMs } = run;
   const tools = buildCrewTools(
     {
       ...options,
@@ -88,9 +74,7 @@ async function runLeasedShift(
     },
     deps,
   );
-  const run = openRun(stateDir, options.shiftId);
   const watchState = new ToolState(stateDir);
-  const deadlineMs = Date.now() + durationMs;
   const drift = Boolean(options.driftReceiptDirs?.length && options.driftUpstreamUrl && options.driftUpstreamRef);
   try {
     const result = await runCrew(
@@ -98,7 +82,7 @@ async function runLeasedShift(
         stateDir,
         runId: run.runId,
         deadlineMs,
-        graceMs: Math.min(10 * 60_000, Math.floor(durationMs / 10)),
+        graceMs: Math.min(10 * 60_000, Math.floor((deadlineMs - startedAtMs) / 10)),
         stopWhenIdle: !options.watch,
         ...(options.watch || drift
           ? {
