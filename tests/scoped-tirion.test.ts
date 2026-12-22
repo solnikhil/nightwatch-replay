@@ -1,10 +1,15 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { readPidRecord, scopedTirionPids, writePidRecord } from '../src/scoped-tirion.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readParentLinks, readPidRecord, scopedTirionPids, writePidRecord } from '../src/scoped-tirion.js';
 import { ProcessTreeRegistry, recordSpawnedPids } from '../src/win-process-tree.js';
+
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...await importOriginal<typeof import('node:child_process')>(),
+  execFileSync: vi.fn(),
+}));
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -15,6 +20,26 @@ const tmp = () => {
 afterEach(() => {
   recordSpawnedPids(undefined);
   dirs.splice(0).forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
+});
+
+describe('readParentLinks', () => {
+  it('parses PID pairs on each line and skips malformed or out-of-range values', () => {
+    vi.mocked(execFileSync).mockReturnValueOnce([
+      '  100\t0  ',
+      '',
+      '200',
+      ' 301 100',
+      '302 -1',
+      '-2 100',
+      '303 100x',
+      '304 1.5',
+      '305 1e2',
+      '306 9007199254740992',
+      '9007199254740992 100',
+    ].join('\r\n') + '\n307 301\n');
+
+    expect(readParentLinks()).toEqual(new Map([[100, 0], [301, 100], [307, 301]]));
+  });
 });
 
 describe('scoped Tirion PIDs', () => {
