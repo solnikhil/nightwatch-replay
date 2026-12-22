@@ -316,14 +316,24 @@ export async function captureRecoverySnapshot(params: {
   let ledgerPrCandidates: PrCandidateRecord[] = [];
 
   if (fs.existsSync(ledgerPath)) {
-    const ledger = new NightwatchLedgerStore(ledgerPath);
-    try {
-      shiftRun = ledger.getLatestShiftRun() ?? null;
-      spendReservations = ledger.listAllSpendReservations();
-      activeWorkerLeases = ledger.listUnreleasedWorkerLeases();
-      ledgerPrCandidates = ledger.listPrCandidates();
-    } finally {
-      ledger.close();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      let ledger: NightwatchLedgerStore | null = null;
+      try {
+        ledger = new NightwatchLedgerStore(ledgerPath);
+        shiftRun = ledger.getLatestShiftRun() ?? null;
+        spendReservations = ledger.listAllSpendReservations();
+        activeWorkerLeases = ledger.listUnreleasedWorkerLeases();
+        ledgerPrCandidates = ledger.listPrCandidates();
+        break;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.toLowerCase().includes('locked') || attempt === 3) {
+          throw err;
+        }
+        await sleepMs(150 * (attempt + 1));
+      } finally {
+        ledger?.close();
+      }
     }
   }
 
