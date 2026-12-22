@@ -31,6 +31,8 @@ interface SettleRow {
   readonly id: string;
   readonly usd: number;
   readonly at: string;
+  /** The session was cut off by a service limit, so it does not count against the job's sessions. */
+  readonly limited?: boolean;
 }
 export type BudgetRow = ReserveRow | SettleRow;
 
@@ -139,12 +141,19 @@ export class CrewBudget {
   }
 
   /** Records what a session really cost. The first settle row for a reservation wins. */
-  settle(reservationId: string, actualUsd: number): void {
+  settle(reservationId: string, actualUsd: number, limited = false): void {
     if (!Number.isFinite(actualUsd) || actualUsd < 0) throw new Error('actual spend must be a number >= 0');
     if (!this.rows().some((r) => r.t === 'reserve' && r.id === reservationId)) {
       throw new Error(`unknown reservation ${reservationId}`);
     }
-    this.append({ t: 'settle', id: reservationId, usd: actualUsd, at: new Date(this.now()).toISOString() });
+    this.append({ t: 'settle', id: reservationId, usd: actualUsd, at: new Date(this.now()).toISOString(), ...(limited ? { limited } : {}) });
+  }
+
+  /** Paid sessions that count against a (job, attempt): all but those a service limit cut off. */
+  sessions(jobId: string, attempt: number): number {
+    const rows = this.rows();
+    const limited = new Set(rows.flatMap((r) => (r.t === 'settle' && r.limited ? [r.id] : [])));
+    return rows.filter((r) => r.t === 'reserve' && r.jobId === jobId && r.attempt === attempt && !limited.has(r.id)).length;
   }
 
   /** True once the night cap leaves no room for even a retry-sized session. */

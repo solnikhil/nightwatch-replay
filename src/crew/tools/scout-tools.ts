@@ -13,6 +13,7 @@ import { deriveDeterministicTaskId } from '../../shift-runner.js';
 import { fetchSonarOpenIssues, rankAllSonarIssues } from '../../sonar-scout.js';
 import type { AnalysisResult, SonarFullRankingReport, StaticFinding, WorkLane as ShiftLane } from '../../types.js';
 import { mapPublicTestCoverage } from '../../umami-analyzer.js';
+import { limited, limitedSync } from '../limits.js';
 import type { Finding, WorkLane } from '../roles/role.js';
 import { jobIdFor, type ScoutTools } from '../roles/scout.js';
 import { abortable, git, publishBranch, publishesToGitHub, type CrewToolsConfig } from './shared.js';
@@ -127,7 +128,7 @@ export function scoutTools(config: CrewToolsConfig, deps: ScoutDeps = {}): Scout
       const repoBase = git(['-C', repoRoot, 'rev-parse', 'HEAD']);
       const lanes: Finding[][] = [];
       if (config.lanes.some((l) => l !== 'lane_b_flaky_test')) {
-        const report = await (deps.scoutLoader ?? loadRanking)(config, signal);
+        const report = await limited('sonarqube', () => (deps.scoutLoader ?? loadRanking)(config, signal));
         for (const [lane, candidates] of [
           ['sonar_public_test', report.eligibleCandidates],
           ['lane_a_additive_test', report.laneACandidates ?? []],
@@ -144,11 +145,9 @@ export function scoutTools(config: CrewToolsConfig, deps: ScoutDeps = {}): Scout
     async openPrFor(finding) {
       if (!publishesToGitHub(config)) return null;
       // A failed lookup throws: spending on a finding that may already have a PR is worse than retrying.
-      const openPrs = listOpenGitHubPrs({
-        repoFullName: config.githubPublishRepo!,
-        cwd: repoRoot,
-        ghRunner: deps.ghRunner,
-      });
+      const openPrs = limitedSync('github', () =>
+        listOpenGitHubPrs({ repoFullName: config.githubPublishRepo!, cwd: repoRoot, ghRunner: deps.ghRunner }),
+      );
       const source = (finding.data?.['analysis'] as AnalysisResult | undefined)?.selectedFinding;
       const branches = [publishBranch(jobIdFor(finding))];
       if (source) branches.push(`nightwatch/${deriveDeterministicTaskId(source)}`);

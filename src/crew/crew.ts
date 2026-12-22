@@ -8,6 +8,7 @@ import path from 'node:path';
 import { CrewBudget } from './budget.js';
 import { runController, StepFailure, type ControllerConfig, type ControllerResult, type StepContext } from './controller.js';
 import { CrewJournal } from './journal.js';
+import { PauseStore, ServiceLimitError, type Service } from './limits.js';
 import { CrewMailbox, type CrewRole } from './mailbox.js';
 import type { CrewMessage } from './messages.js';
 import * as fixer from './roles/fixer.js';
@@ -41,6 +42,13 @@ export interface CrewRunResult extends ControllerResult {
 type Role = 'scout' | 'fixer' | 'verifier' | 'publisher';
 /** Later stages first, so work in hand finishes before new work starts. */
 const ORDER: readonly Role[] = ['publisher', 'verifier', 'fixer', 'scout'];
+/** A role waits while a service it calls is limited; the others carry on. */
+const NEEDS: Record<Role, readonly Service[]> = {
+  publisher: ['github', 'sonarqube'],
+  verifier: [],
+  fixer: ['claude'],
+  scout: ['github', 'sonarqube'],
+};
 
 export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<CrewRunResult> {
   const now = config.now ?? Date.now;
@@ -61,6 +69,11 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
     now,
   });
   const policy = config.sonarWait ?? publisher.DEFAULT_SONAR_WAIT;
+  const pauses = new PauseStore(config.stateDir);
+  const pause = (role: Role, jobId: string, error: ServiceLimitError) => {
+    const { service, notBefore, reason } = pauses.pause(error, now());
+    log.write(role, jobId, 'paused', `${service} limited, not before ${new Date(notBefore).toISOString()}: ${reason}`);
+  };
   const reportPath = file('crew-report.md');
 
   const send = async (from: CrewRole, out: readonly Outgoing[]): Promise<void> => {
@@ -85,6 +98,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
     try {
       return await work();
     } catch (error) {
+      if (error instanceof ServiceLimitError) throw error;
       throw new StepFailure(role, jobId, error instanceof Error ? error.message : String(error));
     }
   };
@@ -92,14 +106,22 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
   const step = async (ctx: StepContext): Promise<boolean | 'waiting'> => {
     const context: RoleContext = { journal, budget, now, signal: ctx.signal };
     const due = waits.due(now());
-    if (due) {
-      await guarded('publisher', due.message.jobId, async () =>
-        send('publisher', await publisher.poll(due, { ...context, tools: tools.publisher, waits, policy })),
-      );
+    if (due && !pauses.blocked(NEEDS.publisher, now())) {
+      try {
+        await guarded('publisher', due.message.jobId, async () =>
+          send('publisher', await publisher.poll(due, { ...context, tools: tools.publisher, waits, policy })),
+        );
+      } catch (error) {
+        if (!(error instanceof ServiceLimitError)) throw error;
+        pause('publisher', due.message.jobId, error);
+        // Paused time is not time SonarQube had, so it does not count against the wait limit.
+        waits.set(due.message.jobId, { ...due, firstPollAt: due.firstPollAt + error.waitMs, nextPollAt: now() + error.waitMs });
+      }
       return true;
     }
     for (const role of ORDER) {
       if (role === 'fixer' && (!ctx.acceptNewFixerJobs || budget.mustWait())) continue;
+      if (pauses.blocked(NEEDS[role], now())) continue;
       const claim = await mailbox.claimNext(role, config.claimLeaseMs, new Date(now()).toISOString());
       if (!claim) continue;
       const stopRenewing = mailbox.keepAlive(claim.deliveryId, config.claimLeaseMs);
@@ -108,6 +130,10 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
           await send(role, await dispatch(role, claim.message, context));
           await mailbox.ack(claim.deliveryId, role);
         });
+      } catch (error) {
+        if (!(error instanceof ServiceLimitError)) throw error;
+        pause(role, claim.message.jobId, error);
+        await mailbox.giveBack(claim, role, `${error.service} limit`);
       } finally {
         stopRenewing();
       }
@@ -146,7 +172,14 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
           .filter((d) => d.message.to.id === 'reporter' || d.message.to.id === 'watcher')
           .map((d) => `- ${String(d.message.content)}`);
         const waiting = Object.entries(waits.all()).map(([jobId, w]) => `- ${jobId}: PR #${w.pr} still waiting for SonarQube`);
-        fs.writeFileSync(reportPath, [`# Crew run ${config.runId}`, `ended: ${reason}`, ...outcomes, ...waiting, ''].join('\n'));
+        fs.writeFileSync(reportPath, [
+          `# Crew run ${config.runId}`,
+          `ended: ${reason}`,
+          ...pauses.history().map((p) => `- ${p.service} paused until ${new Date(p.notBefore).toISOString()}: ${p.reason}`),
+          ...outcomes,
+          ...waiting,
+          '',
+        ].join('\n'));
       },
     },
   );

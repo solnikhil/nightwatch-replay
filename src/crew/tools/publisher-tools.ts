@@ -15,6 +15,7 @@ import {
 import { evaluateCandidateReadiness } from '../../receipt.js';
 import { evaluateSonarPrCandidateGate } from '../../sonar-gate.js';
 import type { SonarGateResult } from '../../types.js';
+import { limitedSync, limitFrom } from '../limits.js';
 import { crewMarker, type PublisherTools } from '../roles/publisher.js';
 import { publishBranch, publishesToGitHub, type CrewToolsConfig, type ToolState } from './shared.js';
 import type { Verification } from './verifier-tools.js';
@@ -28,10 +29,11 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
   if (!publishesToGitHub(config)) return localPublisher(state);
   const repo = config.githubPublishRepo!;
   assertAllowedPublishTarget(repo);
-  const gh =
+  const raw =
     deps.ghRunner ??
-    ((args, cwd) =>
+    ((args: string[], cwd: string) =>
       execFileSync(resolveExecutable('gh'), args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 }));
+  const gh = (args: string[], cwd: string): string => limitedSync('github', () => raw(args, cwd));
   const cwd = state.mirrorDir;
   const gates = new Map<string, SonarGateResult>();
 
@@ -117,6 +119,8 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
         fetchImpl: config.fetchImpl,
         signal,
       });
+      const limit = result.status === 'unavailable' ? limitFrom('sonarqube', result.reason ?? '') : undefined;
+      if (limit) throw limit;
       gates.set(`${pr}:${commit}`, result);
       // A pass for some other commit is not a pass.
       const bound = result.commitBound && result.analyzedCommitSha === commit;
