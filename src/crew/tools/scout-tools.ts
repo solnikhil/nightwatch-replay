@@ -3,12 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { determineEvidenceKind } from '../../evidence-freezer.js';
 import { findMatchingOpenPrForFinding, listOpenGitHubPrs } from '../../github-publisher.js';
-import {
-  buildFlakyTestFinding,
-  DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES,
-  detectFlakySuite,
-  diagnoseFlakySuite,
-} from '../../lane-b-flaky-test.js';
 import { deriveDeterministicTaskId } from './task-id.js';
 import { fetchSonarOpenIssues, rankAllSonarIssues } from '../../sonar-scout.js';
 import type { AnalysisResult, SonarFullRankingReport, StaticFinding, WorkLane as ShiftLane } from '../../types.js';
@@ -16,12 +10,10 @@ import { mapPublicTestCoverage } from '../../umami-analyzer.js';
 import { limited, limitedSync } from '../limits.js';
 import type { Finding, WorkLane } from '../roles/role.js';
 import { jobIdFor, type ScoutTools } from '../roles/scout.js';
-import { abortable, git, publishBranch, publishesToGitHub, type CrewToolsConfig } from './shared.js';
+import { git, publishBranch, publishesToGitHub, type CrewToolsConfig } from './shared.js';
 
 export interface ScoutDeps {
   readonly scoutLoader?: (config: CrewToolsConfig, signal: AbortSignal) => Promise<SonarFullRankingReport>;
-  readonly flakyDetector?: typeof detectFlakySuite;
-  readonly flakyDiagnoser?: typeof diagnoseFlakySuite;
   readonly ghRunner?: (args: string[], cwd: string) => string;
 }
 
@@ -102,27 +94,6 @@ function interleave(lanes: readonly (readonly Finding[])[]): Finding[] {
 export function scoutTools(config: CrewToolsConfig, deps: ScoutDeps = {}): ScoutTools {
   const repoRoot = path.resolve(config.repoRoot);
 
-  async function flaky(repoBase: string, signal: AbortSignal): Promise<Finding[]> {
-    const out: Finding[] = [];
-    for (const suite of config.flakySuites ?? DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES) {
-      if (!fs.existsSync(path.join(repoRoot, suite))) continue;
-      const found = await abortable(signal, async (processRegistry) => {
-        const detection = await (deps.flakyDetector ?? detectFlakySuite)({
-          repoRoot,
-          suiteFile: suite,
-          baseCommit: repoBase,
-          runs: config.flakyRuns,
-          processRegistry,
-        });
-        if (detection.classification !== 'flaky') return null;
-        const diagnosis = await (deps.flakyDiagnoser ?? diagnoseFlakySuite)({ repoRoot, detection, processRegistry });
-        return buildFlakyTestFinding(detection, diagnosis);
-      });
-      if (found) out.push(toFinding(repoRoot, repoBase, 'lane_b_flaky_test', found));
-    }
-    return out;
-  }
-
   return {
     async listFindings(signal) {
       const repoBase = git(['-C', repoRoot, 'rev-parse', 'HEAD']);
@@ -138,7 +109,6 @@ export function scoutTools(config: CrewToolsConfig, deps: ScoutDeps = {}): Scout
           }
         }
       }
-      if (config.lanes.includes('lane_b_flaky_test')) lanes.push(await flaky(repoBase, signal));
       return { repoBase, findings: interleave(lanes) };
     },
 

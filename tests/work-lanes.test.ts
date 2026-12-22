@@ -1241,7 +1241,7 @@ describe('Lane B: Flaky detection, statistical rule, diagnosis-only enforcement,
     expect(candVerify.stats.evidenceKind).toBe('rerun_statistics');
   });
 
-  test('crew Scout interleaves Sonar, Lane A, and Lane B findings', async () => {
+  test('crew Scout returns both Sonar lanes without scanning a configured flaky suite', async () => {
     const repoDir = makeTempDir('nw-3lane-shift-');
     const stateDir = makeTempDir('nw-3lane-shift-state-');
     fs.mkdirSync(path.join(repoDir, 'src', 'tracker'), { recursive: true });
@@ -1309,49 +1309,12 @@ describe('Lane B: Flaky detection, statistical rule, diagnosis-only enforcement,
       },
       {
         scoutLoader: async () => mockReport,
-        flakyDetector: (async (opts: { suiteFile: string; repoRoot: string; baseCommit: string }) => ({
-          ...opts,
-          tz: 'UTC',
-          tzVariantsChecked: [],
-          runs: 4,
-          passedRuns: 2,
-          failedRuns: 2,
-          flakeRate: 0.5,
-          wilsonCi95: [0.15, 0.85],
-          classification: 'flaky',
-          statisticalRule: DEFAULT_FLAKY_STATISTICAL_RULE,
-          failingTestNames: ['ok'],
-          failingAssertions: [],
-          meanDurationMs: 50,
-          minDurationMs: 40,
-          maxDurationMs: 60,
-          trials: [],
-          tzVariantResults: [],
-          detectedAt: new Date().toISOString(),
-        })) as never,
-        flakyDiagnoser: (async ({ detection }: { detection: { suiteFile: string } }) => ({
-          suiteFile: detection.suiteFile,
-          classification: 'flaky',
-          rootCauseLocation: 'unknown',
-          repairEligible: false,
-          targetSourceFiles: [],
-          failingAssertions: [],
-          sharedStateSignals: [],
-          timerSignals: [],
-          orderDependenceChecked: true,
-          orderDependenceObserved: false,
-          orderDependenceDetail: '0/2 failed',
-          environmentDependenceDetail: 'passed',
-          summary: 'Failed 2/4.',
-          recommendedAction: 'no_action',
-          diagnosedAt: new Date().toISOString(),
-        })) as never,
       },
     );
     const { findings } = await tools.scout.listFindings(new AbortController().signal);
     tools.close();
 
-    expect(findings.map((f) => f.lane)).toEqual(['repair', 'additive_test', 'flaky']);
+    expect(findings.map((f) => f.lane)).toEqual(['repair', 'additive_test']);
     // Non-exported / finding-specific entry is gone -> generateRuleGenericAdditiveTest returns null
     expect(generateRuleGenericAdditiveTest(repoDir, mockReport.laneACandidates![0]!.finding)).toBeNull();
   });
