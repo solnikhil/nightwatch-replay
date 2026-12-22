@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +7,7 @@ import { runCrew } from '../src/crew/crew.js';
 import { CrewMailbox } from '../src/crew/mailbox.js';
 import { NightwatchLedgerStore } from '../src/ledger-store.js';
 import type { WatchExtras, WatchHooks } from '../src/crew/roles/watcher.js';
+import { terminateProcessTree } from '../src/win-process-tree.js';
 import { fakeTools, readWorld } from './crew-fakes.js';
 
 const dirs: string[] = [];
@@ -79,27 +80,31 @@ describe('watcher', () => {
 
   it('keeps its schedule across a process-tree kill', async () => {
     const dir = temp();
-    const start = (seconds: number) =>
-      spawn(
+    const start = (seconds: number) => {
+      const child = spawn(
         process.execPath,
         [path.resolve('node_modules/tsx/dist/cli.mjs'), path.resolve('tests/fixtures/crew-watch-child.ts'), dir, String(seconds)],
-        { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+        { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' },
       );
+      const closed = new Promise<number | null>((resolve) => child.once('close', resolve));
+      return { child, closed };
+    };
     const ticks = () => new Set(logText(dir).match(/w1-watch-\d+/g) ?? []).size;
 
     const first = start(60);
     const until = Date.now() + 25_000;
     while (ticks() < 1 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
     const before = ticks();
-    execFileSync('taskkill', ['/pid', String(first.pid), '/t', '/f'], { stdio: 'ignore' });
+    await terminateProcessTree(first.child.pid!, { graceMs: 100 });
+    await first.closed;
     expect(before).toBeGreaterThan(0);
 
     // The killed controller's lease has to lapse first.
     await new Promise((r) => setTimeout(r, 2_000));
     const second = start(5);
     let errors = '';
-    second.stderr!.on('data', (d) => (errors += String(d)));
-    const code = await new Promise((r) => second.on('close', r));
+    second.child.stderr!.on('data', (d) => (errors += String(d)));
+    const code = await second.closed;
     expect(code, errors.slice(0, 600)).toBe(0);
     expect(ticks()).toBeGreaterThan(before);
     expect(readWorld(dir).calls['tirion']).toBe(1);
