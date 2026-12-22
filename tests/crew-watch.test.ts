@@ -1,0 +1,94 @@
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { runCrew } from '../src/crew/crew.js';
+import type { WatchExtras, WatchHooks } from '../src/crew/roles/watcher.js';
+import { fakeTools, readWorld } from './crew-fakes.js';
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+const temp = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-watch-'));
+  dirs.push(dir);
+  return dir;
+};
+
+const logText = (dir: string): string => {
+  const runs = path.join(dir, 'runs');
+  if (!fs.existsSync(runs)) return '';
+  return (fs.readdirSync(runs, { recursive: true }) as string[])
+    .filter((f) => f.endsWith('.log'))
+    .map((f) => fs.readFileSync(path.join(runs, f), 'utf8'))
+    .join('');
+};
+
+describe('watcher', () => {
+  it('runs one drift step, tells the reporter about a broken PR and changes nothing', async () => {
+    const dir = temp();
+    let steps = 1;
+    const extras = ({ log }: WatchHooks): WatchExtras => ({
+      initDrift: async () => {},
+      fetchDue: () => false,
+      fetchAgain: async () => {},
+      driftStep: async () => {
+        if (steps-- <= 0) return false;
+        log({ event: 'drift_step', upstreamCommit: 'a'.repeat(40), outcomes: ['pr-7:broken', 'pr-8:clean'] });
+        return true;
+      },
+      flakyRoundAvailable: () => false,
+      flakyRound: async () => false,
+      track: (_bucket, work) => work(),
+      logAccounting: () => {},
+    });
+    const result = await runCrew(
+      {
+        stateDir: dir,
+        runId: 'r1',
+        deadlineMs: Date.now() + 15_000,
+        graceMs: 0,
+        stopWhenIdle: true,
+        idleMs: 50,
+        nightCapUsd: 5,
+        perJobCapUsd: 0.5,
+        maxJobs: 1,
+        watch: { untilDeadline: false, intervalMs: 60_000, extras },
+      },
+      fakeTools(dir),
+    );
+    const report = fs.readFileSync(result.reportPath, 'utf8');
+    expect(report).toContain('pr-7 is broken');
+    expect(report).not.toContain('pr-8');
+  }, 20_000);
+
+  it('keeps its schedule across a process-tree kill', async () => {
+    const dir = temp();
+    const start = (seconds: number) =>
+      spawn(
+        process.execPath,
+        [path.resolve('node_modules/tsx/dist/cli.mjs'), path.resolve('tests/fixtures/crew-watch-child.ts'), dir, String(seconds)],
+        { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
+      );
+    const ticks = () => new Set(logText(dir).match(/w1-watch-\d+/g) ?? []).size;
+
+    const first = start(60);
+    const until = Date.now() + 25_000;
+    while (ticks() < 1 && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    const before = ticks();
+    execFileSync('taskkill', ['/pid', String(first.pid), '/t', '/f'], { stdio: 'ignore' });
+    expect(before).toBeGreaterThan(0);
+
+    // The killed controller's lease has to lapse first.
+    await new Promise((r) => setTimeout(r, 2_000));
+    const second = start(5);
+    let errors = '';
+    second.stderr!.on('data', (d) => (errors += String(d)));
+    const code = await new Promise((r) => second.on('close', r));
+    expect(code, errors.slice(0, 600)).toBe(0);
+    expect(ticks()).toBeGreaterThan(before);
+    expect(readWorld(dir).calls['tirion']).toBe(1);
+  }, 60_000);
+});

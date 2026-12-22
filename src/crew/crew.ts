@@ -16,6 +16,7 @@ import * as publisher from './roles/publisher.js';
 import type { Outgoing, RoleContext } from './roles/role.js';
 import * as scout from './roles/scout.js';
 import * as verifier from './roles/verifier.js';
+import { Watcher, type WatchConfig } from './roles/watcher.js';
 import { RunLog } from './runlog.js';
 
 export interface CrewTools {
@@ -34,6 +35,7 @@ export interface CrewConfig extends Omit<ControllerConfig, 'log' | 'owner'> {
   readonly allowPromoteReady?: boolean;
   readonly sonarWait?: publisher.SonarWaitPolicy;
   readonly claimLeaseMs?: number;
+  readonly watch?: WatchConfig;
 }
 
 export interface CrewRunResult extends ControllerResult {
@@ -105,13 +107,27 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
     }
   };
 
+  const rechecks = new publisher.WaitStore(file('sonar-rechecks.json'));
+  const watcher = config.watch
+    ? new Watcher(config.watch, {
+        runId: config.runId,
+        scheduleFile: file('watch-schedule.json'),
+        now,
+        send: (out) => send('watcher', out),
+        waits,
+        rechecks,
+        note: (jobId, what, text) => log.write('watcher', jobId, what, text),
+      })
+    : undefined;
+
   const step = async (ctx: StepContext): Promise<boolean | 'waiting'> => {
+    await watcher?.onSchedule();
     const context: RoleContext = { journal, budget, now, signal: ctx.signal };
     const due = waits.due(now());
     if (due && !pauses.blocked(NEEDS.publisher, now())) {
       try {
         await guarded('publisher', due.message.jobId, async () =>
-          send('publisher', await publisher.poll(due, { ...context, tools: tools.publisher, waits, policy, allowPromoteReady: config.allowPromoteReady })),
+          send('publisher', await publisher.poll(due, { ...context, tools: tools.publisher, waits, rechecks, policy, allowPromoteReady: config.allowPromoteReady })),
         );
       } catch (error) {
         if (!(error instanceof ServiceLimitError)) throw error;
@@ -128,10 +144,12 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
       if (!claim) continue;
       const stopRenewing = mailbox.keepAlive(claim.deliveryId, config.claimLeaseMs);
       try {
-        await guarded(role, claim.message.jobId, async () => {
-          await send(role, await dispatch(role, claim.message, context));
-          await mailbox.ack(claim.deliveryId, role);
-        });
+        const work = () =>
+          guarded(role, claim.message.jobId, async () => {
+            await send(role, await dispatch(role, claim.message, context));
+            await mailbox.ack(claim.deliveryId, role);
+          });
+        await (watcher ? watcher.time('repair', work) : work());
       } catch (error) {
         if (!(error instanceof ServiceLimitError)) throw error;
         pause(role, claim.message.jobId, error);
@@ -146,8 +164,11 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
       (d) => (d.status === 'queued' || d.status === 'claimed') && ORDER.includes(d.message.to.id as Role) &&
         (d.message.to.id !== 'fixer' || ctx.acceptNewFixerJobs),
     );
-    if (!pending && Object.keys(waits.all()).length === 0) return false;
-    await ctx.sleep(config.idleMs ?? 2_000);
+    // No job is ready, so the Watcher gets the time: one step, then the queue is looked at again.
+    if (await watcher?.background()) return true;
+    if (!pending && Object.keys(waits.all()).length === 0 && !config.watch?.untilDeadline) return false;
+    const sleep = () => ctx.sleep(config.idleMs ?? 2_000);
+    await (watcher ? watcher.time('idle', sleep) : sleep());
     return 'waiting';
   };
 
@@ -170,6 +191,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
       },
       async finish(reason) {
         await mailbox.escalateDeadLetters();
+        watcher?.finish();
         const outcomes = (await mailbox.deliveries())
           .filter((d) => d.message.to.id === 'reporter' || d.message.to.id === 'watcher')
           .map((d) => `- ${String(d.message.content)}${/"draft":true/.test(String(d.message.content)) ? ' (ready for review, left as draft)' : ''}`);

@@ -127,7 +127,7 @@ export async function handle(message: CrewMessage, context: Context): Promise<Ou
 /** One gate check for one due wait. */
 export async function poll(
   wait: PrWait,
-  context: Context & { readonly policy: SonarWaitPolicy; readonly allowPromoteReady?: boolean },
+  context: Context & { readonly policy: SonarWaitPolicy; readonly allowPromoteReady?: boolean; readonly rechecks?: WaitStore },
 ): Promise<Outgoing[]> {
   const { message, pr, firstPollAt } = wait;
   const { jobId, commit, attempt } = message;
@@ -165,6 +165,7 @@ export async function poll(
     out = blocked(message, pr, reason);
   }
   await record(context, jobId, 'outcome', { pr, commit, sonar });
+  if (sonar === 'pending' || sonar === 'never_analysed') context.rechecks?.set(jobId, wait);
   context.waits.set(jobId, undefined);
   return out;
 }

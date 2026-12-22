@@ -659,6 +659,10 @@ Commands:
     const laneSchedule = laneScheduleRaw === 'priority' ? 'priority' : 'interleaved';
 
     if (flags['crew']) {
+      // Refuse rather than silently ignore a setting the crew does not have.
+      const legacyOnly = ['max-attempts-per-turn', 'max-task-failures', 'task-timeout-sec', 'backoff-base-ms', 'backoff-max-ms', 'sonar-initial-delay-ms', 'lane-schedule', 'source', 'runs-dir'];
+      const refused = legacyOnly.filter((name) => flags[name] !== undefined);
+      if (refused.length > 0) throw new Error(`${refused.map((n) => `--${n}`).join(', ')}: not supported with --crew`);
       // The crew Publisher writes (push, PR body, ready); refuse rather than ignore a read-only request.
       if (flags['github-reconcile-only']) throw new Error('--github-reconcile-only is not supported with --crew');
       const crew = await runCrewShift({
@@ -669,6 +673,10 @@ Commands:
         shiftId: strFlag(flags, 'shift-id'),
         perSessionCapUsd: numFlag(flags, 'per-session-cap-usd'),
         maxTasks: numFlag(flags, 'max-tasks'),
+        allowPromoteReady: Boolean(flags['allow-promote-ready']),
+        ...driftWatchFlags(flags),
+        watchRoundRuns: numFlag(flags, 'watch-round-runs'),
+        heartbeatIntervalMs: numFlag(flags, 'heartbeat-interval-ms'),
         maxModelRequests: numFlag(flags, 'max-model-requests'),
         attemptTimeoutSec: numFlag(flags, 'attempt-timeout-sec'),
         stopFilePath: strFlag(flags, 'stop-file'),
