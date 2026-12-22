@@ -8,6 +8,7 @@ import {
   redactSecrets,
   sha256File,
   snapshotProtectedTests,
+  validatePrAdditiveTestNoTimingAssertions,
   verifyProtectedTestsIntegrity,
 } from './isolation.js';
 import type { NightwatchLedgerStore } from './ledger-store.js';
@@ -231,9 +232,10 @@ function applyDeterministicTestPatch(worktreeDir: string, finding: StaticFinding
     source = source.replace(/~~\(([^)]+)\)/g, 'Math.trunc($1)');
     source = source.replace(/~~([A-Za-z_$][\w$]*)/g, 'Math.trunc($1)');
     fs.writeFileSync(targetFile, source, 'utf8');
-    // Add additive test for large value overflow
-    const additivePath = path.join(worktreeDir, 'src', 'lib', 'format-parse-time.additive.test.ts');
-    const additiveContent = `import { describe, expect, test } from 'vitest';
+    // Add additive test for large value overflow only when patching src/lib/format.ts directly
+    if (finding.file.replaceAll('\\', '/') === 'src/lib/format.ts') {
+      const additivePath = path.join(worktreeDir, 'src', 'lib', 'format-parse-time.additive.test.ts');
+      const additiveContent = `import { describe, expect, test } from 'vitest';
 import { parseTime } from './format';
 
 describe('parseTime large value regression (additive)', () => {
@@ -257,7 +259,8 @@ describe('parseTime large value regression (additive)', () => {
   });
 });
 `;
-    fs.writeFileSync(additivePath, additiveContent, 'utf8');
+      fs.writeFileSync(additivePath, additiveContent, 'utf8');
+    }
     return;
   }
 
@@ -734,18 +737,30 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
 
         if (verified) {
           // Lane A: Include the SHA-256-verified frozen additive regression test in the PR commit
-          // strictly AFTER Tirion finishes editing production code (Tirion never sees or edits it).
+          // strictly AFTER Tirion finishes editing production code, ONLY when it is marked
+          // commitToPr === true and verified free of wall-clock / performance.now() timing assertions.
           let stagedAdditiveTestPath: string | undefined;
           const laneAProv = options.evidence.additiveTestProvenance;
-          if (laneAProv?.validation.passed && fs.existsSync(laneAProv.frozenTestPath)) {
+          if (
+            laneAProv?.validation.passed &&
+            laneAProv.commitToPr === true &&
+            fs.existsSync(laneAProv.frozenTestPath)
+          ) {
             const actualSha = sha256File(laneAProv.frozenTestPath);
             if (actualSha !== laneAProv.frozenTestSha256) {
               throw new Error('Frozen Lane A additive test SHA-256 mismatch prior to PR staging.');
             }
+            const frozenTestSource = fs.readFileSync(laneAProv.frozenTestPath, 'utf8');
+            const timingCheck = validatePrAdditiveTestNoTimingAssertions(frozenTestSource);
+            if (!timingCheck.ok) {
+              throw new Error(
+                `Refusing to stage timing-based Lane A test into PR commit: ${timingCheck.reason}`,
+              );
+            }
             const dstAdditive = path.join(options.worktreeDir, laneAProv.proposedPrTestPath);
             if (!fs.existsSync(dstAdditive)) {
               fs.mkdirSync(path.dirname(dstAdditive), { recursive: true });
-              fs.writeFileSync(dstAdditive, fs.readFileSync(laneAProv.frozenTestPath, 'utf8'), 'utf8');
+              fs.writeFileSync(dstAdditive, frozenTestSource, 'utf8');
               stagedAdditiveTestPath = laneAProv.proposedPrTestPath;
               lastAudit = verifyProtectedTestsIntegrity(options.worktreeDir, protectedSnapshot);
               if (!lastAudit.passed) {

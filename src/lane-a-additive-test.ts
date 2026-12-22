@@ -24,7 +24,10 @@ import {
   redactSecrets,
   sha256File,
   sha256String,
+  validatePrAdditiveTestNoTimingAssertions,
+  type TimingAssertionCheckResult,
 } from './isolation.js';
+export { validatePrAdditiveTestNoTimingAssertions, type TimingAssertionCheckResult };
 import type { NightwatchLedgerStore } from './ledger-store.js';
 import { parseTirionUsage } from './tirion-runner.js';
 import type {
@@ -35,6 +38,8 @@ import type {
   AnalysisResult,
   BaseDefectFailureKind,
   FrozenEvidenceBundle,
+  IndependentBehaviorSourceRef,
+  PublishTargetMode,
   StaticFinding,
 } from './types.js';
 import { ProcessTreeRegistry, terminateProcessTree } from './win-process-tree.js';
@@ -126,6 +131,147 @@ export function validateAdditiveTestNoSourceRead(
 
 function escapeRegexLiteral(raw: string): string {
   return raw.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// ---------------------------------------------------------------------------
+// Provenance policy & independent expected-behavior source checks (fail-closed)
+// ---------------------------------------------------------------------------
+
+const NON_HUMAN_AUTHOR_PLACEHOLDERS: ReadonlySet<string> = new Set([
+  'unknown',
+  'agent',
+  'ai',
+  'bot',
+  'llm',
+  'auto',
+  'system',
+  'anonymous',
+]);
+
+export function validateAdditiveTestProvenancePolicy(params: {
+  readonly authoringMethod: AdditiveTestAuthoringMethod;
+  readonly templateId?: string | null;
+  readonly templateVersion?: string | null;
+  readonly authorName?: string | null;
+  readonly authoringSessionId?: string | null;
+  readonly publishMode?: PublishTargetMode;
+  readonly githubPublishRepo?: string;
+}): void {
+  const isGithubPublish =
+    params.publishMode === 'github' ||
+    (params.publishMode !== 'local' && Boolean(params.githubPublishRepo));
+
+  if (params.authoringMethod === 'developer_agent_authored') {
+    if (isGithubPublish) {
+      throw new Error(
+        'Refusing developer_agent_authored additive test in --publish github shift (fail-closed policy).',
+      );
+    }
+    return;
+  }
+
+  if (params.authoringMethod === 'human_authored') {
+    const trimmed = (params.authorName ?? '').trim();
+    if (!trimmed || NON_HUMAN_AUTHOR_PLACEHOLDERS.has(trimmed.toLowerCase())) {
+      throw new Error(
+        'human_authored additive test requires an explicit named human author (authorName).',
+      );
+    }
+    return;
+  }
+
+  if (params.authoringMethod === 'template_generated') {
+    if (!(params.templateId ?? '').trim() || !(params.templateVersion ?? '').trim()) {
+      throw new Error(
+        'template_generated additive test requires non-empty templateId and templateVersion.',
+      );
+    }
+    return;
+  }
+
+  if (params.authoringMethod === 'tirion_authored') {
+    if (!(params.authoringSessionId ?? '').trim()) {
+      throw new Error(
+        'tirion_authored additive test requires a non-empty authoringSessionId.',
+      );
+    }
+  }
+}
+
+export const ORDERING_OR_FORMATTING_PREFERENCE_RULES: ReadonlySet<string> = new Set([
+  'typescript:S2871',
+]);
+
+export function requiresIndependentBehaviorSource(ruleId: string): boolean {
+  return ORDERING_OR_FORMATTING_PREFERENCE_RULES.has(ruleId);
+}
+
+export interface ExpectedBehaviorSufficiencyResult {
+  readonly sufficient: boolean;
+  readonly downgradeReason: string | null;
+}
+
+const INDEPENDENT_SOURCE_KINDS: ReadonlySet<AdditiveTestExpectedBehaviorSource> = new Set([
+  'documented_contract',
+  'consumer_contract',
+]);
+
+function looksLikeRuleOnlyStatement(statement: string, ruleId: string): boolean {
+  const lower = statement.toLowerCase();
+  const shortRule = ruleId.replace(/^typescript:/i, '').toLowerCase();
+  return (
+    (lower.includes('sonar') || lower.includes(shortRule)) &&
+    !lower.includes('consumer') &&
+    !lower.includes('caller') &&
+    !lower.includes('readme') &&
+    !lower.includes('spec') &&
+    !lower.includes('doc') &&
+    !lower.includes('ui')
+  );
+}
+
+/**
+ * Lane A may label `behavioral_replay` only when the expected behavior comes from
+ * a recorded independent source that actually states that behavior.
+ * For ordering or formatting preference rules (such as typescript:S2871), a Sonar
+ * rule message alone is never sufficient; without a recorded independent consumer/doc
+ * source, the finding MUST downgrade to `static_recheck` with an explicit reason.
+ */
+export function evaluateLaneAExpectedBehaviorSufficiency(
+  finding: StaticFinding,
+  draft: Pick<
+    AuthoredAdditiveTestDraft,
+    'expectedBehaviorSources' | 'expectedBehaviorRationale' | 'independentBehaviorSource'
+  >,
+): ExpectedBehaviorSufficiencyResult {
+  if (!requiresIndependentBehaviorSource(finding.ruleId)) {
+    if (draft.expectedBehaviorSources.length === 0 || !draft.expectedBehaviorRationale.trim()) {
+      return {
+        sufficient: false,
+        downgradeReason: `Downgraded to static_recheck: missing recorded expected-behavior source or rationale for ${finding.ruleId}.`,
+      };
+    }
+    return { sufficient: true, downgradeReason: null };
+  }
+
+  const hasIndependentKind = draft.expectedBehaviorSources.some((s) =>
+    INDEPENDENT_SOURCE_KINDS.has(s),
+  );
+  const src = draft.independentBehaviorSource;
+  if (
+    !hasIndependentKind ||
+    !src ||
+    !src.reference.trim() ||
+    !src.statement.trim() ||
+    looksLikeRuleOnlyStatement(src.statement, finding.ruleId)
+  ) {
+    return {
+      sufficient: false,
+      downgradeReason: `Downgraded to static_recheck: ${finding.ruleId} flags an ordering/formatting preference; a rule message alone does not establish intended behavior without a recorded independent source (consumer, docs, or UI contract).`,
+    };
+  }
+
+  return { sufficient: true, downgradeReason: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -669,16 +815,25 @@ export async function validateAdditiveRegressionTest(params: {
 }
 
 // ---------------------------------------------------------------------------
-// Deterministic Additive Test Generator (for pure contracts & smoke testing)
+// Rule-Generic Additive Test Templates (derived purely from code AST at runtime)
 // ---------------------------------------------------------------------------
+
+export const S8786_TEMPLATE_ID = 's8786_exported_string_fn_timing' as const;
+export const S8786_TEMPLATE_VERSION = '1.0.0' as const;
 
 export interface AuthoredAdditiveTestDraft {
   readonly testSource: string;
   readonly authoringMethod: AdditiveTestAuthoringMethod;
+  readonly templateId?: string | null;
+  readonly templateVersion?: string | null;
+  readonly authorName?: string | null;
   readonly authoringSessionId: string | null;
   readonly authoringCostUsd: number;
   readonly expectedBehaviorSources: readonly AdditiveTestExpectedBehaviorSource[];
   readonly expectedBehaviorRationale: string;
+  readonly independentBehaviorSource?: IndependentBehaviorSourceRef | null;
+  readonly commitToPr?: boolean;
+  readonly prTestOmittedReason?: string | null;
   readonly proposedPrTestPath: string;
 }
 
@@ -688,11 +843,14 @@ function buildImportSpecifierForTarget(targetFile: string): string {
 }
 
 /**
- * Generates an additive regression test from documented/type contracts and Sonar rule semantics
- * for pure, standalone findings without spending Tirion credits. Returns null if the finding
- * requires a Tirion authoring session or human authorship.
+ * Generates a rule-generic additive test template purely from the target code at run time
+ * (AST regex extraction + exported function signature inspection). Contains ZERO
+ * finding-specific branches or per-finding data tables.
+ *
+ * Returns null if no rule-generic template applies (falling through to isolated Tirion
+ * authoring or static_recheck downgrade).
  */
-export function generateDeterministicAdditiveTest(
+export function generateRuleGenericAdditiveTest(
   repoRoot: string,
   finding: StaticFinding,
 ): AuthoredAdditiveTestDraft | null {
@@ -704,128 +862,6 @@ export function generateDeterministicAdditiveTest(
     const lines = finding.sonarLines?.length ? finding.sonarLines : [finding.line];
     const regexes = extractRegexLiteralsAtLines(repoRoot, normFile, lines);
     const invocation = resolveS8786TargetInvocation(repoRoot, finding);
-
-    // Known Umami non-exported helpers reachable via exported module entrypoints
-    const entryMap: Readonly<
-      Record<
-        string,
-        {
-          readonly importSymbol: string;
-          readonly benignCode: string;
-          readonly adversarialInvoke: string;
-          readonly repeatUnit: string;
-          readonly prefix: string;
-          readonly suffix: string;
-          readonly rationale: string;
-        }
-      >
-    > = {
-      'src/openapi/coverage.ts::getExpectedPathParameters': {
-        importSymbol: 'analyzeContractCoverage',
-        benignCode: `const result = analyzeContractCoverage(
-      [{ method: 'get', path: '/api/websites/{websiteId}', source: 'src/app/api/websites/[websiteId]/route.ts', analysis: { auth: 'user', hasRequestSchema: false, responseMediaType: 'application/json', responseStatuses: [200], responseSchemas: {}, returnsOk: false } } as never],
-      [{ method: 'get', path: '/api/websites/{websiteId}', audience: 'public', auth: 'user', source: 'contract.ts', origin: 'explicit', operation: { operationId: 'getWebsite', parameters: [{ name: 'websiteId', in: 'path', required: true }] } } as never],
-    );
-    expect(result.pathParameterMismatches).toEqual([]);`,
-        adversarialInvoke: `analyzeContractCoverage(
-      [],
-      [{ method: 'get', path: adversarial, audience: 'public', auth: 'user', source: 'contract.ts', origin: 'explicit', operation: { operationId: 'getAdv', parameters: [] } } as never],
-    )`,
-        repeatUnit: '{',
-        prefix: '/api/',
-        suffix: '',
-        rationale:
-          'Type contract of analyzeContractCoverage + Sonar typescript:S8786 linear-time regex requirement on /\\{([^}]+)}/g.',
-      },
-      'src/openapi/infer.ts::getPathParameters': {
-        importSymbol: 'inferApiContracts',
-        benignCode: `const inferred = inferApiContracts(
-      [{ method: 'get', path: '/api/teams/{teamId}', source: 'route.ts', analysis: { auth: 'user', hasRequestSchema: false, responseMediaType: 'application/json', responseStatuses: [200], responseSchemas: {}, returnsOk: false } } as never],
-      [],
-    );
-    expect(inferred).toHaveLength(1);
-    expect(inferred[0]?.operation.parameters).toEqual([
-      { name: 'teamId', in: 'path', required: true, schema: { type: 'string' } },
-    ]);`,
-        adversarialInvoke: `inferApiContracts(
-      [{ method: 'get', path: adversarial, source: 'route.ts', analysis: { auth: 'user', hasRequestSchema: false, responseMediaType: 'application/json', responseStatuses: [200], responseSchemas: {}, returnsOk: false } } as never],
-      [],
-    )`,
-        repeatUnit: '{',
-        prefix: '/api/',
-        suffix: '',
-        rationale:
-          'Type contract of inferApiContracts + Sonar typescript:S8786 linear-time regex requirement on /\\{([^}]+)}/g.',
-      },
-      'src/tracker/error-utils.ts::scrubErrorText': {
-        importSymbol: 'scrubErrorText',
-        benignCode: `expect(scrubErrorText('Contact alice@example.com about https://app.example.com/path?secret=1')).toBe(
-      'Contact [email] about https://app.example.com/path',
-    );`,
-        adversarialInvoke: `scrubErrorText(adversarial, adversarial.length + 16)`,
-        repeatUnit: 'a.',
-        prefix: 'user@',
-        suffix: '!',
-        rationale:
-          'Documented/type contract of scrubErrorText (redacts emails/URLs) + Sonar typescript:S8786 linear-time regex requirement.',
-      },
-    };
-
-    const key = `${normFile}::${finding.symbol}`;
-    const entry = entryMap[key];
-    if (entry) {
-      const testSource = `import { describe, expect, test } from 'vitest';
-import { ${entry.importSymbol} } from '${importSpec}';
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? 0;
-}
-
-describe('${finding.symbol} (${finding.ruleId}) additive regression', () => {
-  test('[negative-control] handles valid non-defect input accurately', () => {
-    ${entry.benignCode}
-  });
-
-  test('[defect] avoids super-linear backtracking growth on adversarial input', () => {
-    const sizes = [1000, 2000, 4000, 8000];
-    const makeInput = (n: number) => ${JSON.stringify(entry.prefix)} + ${JSON.stringify(entry.repeatUnit)}.repeat(n) + ${JSON.stringify(entry.suffix)};
-    for (let w = 0; w < 3; w++) {
-      const adversarial = makeInput(500);
-      ${entry.adversarialInvoke};
-    }
-    const medians = sizes.map((n) => {
-      const adversarial = makeInput(n);
-      const runs: number[] = [];
-      for (let r = 0; r < 5; r++) {
-        const t0 = performance.now();
-        ${entry.adversarialInvoke};
-        runs.push(performance.now() - t0);
-      }
-      return { n, medianMs: median(runs) };
-    });
-    const ratios: number[] = [];
-    for (let i = 1; i < medians.length; i++) {
-      ratios.push(medians[i]!.medianMs / Math.max(medians[i - 1]!.medianMs, 0.005));
-    }
-    const tail = ratios.slice(-2);
-    const tailMedian = (tail[0]! + tail[1]!) / 2;
-    const lastMedian = medians[medians.length - 1]!.medianMs;
-    const superLinear = lastMedian >= 5.0 && tail.every((r) => r >= 2.8) && tailMedian >= 3.0;
-    expect(superLinear).toBe(false);
-  });
-});
-`;
-      return {
-        testSource,
-        authoringMethod: 'deterministic_author',
-        authoringSessionId: null,
-        authoringCostUsd: 0,
-        expectedBehaviorSources: ['type_contract', 'sonar_rule_semantics', 'base_non_defect_behavior'],
-        expectedBehaviorRationale: entry.rationale,
-        proposedPrTestPath,
-      };
-    }
 
     if (invocation && regexes.length > 0) {
       const template = deriveAdversarialTemplatesForRegex(regexes[0]!.pattern)[0];
@@ -840,7 +876,7 @@ function median(values: number[]): number {
   return sorted[Math.floor(sorted.length / 2)] ?? 0;
 }
 
-describe('${finding.symbol} (${finding.ruleId}) additive regression', () => {
+describe('${finding.symbol} (${finding.ruleId}) frozen timing check', () => {
   test('[negative-control] executes cleanly on benign input', () => {
     expect(() => invoke(targetMod, 'benign-sample')).not.toThrow();
   });
@@ -875,69 +911,21 @@ describe('${finding.symbol} (${finding.ruleId}) additive regression', () => {
 `;
         return {
           testSource,
-          authoringMethod: 'deterministic_author',
+          authoringMethod: 'template_generated',
+          templateId: S8786_TEMPLATE_ID,
+          templateVersion: S8786_TEMPLATE_VERSION,
+          authorName: null,
           authoringSessionId: null,
           authoringCostUsd: 0,
-          expectedBehaviorSources: ['type_contract', 'sonar_rule_semantics', 'base_non_defect_behavior'],
-          expectedBehaviorRationale: `Exported string-function type contract + Sonar typescript:S8786 linear-time regex requirement for ${regexes[0]!.literal}.`,
+          expectedBehaviorSources: ['type_contract', 'base_non_defect_behavior'],
+          expectedBehaviorRationale: `Rule-generic AST template (${S8786_TEMPLATE_ID}@${S8786_TEMPLATE_VERSION}): exported string function ${invocation.targetLabel} must avoid super-linear backtracking on extracted regex ${regexes[0]!.literal}.`,
+          commitToPr: false,
+          prTestOmittedReason:
+            'Timing-based S8786 super-linear growth check is retained as frozen controller evidence only and is never committed into PR diffs to avoid CI flakiness.',
           proposedPrTestPath,
         };
       }
     }
-  }
-
-  if (
-    finding.ruleId === 'typescript:S2871' &&
-    normFile === 'src/openapi/coverage.ts' &&
-    finding.symbol === 'analyzeContractCoverage'
-  ) {
-    const testSource = `import { describe, expect, test } from 'vitest';
-import { analyzeContractCoverage } from '${importSpec}';
-
-function makeContract(pathValue: string, operationId: string, source: string) {
-  return {
-    method: 'get',
-    path: pathValue,
-    audience: 'public',
-    auth: 'user',
-    source,
-    origin: 'explicit',
-    operation: { operationId, parameters: [] },
-  } as never;
-}
-
-describe('analyzeContractCoverage (typescript:S2871) additive regression', () => {
-  test('[negative-control] sorts lowercase duplicate entries identically and reports clean coverage', () => {
-    const c1 = makeContract('/api/alpha', 'opAlpha', 'a.ts');
-    const c2 = makeContract('/api/beta', 'opBeta', 'b.ts');
-    const res = analyzeContractCoverage([], [c2, c1]);
-    expect(res.duplicateContracts).toEqual([]);
-    expect(res.duplicateOperationIds).toEqual([]);
-  });
-
-  test('[defect] sorts duplicate operation IDs alphabetically with localeCompare rather than ASCII code-unit order', () => {
-    const contracts = [
-      makeContract('/api/one', 'BetaOp', 'b1.ts'),
-      makeContract('/api/two', 'BetaOp', 'b2.ts'),
-      makeContract('/api/three', 'alphaOp', 'a1.ts'),
-      makeContract('/api/four', 'alphaOp', 'a2.ts'),
-    ];
-    const res = analyzeContractCoverage([], contracts);
-    const expected = [...res.duplicateOperationIds].sort((a, b) => a.localeCompare(b));
-    expect(res.duplicateOperationIds).toEqual(expected);
-  });
-});
-`;
-    return {
-      testSource,
-      authoringMethod: 'deterministic_author',
-      authoringSessionId: null,
-      authoringCostUsd: 0,
-      expectedBehaviorSources: ['sonar_rule_semantics', 'type_contract', 'base_non_defect_behavior'],
-      expectedBehaviorRationale:
-        'Sonar typescript:S2871 requires String.localeCompare alphabetical sorting rather than ASCII code-unit order (where uppercase B precedes lowercase a).',
-      proposedPrTestPath,
-    };
   }
 
   return null;
@@ -968,9 +956,10 @@ export function buildAdditiveTestAuthoringPrompt(
     `1. Do NOT modify ANY existing file (production or test). Create ONLY '${proposedPrTestPath}'.`,
     `2. The test MUST import and execute the real target code from '${finding.file}'.`,
     `3. NEVER import 'fs'/'node:fs' or call readFileSync/readFile to inspect source code text. Source-text checks are rejected.`,
-    `4. Include at least one test whose title contains '[negative-control]' that exercises normal non-defect inputs and PASSES on the current base code.`,
-    `5. Include at least one test whose title contains '[defect]' that exercises the defect contract (from type contract / documented behavior / Sonar rule semantics) and FAILS via a Vitest expect(...) assertion on the current base code while executing lines ${lines}.`,
-    `6. Do NOT run tests, git, or shell commands. Use only file read/write tools.`,
+    `4. NEVER use wall-clock or timing assertions ('performance.now()', 'Date.now()', 'process.hrtime()', 'console.time()') in PR additive tests. PR tests must be purely deterministic.`,
+    `5. Include at least one test whose title contains '[negative-control]' that exercises normal non-defect inputs and PASSES on the current base code.`,
+    `6. Include at least one test whose title contains '[defect]' that exercises a real behavioral defect contract (from documented/consumer/type behavior, never invented ordering or formatting preferences) and FAILS via a Vitest expect(...) assertion on the current base code while executing lines ${lines}.`,
+    `7. Do NOT run tests, git, or shell commands. Use only file read/write tools.`,
   ].join('\n');
 }
 
@@ -1120,20 +1109,30 @@ export async function authorAdditiveTestWithTirion(params: {
     const settledUsd = usage?.estimatedUsd ?? reservation.reservedUsd;
     const createdPath = path.join(authorWorktree, proposedPrTestPath);
 
-    if (!fs.existsSync(createdPath)) {
+    const sessionId = typeof parsed?.session_id === 'string' && parsed.session_id.trim()
+      ? parsed.session_id.trim()
+      : null;
+
+    if (!fs.existsSync(createdPath) || !sessionId) {
       params.ledger.settleSpendReservation(reservation.reservationId, settledUsd, 'failed');
       return null;
     }
 
     const testSource = fs.readFileSync(createdPath, 'utf8');
+    const timingCheck = validatePrAdditiveTestNoTimingAssertions(testSource);
     params.ledger.settleSpendReservation(reservation.reservationId, settledUsd, 'settled');
     return {
       testSource,
-      authoringMethod: 'tirion_isolated_session',
-      authoringSessionId: typeof parsed?.session_id === 'string' ? parsed.session_id : null,
+      authoringMethod: 'tirion_authored',
+      templateId: null,
+      templateVersion: null,
+      authorName: null,
+      authoringSessionId: sessionId,
       authoringCostUsd: settledUsd,
-      expectedBehaviorSources: ['documented_contract', 'type_contract', 'sonar_rule_semantics'],
-      expectedBehaviorRationale: `Authored in isolated Tirion session without visibility into any repair, based on ${params.finding.file}#${params.finding.symbol} contract and ${params.finding.ruleId} semantics.`,
+      expectedBehaviorSources: ['type_contract', 'base_non_defect_behavior'],
+      expectedBehaviorRationale: `Authored in isolated Tirion session ${sessionId} without visibility into any repair, based on ${params.finding.file}#${params.finding.symbol} type/non-defect contract.`,
+      commitToPr: timingCheck.ok,
+      prTestOmittedReason: timingCheck.ok ? null : timingCheck.reason,
       proposedPrTestPath,
     };
   } finally {
@@ -1265,12 +1264,42 @@ export function freezeAdditiveEvidenceBundle(params: {
   readonly analysis: AnalysisResult;
   readonly draft: AuthoredAdditiveTestDraft;
   readonly validation: AdditiveTestValidationResult;
+  readonly publishMode?: PublishTargetMode;
+  readonly githubPublishRepo?: string;
 }): FrozenEvidenceBundle {
   if (!params.validation.passed) {
     throw new Error(
       `Refusing to freeze unvalidated Lane A additive test: ${params.validation.rejectionReason ?? 'validation failed'}`,
     );
   }
+
+  validateAdditiveTestProvenancePolicy({
+    authoringMethod: params.draft.authoringMethod,
+    templateId: params.draft.templateId,
+    templateVersion: params.draft.templateVersion,
+    authorName: params.draft.authorName,
+    authoringSessionId: params.draft.authoringSessionId,
+    publishMode: params.publishMode,
+    githubPublishRepo: params.githubPublishRepo,
+  });
+
+  const sufficiency = evaluateLaneAExpectedBehaviorSufficiency(
+    params.analysis.selectedFinding,
+    params.draft,
+  );
+  if (!sufficiency.sufficient) {
+    throw new Error(
+      `Refusing to freeze Lane A additive test as behavioral_replay: ${sufficiency.downgradeReason ?? 'insufficient expected behavior source'}`,
+    );
+  }
+
+  const timingCheck = validatePrAdditiveTestNoTimingAssertions(params.draft.testSource);
+  const commitToPr = params.draft.commitToPr !== false && timingCheck.ok;
+  const prTestOmittedReason = commitToPr
+    ? null
+    : (params.draft.prTestOmittedReason ??
+      timingCheck.reason ??
+      'Retained as frozen controller evidence only; no deterministic additive test committed to PR.');
 
   const bundleId = `ev_${crypto
     .createHash('sha256')
@@ -1303,10 +1332,17 @@ export function freezeAdditiveEvidenceBundle(params: {
   const provenance: AdditiveTestProvenance = {
     lane: 'lane_a_additive_test',
     authoringMethod: params.draft.authoringMethod,
+    templateId: params.draft.templateId ?? null,
+    templateVersion: params.draft.templateVersion ?? null,
+    authorName: params.draft.authorName ?? null,
     authoringSessionId: params.draft.authoringSessionId,
     authoringCostUsd: params.draft.authoringCostUsd,
     expectedBehaviorSources: params.draft.expectedBehaviorSources,
     expectedBehaviorRationale: params.draft.expectedBehaviorRationale,
+    independentBehaviorSource: params.draft.independentBehaviorSource ?? null,
+    expectedBehaviorSufficient: true,
+    commitToPr,
+    prTestOmittedReason,
     targetFile: params.analysis.selectedFinding.file,
     targetSymbol: params.analysis.selectedFinding.symbol,
     flaggedLines,

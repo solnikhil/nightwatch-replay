@@ -1112,6 +1112,11 @@ function evaluateApprovalEligibility(params: {
   if (params.receipt.isFixtureRepair) {
     blockers.push('Fixture smoke repair (deterministic_test_patch) cannot be promoted to ready.');
   }
+  if (params.receipt.additiveTestProvenance?.authoringMethod === 'developer_agent_authored') {
+    blockers.push(
+      'Developer-agent-authored additive test (developer_agent_authored) cannot be approved or published to GitHub.',
+    );
+  }
   const kind = params.receipt.evidenceKind ?? 'behavioral_replay';
   if (params.receipt.differentialVerdict !== 'fixed') {
     const label =

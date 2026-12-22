@@ -6,14 +6,22 @@ export type WorkLane = 'sonar_public_test' | 'lane_a_additive_test' | 'lane_b_fl
 
 export type AdditiveTestExpectedBehaviorSource =
   | 'documented_contract'
+  | 'consumer_contract'
   | 'type_contract'
   | 'sonar_rule_semantics'
   | 'base_non_defect_behavior';
 
+export interface IndependentBehaviorSourceRef {
+  readonly kind: 'documented_contract' | 'consumer_contract';
+  readonly reference: string;
+  readonly statement: string;
+}
+
 export type AdditiveTestAuthoringMethod =
-  | 'tirion_isolated_session'
-  | 'deterministic_author'
-  | 'human_authored';
+  | 'template_generated'
+  | 'tirion_authored'
+  | 'human_authored'
+  | 'developer_agent_authored';
 
 export type BaseDefectFailureKind =
   | 'assertion'
@@ -42,10 +50,17 @@ export interface AdditiveTestValidationResult {
 export interface AdditiveTestProvenance {
   readonly lane: 'lane_a_additive_test';
   readonly authoringMethod: AdditiveTestAuthoringMethod;
+  readonly templateId?: string | null;
+  readonly templateVersion?: string | null;
+  readonly authorName?: string | null;
   readonly authoringSessionId: string | null;
   readonly authoringCostUsd: number;
   readonly expectedBehaviorSources: readonly AdditiveTestExpectedBehaviorSource[];
   readonly expectedBehaviorRationale: string;
+  readonly independentBehaviorSource?: IndependentBehaviorSourceRef | null;
+  readonly expectedBehaviorSufficient?: boolean;
+  readonly commitToPr: boolean;
+  readonly prTestOmittedReason?: string | null;
   readonly targetFile: string;
   readonly targetSymbol: string;
   readonly flaggedLines: readonly number[];
@@ -690,10 +705,16 @@ export interface PipelineConfig {
   readonly laneAAuthoredTest?: {
     readonly testSource: string;
     readonly authoringMethod: AdditiveTestAuthoringMethod;
+    readonly templateId?: string | null;
+    readonly templateVersion?: string | null;
+    readonly authorName?: string | null;
     readonly authoringSessionId?: string | null;
     readonly authoringCostUsd?: number;
     readonly expectedBehaviorSources: readonly AdditiveTestExpectedBehaviorSource[];
     readonly expectedBehaviorRationale: string;
+    readonly independentBehaviorSource?: IndependentBehaviorSourceRef | null;
+    readonly commitToPr?: boolean;
+    readonly prTestOmittedReason?: string | null;
     readonly proposedPrTestPath?: string;
   };
   /** Optional Lane B candidate rerun count M (default 20). */

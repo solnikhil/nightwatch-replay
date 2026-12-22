@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { resolveExecutable } from './executable-resolver.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sha256String } from './isolation.js';
+import { sha256String, validatePrAdditiveTestNoTimingAssertions } from './isolation.js';
 
 function assertOwnedCheckout(mirror: string, checkout: string): void {
   const root = fs.realpathSync(path.dirname(mirror));
@@ -184,7 +184,7 @@ export function removeWorktree(mirrorDir: string, worktreeDir: string): void {
       // best-effort unlock
     }
   }
-  runGit(['--git-dir', mirrorDir, 'worktree', 'remove', '--force', worktreeDir]);
+  runGit(['--git-dir', mirrorDir, 'worktree', 'remove', '--force', '--force', worktreeDir]);
 }
 
 export function getWorktreeChangedFiles(worktreeDir: string): string[] {
@@ -291,6 +291,13 @@ export function validateRepairScope(params: {
     );
     const matchesExplicitAdditive = explicitAdditive !== null && normFile === explicitAdditive;
     if (isTestFile && !existsInBase && (inAllowedDir || matchesExplicitAdditive)) {
+      const testContent = fs.readFileSync(path.join(params.worktreeDir, file), 'utf8');
+      const timingCheck = validatePrAdditiveTestNoTimingAssertions(testContent);
+      if (!timingCheck.ok) {
+        throw new Error(
+          `Refusing to commit additive PR test file '${normFile}': ${timingCheck.reason}`,
+        );
+      }
       additiveTestLines += lineDelta;
       continue;
     }
