@@ -70,12 +70,23 @@ export function publicOutcome(check: {
   });
 }
 
-/** The public-test outcome of a stored receipt, old or new. Old receipts only had the boolean. */
-export function receiptPublicOutcome(receipt: {
-  readonly headPublicTestsOutcome?: TestOutcome | undefined;
-  readonly headPublicTestsPassed: boolean;
-}): TestOutcome {
-  return receipt.headPublicTestsOutcome ?? (receipt.headPublicTestsPassed ? 'pass' : 'fail');
+export type ReceiptOutcome = TestOutcome | 'unknown';
+
+/**
+ * The public-test outcome of a stored receipt. Old receipts only had the boolean, which said "passed" when nothing
+ * ran, so an old `true` is read from the matching replay row's summary, and is `unknown` without one.
+ */
+export function receiptPublicOutcome(
+  receipt: {
+    readonly headPublicTestsOutcome?: TestOutcome | undefined;
+    readonly headPublicTestsPassed: boolean;
+    readonly headCommit?: string;
+  },
+  replay?: { readonly head: Parameters<typeof publicOutcome>[0] & { readonly commit: string } } | null,
+): ReceiptOutcome {
+  if (receipt.headPublicTestsOutcome) return receipt.headPublicTestsOutcome;
+  if (replay && replay.head.commit === receipt.headCommit) return publicOutcome(replay.head);
+  return receipt.headPublicTestsPassed ? 'unknown' : 'fail';
 }
 
 /** The additive-test outcome of a replay check, old or new. `additiveTestsRun` empty means none to run. */
@@ -99,15 +110,20 @@ export function combineOutcomes(outcomes: readonly TestOutcome[]): TestOutcome {
   return 'pass';
 }
 
-const WORDS: Record<TestOutcome, string> = { pass: 'pass', fail: 'fail', not_run: 'not run' };
+const WORDS: Record<ReceiptOutcome, string> = {
+  pass: 'pass',
+  fail: 'fail',
+  not_run: 'not run',
+  unknown: 'unknown (old receipt)',
+};
 
 /** Lowercase words for sentences: "pass", "fail" or "not run". */
-export const outcomeWord = (outcome: TestOutcome): string => WORDS[outcome];
+export const outcomeWord = (outcome: ReceiptOutcome): string => WORDS[outcome];
 
 /** Uppercase badge text for tables: "PASS", "FAIL" or "NOT RUN". */
-export const outcomeBadge = (outcome: TestOutcome): string => WORDS[outcome].toUpperCase();
+export const outcomeBadge = (outcome: ReceiptOutcome): string => WORDS[outcome].toUpperCase();
 
-export const outcomeBadgeClass = (outcome: TestOutcome): string =>
+export const outcomeBadgeClass = (outcome: ReceiptOutcome): string =>
   outcome === 'pass' ? 'badge-pass' : outcome === 'fail' ? 'badge-fail' : 'badge-warn';
 
 /**

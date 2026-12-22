@@ -225,7 +225,7 @@ export interface MorningCandidateCard {
     readonly available: boolean;
     readonly passed: boolean | null;
     /** Tri-state; `passed` is true only for `pass`. Absent on cards built from old data. */
-    readonly outcome?: 'pass' | 'fail' | 'not_run' | null;
+    readonly outcome?: 'pass' | 'fail' | 'not_run' | 'unknown' | null;
     readonly testFiles: readonly string[];
     readonly summaryExcerpt: string | null;
     readonly parsedPassedCount: number | null;
@@ -1118,6 +1118,7 @@ function evaluateApprovalEligibility(params: {
   readonly receiptIssues: readonly string[];
   readonly prCandidate: PrCandidateRecord | null;
   readonly latestDecision: HumanDecisionAuditRecord | null;
+  readonly replay?: DifferentialReplayResult | null;
 }): { readonly canApprove: boolean; readonly blockers: readonly string[] } {
   const blockers: string[] = [];
 
@@ -1145,9 +1146,12 @@ function evaluateApprovalEligibility(params: {
   if (!params.receipt.protectedTestsPreserved) {
     blockers.push('Protected tests were modified or deleted.');
   }
-  if (receiptPublicOutcome(params.receipt) === 'not_run') {
+  const publicResult = receiptPublicOutcome(params.receipt, params.replay);
+  if (publicResult === 'not_run') {
     blockers.push('Public tests were not run on candidate head (not evidence of a pass).');
-  } else if (receiptPublicOutcome(params.receipt) === 'fail') {
+  } else if (publicResult === 'unknown') {
+    blockers.push('Public test result is unknown (old receipt).');
+  } else if (publicResult === 'fail') {
     blockers.push('Public tests did not pass on candidate head.');
   }
   if (params.receipt.sonarGate.status !== 'passed' || !params.receipt.sonarGate.graphAvailable) {
@@ -1350,6 +1354,7 @@ function buildCandidateCard(params: {
   );
 
   const approvalEligibility = evaluateApprovalEligibility({
+    replay: latestReplay,
     receipt,
     receiptValid: verification.valid,
     receiptIssues: verification.issues,
@@ -1451,7 +1456,7 @@ function buildCandidateCard(params: {
     },
     publicTests: {
       available: latestReplay !== null,
-      passed: latestReplay ? latestReplay.head.publicTestsPassed : receipt.headPublicTestsPassed,
+      passed: (latestReplay ? publicOutcome(latestReplay.head) : receiptPublicOutcome(receipt)) === 'pass',
       outcome: latestReplay ? publicOutcome(latestReplay.head) : receiptPublicOutcome(receipt),
       testFiles,
       summaryExcerpt: parsedPub.excerpt,
@@ -1711,6 +1716,7 @@ function collectApprovePrecheckBlockers(params: {
   readonly receipt: CommitBoundReceipt;
   readonly prCandidate: PrCandidateRecord | null;
   readonly expectedHeadCommit?: string;
+  readonly replay?: DifferentialReplayResult | null;
 }): string[] {
   const mirrorDir = path.join(params.resolvedState, 'mirror.git');
   const verification = verifyCommitBoundReceipt(
@@ -1733,10 +1739,13 @@ function collectApprovePrecheckBlockers(params: {
       `${isBehavioral ? 'Behavioral replay' : 'Static re-check'} verdict is "${params.receipt.differentialVerdict}" (must be "fixed").`,
     );
   }
-  if (!params.receipt.protectedTestsPreserved || receiptPublicOutcome(params.receipt) !== 'pass') {
+  const publicResult = receiptPublicOutcome(params.receipt, params.replay);
+  if (!params.receipt.protectedTestsPreserved || publicResult !== 'pass') {
     blockers.push(
-      receiptPublicOutcome(params.receipt) === 'not_run'
+      publicResult === 'not_run'
         ? 'Public tests were not run.'
+        : publicResult === 'unknown'
+          ? 'Public test result is unknown (old receipt).'
         : 'Protected tests or public tests did not pass.',
     );
   }
@@ -1830,6 +1839,7 @@ export function approveMorningCandidate(params: ApproveCandidateParams): Approve
       receipt,
       prCandidate,
       expectedHeadCommit: params.expectedHeadCommit,
+      replay: ledger.listReplays(params.runId)[0] ?? null,
     });
     if (blockers.length > 0) {
       return refuse(blockers.join(' '), blockers);
