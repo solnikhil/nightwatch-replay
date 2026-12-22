@@ -53,6 +53,9 @@ import type {
 } from './types.js';
 import { analyzeUmamiRepository, mapPublicTestCoverage } from './umami-analyzer.js';
 import { isProcessAlive, ProcessTreeRegistry, terminateProcessTree } from './win-process-tree.js';
+import type { DriftFetchFn } from './drift-command.js';
+import { exportRunsDir } from './runs-export.js';
+import { ShiftExtras, type ShiftExtrasOptions, type TimeAccounting } from './watch-shift.js';
 
 export interface ShiftConfig {
   readonly repoRoot: string;
@@ -98,6 +101,19 @@ export interface ShiftConfig {
   readonly minLaunchWindowMs?: number;
   readonly maxProviderCapRetries?: number;
   readonly maxTasks?: number;
+  /** Drift lane: enabled when receipts, upstream URL and upstream ref are all given. */
+  readonly driftReceiptDirs?: readonly string[];
+  readonly driftUpstreamUrl?: string;
+  readonly driftUpstreamRef?: string;
+  readonly driftFetch?: DriftFetchFn;
+  /** Stay on shift until the deadline when no other work is left. */
+  readonly watch?: boolean;
+  readonly watchIntervalMin?: number;
+  /** Trials per rotating flaky round in watch mode. */
+  readonly watchRoundRuns?: number;
+  readonly watchTrialRunner?: ShiftExtrasOptions['trialRunner'];
+  /** Export the run log, a summary and the Morning Report here at shift end. */
+  readonly runsDir?: string;
   readonly installSignalHandlers?: boolean;
   readonly fetchImpl?: typeof fetch;
   /** Dependency-injection hooks for deterministic unit tests. */
@@ -133,6 +149,8 @@ export interface ShiftRunResult {
   readonly reusedExistingPrs: readonly TaskStateRecord[];
   readonly orphanedWorkersCleaned: number;
   readonly resumedIncompleteRuns: number;
+  readonly timeAccounting: TimeAccounting;
+  readonly runsExportPaths: readonly string[];
   readonly shiftLogPath: string;
   readonly morningReportHtmlPath: string;
   readonly morningReportJsonPath: string;
@@ -286,6 +304,7 @@ interface ShiftRuntime {
   readonly backoffMaxMs: number;
   readonly heartbeatIntervalMs: number;
   readonly maxProviderCapRetries: number;
+  readonly extras: ShiftExtras;
   shift: ShiftRunRecord;
   currentPhase: ShiftPhase;
   activeRunId: string | null;
@@ -1580,6 +1599,45 @@ async function waitForPacingSlot(rt: ShiftRuntime, pacing: SpendPacingEvaluation
   return slept.completed;
 }
 
+/**
+ * One step of watch mode: pending drift steps, then a due upstream fetch, then a rotating flaky round,
+ * and only when none of those has work an idle wait with `watch_idle` heartbeats.
+ */
+async function watchTurn(rt: ShiftRuntime): Promise<'worked' | 'idle' | 'deadline'> {
+  const ex = rt.extras;
+  const deadlineMs = Date.parse(rt.shift.deadlineAt);
+  if (rt.now() >= deadlineMs) return 'deadline';
+  if (ex.driftPending()) {
+    emitHeartbeat(rt, 'running_task', 'Watch: drift check of one upstream step');
+    await ex.driftStep();
+    return 'worked';
+  }
+  if (ex.fetchDue()) {
+    emitHeartbeat(rt, 'running_task', 'Watch: fetching upstream again');
+    await ex.fetchAgain();
+    return 'worked';
+  }
+  if (ex.flakyRoundAvailable()) {
+    emitHeartbeat(rt, 'running_task', 'Watch: rotating flaky rerun round');
+    if (await ex.flakyRound()) return 'worked';
+  }
+  const sliceMs = Math.max(10, Math.min(rt.heartbeatIntervalMs, deadlineMs - rt.now(), ex.msUntilFetch()));
+  const detail = `watch_idle: no drift or flaky work; waiting ${Math.ceil(sliceMs / 1000)}s (waiting is not work)`;
+  emitHeartbeat(rt, 'watch_idle', detail);
+  appendShiftLog(rt.shiftLogPath, { event: 'watch_idle', waitMs: sliceMs });
+  await ex.track('idle', () =>
+    rt.sleepFn(sliceMs, {
+      signal: rt.shiftAbort.signal,
+      checkStop: () => checkStopConditions(rt),
+      onTick: () => {
+        emitHeartbeat(rt, 'watch_idle', detail);
+      },
+      tickIntervalMs: rt.heartbeatIntervalMs,
+    }),
+  );
+  return 'idle';
+}
+
 async function runShiftLoop(params: {
   readonly rt: ShiftRuntime;
   readonly scout: {
@@ -1599,6 +1657,7 @@ async function runShiftLoop(params: {
     : [];
   let laneCursor = 0;
   let tasksDispatched = 0;
+  let driftTurn = true;
   let finalStatus: ShiftStatus = rt.shift.status === 'running' ? 'completed' : rt.shift.status;
 
   while (!checkStopConditions(rt)) {
@@ -1607,7 +1666,28 @@ async function runShiftLoop(params: {
       return 'completed';
     }
 
+    // Drift lane: one upstream step on every other turn. It costs no Tirion budget, so it never waits for pacing.
+    if (rt.extras.driftEnabled && driftTurn && rt.extras.driftPending()) {
+      driftTurn = false;
+      emitHeartbeat(rt, 'running_task', 'Drift lane: checking one upstream step');
+      await rt.extras.driftStep();
+      continue;
+    }
+    driftTurn = true;
+
     const pacing = computeCurrentPacing(rt);
+    if (
+      rt.extras.watchEnabled &&
+      (pacing.decision === 'budget_exhausted' || pacing.decision === 'shift_window_ending')
+    ) {
+      // No repair can start, but a watch shift stays on until its deadline.
+      const turn = await watchTurn(rt);
+      if (turn === 'deadline') {
+        rt.stopReason = 'Watch shift reached its deadline.';
+        return 'completed';
+      }
+      continue;
+    }
     if (pacing.decision === 'budget_exhausted') {
       rt.stopReason = pacing.reason;
       appendShiftLog(rt.shiftLogPath, { event: 'budget_exhausted', reason: pacing.reason });
@@ -1643,14 +1723,28 @@ async function runShiftLoop(params: {
           'backoff_wait',
           `All remaining candidates in backoff; waiting ${Math.ceil(waitMs / 1000)}s`,
         );
-        await rt.sleepFn(waitMs, {
-          signal: rt.shiftAbort.signal,
-          checkStop: () => checkStopConditions(rt),
-          onTick: () => {
-            emitHeartbeat(rt, 'backoff_wait', 'Waiting for task backoff window');
-          },
-          tickIntervalMs: rt.heartbeatIntervalMs,
-        });
+        await rt.extras.track('idle', () =>
+          rt.sleepFn(waitMs, {
+            signal: rt.shiftAbort.signal,
+            checkStop: () => checkStopConditions(rt),
+            onTick: () => {
+              emitHeartbeat(rt, 'backoff_wait', 'Waiting for task backoff window');
+            },
+            tickIntervalMs: rt.heartbeatIntervalMs,
+          }),
+        );
+        continue;
+      }
+      if (rt.extras.driftPending()) {
+        driftTurn = true;
+        continue;
+      }
+      if (rt.extras.watchEnabled) {
+        const turn = await watchTurn(rt);
+        if (turn === 'deadline') {
+          rt.stopReason = 'Watch shift reached its deadline.';
+          return 'completed';
+        }
         continue;
       }
       rt.stopReason = 'All eligible scout and work-lane candidates are completed, reused, or quarantined.';
@@ -1667,13 +1761,16 @@ async function runShiftLoop(params: {
 
     if (work.kind === 'lane_b_suite' && work.flakySuite) {
       tasksDispatched += 1;
-      const laneBRes = await runLaneBSuiteTask({
-        rt,
-        suiteFile: work.flakySuite,
-        baseCommit,
-        openPrs,
-        completedFindings,
-      });
+      const laneBRes = await rt.extras.track('repair', () =>
+        runLaneBSuiteTask({
+          rt,
+          suiteFile: work.flakySuite!,
+          baseCommit,
+          openPrs,
+          completedFindings,
+        }),
+      );
+      rt.extras.syncNewPrs();
       if (laneBRes.status === 'stop_shift') {
         finalStatus = rt.shift.status === 'running' ? 'stopped_by_user' : rt.shift.status;
         break;
@@ -1682,19 +1779,22 @@ async function runShiftLoop(params: {
     }
 
     if (pacing.decision === 'wait_for_pacing') {
-      const completedWait = await waitForPacingSlot(rt, pacing);
+      const completedWait = await rt.extras.track('idle', () => waitForPacingSlot(rt, pacing));
       if (!completedWait) break;
       continue;
     }
 
     tasksDispatched += 1;
-    const outcome = await runSingleCandidateTask({
-      rt,
-      candidate: work.nextCandidate,
-      analysis: work.nextAnalysis!,
-      openPrs,
-      completedFindings,
-    });
+    const outcome = await rt.extras.track('repair', () =>
+      runSingleCandidateTask({
+        rt,
+        candidate: work.nextCandidate,
+        analysis: work.nextAnalysis!,
+        openPrs,
+        completedFindings,
+      }),
+    );
+    rt.extras.syncNewPrs();
     if (outcome === 'stop_shift') {
       finalStatus = rt.shift.status === 'running' ? 'stopped_by_user' : rt.shift.status;
       break;
@@ -1828,7 +1928,44 @@ export async function runOvernightShift(config: ShiftConfig): Promise<ShiftRunRe
     heartbeatAt: new Date(now()).toISOString(),
   };
 
+  let rtRef: ShiftRuntime | null = null;
+  const extras = new ShiftExtras({
+    stateDir,
+    repoRoot,
+    shiftId: initialShift.shiftId,
+    ledger,
+    now,
+    deadlineMs: Date.parse(initialShift.deadlineAt),
+    log: (event) => {
+      appendShiftLog(shiftLogPath, event);
+      try {
+        ledger.recordShiftEvent({
+          shiftId: initialShift.shiftId,
+          eventType: String(event.event ?? 'shift_extra'),
+          detail: redactSecrets(JSON.stringify(event)).slice(0, 1000),
+        });
+      } catch {
+        // best-effort
+      }
+    },
+    receiptDirs: config.driftReceiptDirs,
+    upstreamUrl: config.driftUpstreamUrl,
+    upstreamRef: config.driftUpstreamRef,
+    fetch: config.driftFetch,
+    watch: config.watch,
+    watchIntervalMin: config.watchIntervalMin,
+    watchRoundRuns: config.watchRoundRuns,
+    flakySuites: resolveEnabledLanes(config).includes('lane_b_flaky_test')
+      ? (config.flakySuites ?? DEFAULT_UMAMI_FLAKY_CANDIDATE_SUITES)
+      : [],
+    flakyTzVariants: config.flakyTzVariants,
+    trialRunner: config.watchTrialRunner,
+    currentCommit: () => resolveGitHeadCommit(repoRoot),
+    shouldStop: () => (rtRef ? checkStopConditions(rtRef) : false),
+  });
+
   const rt: ShiftRuntime = {
+    extras,
     config,
     repoRoot,
     stateDir,
@@ -1857,6 +1994,7 @@ export async function runOvernightShift(config: ShiftConfig): Promise<ShiftRunRe
     consecutiveProviderCaps: 0,
     lastHeartbeat: initialHb,
   };
+  rtRef = rt;
 
   let signalCount = 0;
   const onSignal = (sig: NodeJS.Signals) => {
@@ -1910,6 +2048,8 @@ export async function runOvernightShift(config: ShiftConfig): Promise<ShiftRunRe
       completedFindings.add(rcpt.findingId);
     }
 
+    await rt.extras.initDrift();
+
     const scout = await loadScoutCandidates(rt);
     const baseCommit =
       scout.localAnalysis?.baseCommit ??
@@ -1937,6 +2077,7 @@ export async function runOvernightShift(config: ShiftConfig): Promise<ShiftRunRe
       stopReason: rt.stopReason ?? rt.shift.stopReason ?? 'Shift finished cleanly.',
       endedAt: new Date(now()).toISOString(),
     });
+    rt.extras.logAccounting();
     emitHeartbeat(rt, 'reporting', `Generating Morning Report (shift status=${finalStatus})`);
 
     const savedScoutPath = path.join(stateDir, 'scout-ranking.json');
@@ -1970,6 +2111,29 @@ export async function runOvernightShift(config: ShiftConfig): Promise<ShiftRunRe
 
     const finalSpend = rt.ledger.getTotalCommittedSpendSummary();
     const allTasks = rt.ledger.listTaskStates();
+    const acct = rt.extras.accounting;
+    const runsExportPaths = config.runsDir
+      ? exportRunsDir({
+          runsDir: config.runsDir,
+          shiftLogPath,
+          summaryMarkdown: [
+            `# Shift ${rt.shift.shiftId}`,
+            '',
+            `Status: ${rt.shift.status}. ${rt.shift.stopReason ?? ''}`,
+            `Window: ${rt.shift.startedAt} to ${rt.shift.endedAt ?? 'unknown'} (deadline ${rt.shift.deadlineAt}).`,
+            `Tasks: ${rt.shift.tasksAttempted} attempted, ${rt.shift.tasksVerified} verified, ${rt.shift.tasksRejected} rejected, ${rt.shift.tasksReusedPr} reused PRs.`,
+            '',
+            '## Where the time went',
+            `- Repairs: ${Math.round(acct.repairMs / 1000)}s`,
+            `- Drift checks: ${Math.round(acct.driftMs / 1000)}s`,
+            `- Flaky reruns: ${Math.round(acct.flakyMs / 1000)}s`,
+            `- Idle waiting: ${Math.round(acct.idleMs / 1000)}s (waiting, not work)`,
+            '',
+          ].join('\n'),
+          morningReportHtmlPath: morningExport.htmlPath,
+          morningReportJsonPath: morningExport.jsonPath ?? morningJsonPath,
+        })
+      : [];
 
     return {
       shift: rt.shift,
@@ -1987,6 +2151,8 @@ export async function runOvernightShift(config: ShiftConfig): Promise<ShiftRunRe
       reusedExistingPrs: allTasks.filter((t) => t.status === 'reused_existing_pr'),
       orphanedWorkersCleaned,
       resumedIncompleteRuns,
+      timeAccounting: acct,
+      runsExportPaths,
       shiftLogPath,
       morningReportHtmlPath: morningExport.htmlPath,
       morningReportJsonPath: morningExport.jsonPath ?? morningJsonPath,

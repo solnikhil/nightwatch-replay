@@ -198,24 +198,49 @@ export interface DriftCommandResult {
 
 export const UPSTREAM_LOCAL_REF = 'refs/nightwatch/upstream';
 
-export async function runDriftCommand(options: DriftCommandOptions): Promise<DriftCommandResult> {
-  const stateDir = path.resolve(options.stateDir);
-  const receiptDirs = options.receiptDirs.map((d) => path.resolve(d));
-  if (receiptDirs.some((d) => d.toLowerCase() === stateDir.toLowerCase())) {
-    throw new Error('--state-dir must differ from every --receipts directory: source ledgers are never written to.');
-  }
-  const fetchFn = options.fetch ?? gitFetch;
-  const loaded = loadDriftSubjects({ receiptDirs, prPrefixRepo: options.prPrefixRepo });
-  const skipped = [...loaded.skipped];
-
-  fs.mkdirSync(stateDir, { recursive: true });
-  const gitDir = path.join(stateDir, 'mirror.git');
+/** Makes sure `gitDir` is a bare repository. */
+export function ensureBareMirror(gitDir: string): void {
+  fs.mkdirSync(path.dirname(gitDir), { recursive: true });
   if (!fs.existsSync(path.join(gitDir, 'HEAD'))) runGit(['init', '--bare', '--quiet', gitDir]);
+}
 
+/** Fetches the upstream ref into the mirror and returns the commit it now points at. */
+export function fetchUpstreamHead(params: {
+  readonly gitDir: string;
+  readonly upstreamUrl: string;
+  readonly upstreamRef: string;
+  readonly fetch?: DriftFetchFn;
+}): string {
+  const fetchFn = params.fetch ?? gitFetch;
+  fetchFn({
+    gitDir: params.gitDir,
+    url: params.upstreamUrl,
+    refspecs: [`+refs/heads/${params.upstreamRef}:${UPSTREAM_LOCAL_REF}`],
+  });
+  if (!hasCommit(params.gitDir, UPSTREAM_LOCAL_REF)) {
+    throw new Error(`upstream ref ${params.upstreamRef} is not available after fetching ${params.upstreamUrl}`);
+  }
+  return runGit(['--git-dir', params.gitDir, 'rev-parse', UPSTREAM_LOCAL_REF]);
+}
+
+/**
+ * Brings the PR base and head commits of `loaded` into `gitDir` (from the source mirrors, else upstream).
+ * PRs whose commits cannot be found are returned in `skipped`.
+ */
+export function prepareDriftSubjects(params: {
+  readonly gitDir: string;
+  readonly loaded: readonly LoadedSubject[];
+  readonly upstreamUrl: string;
+  readonly fetch?: DriftFetchFn;
+}): { readonly usable: LoadedSubject[]; readonly skipped: DriftSkippedSubject[] } {
+  const { gitDir } = params;
+  const fetchFn = params.fetch ?? gitFetch;
+  const skipped: DriftSkippedSubject[] = [];
+  const options = { upstreamUrl: params.upstreamUrl };
   // Head commits: from the source mirrors where present, else a read-only fetch from upstream.
   const usable: LoadedSubject[] = [];
   let copied = 0;
-  for (const s of loaded.subjects) {
+  for (const s of params.loaded) {
     const { subject } = s;
     const need = [subject.baseCommit, subject.headCommit];
     if (need.some((c) => !hasCommit(gitDir, c))) {
@@ -248,12 +273,33 @@ export async function runDriftCommand(options: DriftCommandOptions): Promise<Dri
     }
     usable.push(s);
   }
+  return { usable, skipped };
+}
 
-  fetchFn({ gitDir, url: options.upstreamUrl, refspecs: [`+refs/heads/${options.upstreamRef}:${UPSTREAM_LOCAL_REF}`] });
-  if (!hasCommit(gitDir, UPSTREAM_LOCAL_REF)) {
-    throw new Error(`upstream ref ${options.upstreamRef} is not available after fetching ${options.upstreamUrl}`);
+export async function runDriftCommand(options: DriftCommandOptions): Promise<DriftCommandResult> {
+  const stateDir = path.resolve(options.stateDir);
+  const receiptDirs = options.receiptDirs.map((d) => path.resolve(d));
+  if (receiptDirs.some((d) => d.toLowerCase() === stateDir.toLowerCase())) {
+    throw new Error('--state-dir must differ from every --receipts directory: source ledgers are never written to.');
   }
-  const upstreamHead = runGit(['--git-dir', gitDir, 'rev-parse', UPSTREAM_LOCAL_REF]);
+  const loaded = loadDriftSubjects({ receiptDirs, prPrefixRepo: options.prPrefixRepo });
+  fs.mkdirSync(stateDir, { recursive: true });
+  const gitDir = path.join(stateDir, 'mirror.git');
+  ensureBareMirror(gitDir);
+  const prepared = prepareDriftSubjects({
+    gitDir,
+    loaded: loaded.subjects,
+    upstreamUrl: options.upstreamUrl,
+    fetch: options.fetch,
+  });
+  const usable = prepared.usable;
+  const skipped = [...loaded.skipped, ...prepared.skipped];
+  const upstreamHead = fetchUpstreamHead({
+    gitDir,
+    upstreamUrl: options.upstreamUrl,
+    upstreamRef: options.upstreamRef,
+    fetch: options.fetch,
+  });
 
   const ledger = new NightwatchLedgerStore(path.join(stateDir, SOURCE_LEDGER_FILE));
   const logPath = path.join(stateDir, 'drift.log');
