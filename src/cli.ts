@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runDriftCommand } from './drift-command.js';
 import { runBehavioralE2eReplay } from './e2e-replay.js';
 import { inferLegacyEvidenceKind } from './evidence-freezer.js';
 import {
@@ -267,6 +268,8 @@ Commands:
                  [--publish local|github] [--github-repo <owner/repo>] [--sonar-host <url>]
                  [--sonar-project <key>] [--sonar-branch <branch>] [--tirion-provider-profile claude_code]
                  [--allow-existing-state] [--json]
+  drift          --repo <checkout> --state-dir <dir> --receipts <dir>[,<dir>...] --upstream-url <url>
+                 --upstream-ref <branch> [--max-steps N] [--pr-prefix-repo owner/name]
   e2e            [--repo <path>] [--out-dir <path>] [--skip-live-sonar]
   recovery-proof <run|snapshot|verify> --state-dir <path>
                  [--min-kill-delay-min 30 --max-kill-delay-min 300] [--min-kill-delay-sec 5 --max-kill-delay-sec 20]
@@ -688,6 +691,45 @@ Commands:
           shiftSummary: exported.data.shiftSummary,
           decisionQueueCount: exported.data.decisionQueue.length,
           rejectedAttemptsCount: exported.data.rejectedAttempts.length,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (command === 'drift') {
+    const repo = strFlag(flags, 'repo');
+    const stateDir = strFlag(flags, 'state-dir');
+    const receipts = strFlag(flags, 'receipts');
+    const upstreamUrl = strFlag(flags, 'upstream-url');
+    const upstreamRef = strFlag(flags, 'upstream-ref');
+    if (!repo || !stateDir || !receipts || !upstreamUrl || !upstreamRef) {
+      throw new Error('drift requires --repo, --state-dir, --receipts, --upstream-url and --upstream-ref');
+    }
+    const result = await runDriftCommand({
+      repo,
+      stateDir,
+      receiptDirs: receipts
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0),
+      upstreamUrl,
+      upstreamRef,
+      maxSteps: numFlag(flags, 'max-steps'),
+      prPrefixRepo: strFlag(flags, 'pr-prefix-repo'),
+    });
+    console.log(
+      JSON.stringify(
+        {
+          checked: result.checked,
+          totals: result.report.totals,
+          subjects: result.report.entries.length,
+          skipped: result.report.skipped.length,
+          reportJsonPath: result.reportJsonPath,
+          reportMarkdownPath: result.reportMarkdownPath,
+          logPath: result.logPath,
         },
         null,
         2,

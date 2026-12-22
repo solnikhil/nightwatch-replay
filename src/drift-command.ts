@@ -1,0 +1,290 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { runDriftLane, type DriftSubject } from './drift-lane.js';
+import {
+  buildDriftReport,
+  renderDriftReportMarkdown,
+  type DriftReport,
+  type DriftReportSubject,
+  type DriftSkippedSubject,
+} from './drift-report.js';
+import { inferLegacyEvidenceKind, verifyFrozenEvidenceIntegrity } from './evidence-freezer.js';
+import { resolveExecutable } from './executable-resolver.js';
+import { NightwatchLedgerStore } from './ledger-store.js';
+import { verifyCommitBoundReceipt } from './receipt.js';
+import type { DriftOutcomeRecord } from './types.js';
+
+export const SOURCE_LEDGER_FILE = 'nightwatch-ledger.sqlite';
+
+/** Fetches `refspecs` from `url` into the bare repository `gitDir`. Injectable so tests never use the network. */
+export type DriftFetchFn = (params: {
+  readonly gitDir: string;
+  readonly url: string;
+  readonly refspecs: readonly string[];
+}) => void;
+
+export const gitFetch: DriftFetchFn = ({ gitDir, url, refspecs }) => {
+  runGit(['--git-dir', gitDir, 'fetch', '--no-tags', '--quiet', url, ...refspecs]);
+};
+
+function runGit(args: readonly string[]): string {
+  return execFileSync(resolveExecutable('git'), [...(process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : []), ...args], {
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+
+function hasCommit(gitDir: string, commit: string): boolean {
+  try {
+    runGit(['--git-dir', gitDir, 'cat-file', '-e', `${commit}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface LoadedSubject {
+  readonly subject: DriftSubject;
+  readonly prNumber: number;
+  readonly sourceStateDir: string;
+  readonly createdAt: string;
+}
+
+export interface LoadResult {
+  readonly subjects: readonly LoadedSubject[];
+  readonly skipped: readonly DriftSkippedSubject[];
+}
+
+/**
+ * Loads receipt-bearing PRs from earlier state directories. Ledgers are opened read-only; a candidate
+ * that cannot be used is returned in `skipped` with its reason.
+ */
+export function loadDriftSubjects(params: {
+  readonly receiptDirs: readonly string[];
+  readonly prPrefixRepo?: string;
+}): LoadResult {
+  const valid: LoadedSubject[] = [];
+  const skipped: DriftSkippedSubject[] = [];
+  const prefix = params.prPrefixRepo ?? '';
+
+  for (const rawDir of params.receiptDirs) {
+    const dir = path.resolve(rawDir);
+    let ledger: NightwatchLedgerStore;
+    try {
+      ledger = new NightwatchLedgerStore(path.join(dir, SOURCE_LEDGER_FILE), { readOnly: true });
+    } catch (err) {
+      skipped.push({ prId: null, sourceStateDir: dir, reason: `ledger could not be opened read-only: ${msg(err)}` });
+      continue;
+    }
+    try {
+      const candidates = ledger.listPrCandidates();
+      const receipts = new Map(ledger.listReceipts().map((r) => [r.runId, r] as const));
+      const bundles = new Map(ledger.listAllEvidenceBundles().map((b) => [b.bundleId, b] as const));
+      for (const c of candidates) {
+        if (c.prNumber === null || c.prNumber === undefined) {
+          skipped.push({ prId: null, sourceStateDir: dir, reason: `run ${c.runId} has no published PR number` });
+          continue;
+        }
+        const prId = `${c.repoFullName ?? prefix}#${c.prNumber}`;
+        const fail = (reason: string) => skipped.push({ prId, sourceStateDir: dir, reason });
+        const receipt = receipts.get(c.runId);
+        if (!receipt) {
+          fail(`no receipt for run ${c.runId}`);
+          continue;
+        }
+        const rv = verifyCommitBoundReceipt(receipt);
+        if (!rv.valid) {
+          fail(`receipt failed integrity check: ${rv.issues.join('; ')}`);
+          continue;
+        }
+        if (receipt.headCommit !== c.headCommit || receipt.baseCommit !== c.baseCommit) {
+          fail('receipt commits do not match the published PR candidate');
+          continue;
+        }
+        const bundle = bundles.get(receipt.evidenceBundleId);
+        if (!bundle) {
+          fail(`evidence bundle ${receipt.evidenceBundleId} is missing from the ledger`);
+          continue;
+        }
+        if (bundle.evidenceSha256 !== receipt.evidenceSha256) {
+          fail('evidence bundle digest does not match the receipt');
+          continue;
+        }
+        const bv = verifyFrozenEvidenceIntegrity(bundle);
+        if (!bv.valid) {
+          fail(`evidence bundle failed integrity check: ${bv.reason ?? 'unknown'}`);
+          continue;
+        }
+        valid.push({
+          subject: { prId, baseCommit: c.baseCommit, headCommit: c.headCommit, bundle },
+          prNumber: c.prNumber,
+          sourceStateDir: dir,
+          createdAt: c.createdAt,
+        });
+      }
+    } catch (err) {
+      skipped.push({ prId: null, sourceStateDir: dir, reason: `ledger could not be read: ${msg(err)}` });
+    } finally {
+      ledger.close();
+    }
+  }
+
+  // The same PR in several ledgers: keep the most recently published candidate, report the others.
+  const byPr = new Map<string, LoadedSubject[]>();
+  for (const s of valid) byPr.set(s.subject.prId, [...(byPr.get(s.subject.prId) ?? []), s]);
+  const chosen: LoadedSubject[] = [];
+  for (const [prId, group] of byPr) {
+    const sorted = [...group].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    chosen.push(sorted[0]);
+    for (const loser of sorted.slice(1)) {
+      skipped.push({
+        prId,
+        sourceStateDir: loser.sourceStateDir,
+        reason: `same PR also published with head ${sorted[0].subject.headCommit.slice(0, 12)} (from ${sorted[0].sourceStateDir}); this head ${loser.subject.headCommit.slice(0, 12)} is not the published one`,
+      });
+    }
+  }
+  return { subjects: chosen, skipped };
+}
+
+function msg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+export interface DriftCommandOptions {
+  readonly repo: string;
+  readonly stateDir: string;
+  readonly receiptDirs: readonly string[];
+  readonly upstreamUrl: string;
+  readonly upstreamRef: string;
+  readonly maxSteps?: number;
+  readonly prPrefixRepo?: string;
+  readonly fetch?: DriftFetchFn;
+}
+
+export interface DriftCommandResult {
+  readonly report: DriftReport;
+  readonly reportJsonPath: string;
+  readonly reportMarkdownPath: string;
+  readonly logPath: string;
+  readonly checked: number;
+}
+
+export const UPSTREAM_LOCAL_REF = 'refs/nightwatch/upstream';
+
+export async function runDriftCommand(options: DriftCommandOptions): Promise<DriftCommandResult> {
+  const stateDir = path.resolve(options.stateDir);
+  const receiptDirs = options.receiptDirs.map((d) => path.resolve(d));
+  if (receiptDirs.some((d) => d.toLowerCase() === stateDir.toLowerCase())) {
+    throw new Error('--state-dir must differ from every --receipts directory: source ledgers are never written to.');
+  }
+  const fetchFn = options.fetch ?? gitFetch;
+  const loaded = loadDriftSubjects({ receiptDirs, prPrefixRepo: options.prPrefixRepo });
+  const skipped = [...loaded.skipped];
+
+  fs.mkdirSync(stateDir, { recursive: true });
+  const gitDir = path.join(stateDir, 'mirror.git');
+  if (!fs.existsSync(path.join(gitDir, 'HEAD'))) runGit(['init', '--bare', '--quiet', gitDir]);
+
+  // Head commits: from the source mirrors where present, else a read-only fetch from upstream.
+  const usable: LoadedSubject[] = [];
+  let copied = 0;
+  for (const s of loaded.subjects) {
+    const { subject } = s;
+    const need = [subject.baseCommit, subject.headCommit];
+    if (need.some((c) => !hasCommit(gitDir, c))) {
+      const srcMirror = path.join(s.sourceStateDir, 'mirror.git');
+      if (fs.existsSync(path.join(srcMirror, 'HEAD'))) {
+        try {
+          fetchFn({ gitDir, url: srcMirror, refspecs: [`+refs/*:refs/nightwatch-src/${copied}/*`] });
+        } catch {
+          // fall through to the remote fetch
+        }
+        copied += 1;
+      }
+    }
+    for (const c of need) {
+      if (hasCommit(gitDir, c)) continue;
+      try {
+        fetchFn({ gitDir, url: options.upstreamUrl, refspecs: [c] });
+      } catch {
+        // reported below
+      }
+    }
+    const missing = need.filter((c) => !hasCommit(gitDir, c));
+    if (missing.length > 0) {
+      skipped.push({
+        prId: subject.prId,
+        sourceStateDir: s.sourceStateDir,
+        reason: `commit(s) ${missing.map((c) => c.slice(0, 12)).join(', ')} not available in any source mirror or upstream`,
+      });
+      continue;
+    }
+    usable.push(s);
+  }
+
+  fetchFn({ gitDir, url: options.upstreamUrl, refspecs: [`+refs/heads/${options.upstreamRef}:${UPSTREAM_LOCAL_REF}`] });
+  if (!hasCommit(gitDir, UPSTREAM_LOCAL_REF)) {
+    throw new Error(`upstream ref ${options.upstreamRef} is not available after fetching ${options.upstreamUrl}`);
+  }
+  const upstreamHead = runGit(['--git-dir', gitDir, 'rev-parse', UPSTREAM_LOCAL_REF]);
+
+  const ledger = new NightwatchLedgerStore(path.join(stateDir, SOURCE_LEDGER_FILE));
+  const logPath = path.join(stateDir, 'drift.log');
+  try {
+    const summary = await runDriftLane({
+      env: { gitDir, repoRoot: path.resolve(options.repo) },
+      ledger,
+      upstreamRef: UPSTREAM_LOCAL_REF,
+      subjects: usable.map((s) => s.subject),
+      maxSteps: options.maxSteps,
+      onRecorded: (rec: DriftOutcomeRecord) => {
+        fs.appendFileSync(
+          logPath,
+          `${JSON.stringify({
+            loggedAt: new Date().toISOString(),
+            prId: rec.prId,
+            prHead: rec.prHead,
+            upstreamCommit: rec.upstreamCommit,
+            outcome: rec.outcome,
+            executed: rec.executed,
+            evidenceKind: rec.evidenceKind,
+            reason: rec.reason,
+            conflictFiles: rec.conflictFiles,
+            carriedFromCommit: rec.carriedFromCommit,
+          })}\n`,
+        );
+      },
+    });
+
+    const reportSubjects: DriftReportSubject[] = usable.map((s) => ({
+      prId: s.subject.prId,
+      baseCommit: s.subject.baseCommit,
+      headCommit: s.subject.headCommit,
+      sourceStateDir: s.sourceStateDir,
+      evidenceKind: inferLegacyEvidenceKind({
+        evidenceKind: s.subject.bundle.evidenceKind,
+        findingId: s.subject.bundle.findingId,
+        ruleId: s.subject.bundle.minimization?.ruleId ?? null,
+      }),
+    }));
+    const report = buildDriftReport({
+      upstreamRef: options.upstreamRef,
+      upstreamHead,
+      stepsProcessedThisRun: summary.stepsProcessed,
+      subjects: reportSubjects,
+      recordsFor: (prId, head) => ledger.listDriftOutcomes(prId).filter((r) => r.prHead === head),
+      skipped,
+    });
+    const reportJsonPath = path.join(stateDir, 'drift-report.json');
+    const reportMarkdownPath = path.join(stateDir, 'drift-report.md');
+    fs.writeFileSync(reportJsonPath, `${JSON.stringify(report, null, 2)}\n`);
+    fs.writeFileSync(reportMarkdownPath, renderDriftReportMarkdown(report));
+    return { report, reportJsonPath, reportMarkdownPath, logPath, checked: summary.checked };
+  } finally {
+    ledger.close();
+  }
+}

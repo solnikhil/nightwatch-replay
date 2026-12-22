@@ -78,8 +78,18 @@ export class NightwatchLedgerStore {
   private readonly db: DatabaseSync;
   readonly dbPath: string;
 
-  constructor(dbPath: string) {
+  /**
+   * `readOnly` opens an existing ledger without creating directories, changing pragmas or
+   * migrating the schema, so earlier state directories are never written to.
+   */
+  constructor(dbPath: string, options?: { readOnly?: boolean }) {
     this.dbPath = path.resolve(dbPath);
+    if (options?.readOnly) {
+      if (!fs.existsSync(this.dbPath)) throw new Error(`Ledger not found: ${this.dbPath}`);
+      this.db = new DatabaseSync(this.dbPath, { readOnly: true });
+      this.db.exec('PRAGMA busy_timeout = 5000;');
+      return;
+    }
     fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
     this.db = new DatabaseSync(this.dbPath);
     // Set busy_timeout FIRST so concurrent readers/writers (e.g. recovery-proof polling)
