@@ -2,13 +2,16 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { inferLegacyEvidenceKind } from './evidence-freezer.js';
+import { compareByText } from './drift-text.js';
 import { resolveExecutable } from './executable-resolver.js';
+import { probeS8786TargetFunction } from './input-minimizer.js';
 import type { NightwatchLedgerStore } from './ledger-store.js';
 import type {
   DriftOutcome,
   DriftOutcomeRecord,
   EvidenceKind,
   FrozenEvidenceBundle,
+  StaticFinding,
 } from './types.js';
 import { runIndependentEvidenceCheck, runVitestFiles } from './verifier.js';
 import { ProcessTreeRegistry } from './win-process-tree.js';
@@ -180,6 +183,33 @@ function readLocator(bundle: FrozenEvidenceBundle): { file: string | null; snipp
   }
 }
 
+const S8786_RULE = 'typescript:S8786';
+
+/** How an outcome was decided; recorded in the outcome detail and shown in the report. */
+export type DriftMethod = 'function_benchmark' | 'frozen_evidence' | 'text_comparison' | 'public_tests';
+
+function readSelectedFinding(bundle: FrozenEvidenceBundle): StaticFinding | null {
+  try {
+    const f = JSON.parse(fs.readFileSync(bundle.findingJsonPath, 'utf8')) as { selectedFinding?: StaticFinding };
+    return f.selectedFinding && typeof f.selectedFinding.file === 'string' ? f.selectedFinding : null;
+  } catch {
+    return null;
+  }
+}
+
+function existsAtCommit(gitDir: string, commit: string, file: string): boolean {
+  return git(gitDir, ['cat-file', '-e', `${commit}:${file.replaceAll('\\', '/')}`]).status === 0;
+}
+
+interface Verdict {
+  readonly outcome: DriftOutcome;
+  readonly method: DriftMethod;
+  readonly reason: string;
+  readonly executed: boolean;
+  readonly inconclusiveKind?: 'transient' | 'settled';
+  readonly detail?: Record<string, unknown>;
+}
+
 export interface CarryContext {
   /** Last upstream commit already judged (the PR base when nothing was checked yet). */
   readonly lastChecked: string;
@@ -264,8 +294,27 @@ export async function checkDrift(params: {
   });
   // True once any evidence or public test run was started, so records say truthfully what ran.
   let ran = false;
-  const inconclusive = (reason: string, opts?: { kind?: 'transient' | 'settled' }) =>
-    makeRecord(subject, upstream, kind, 'inconclusive', {
+  // Public tests: only files that exist on the upstream commit are run; what ran is recorded in every outcome.
+  const pubAll = subject.publicTestFiles ?? [];
+  const pub = {
+    files: pubAll.filter((f) => existsAtCommit(gitDir, upstream, f)),
+    ran: false,
+    result: 'not_run',
+  };
+  const pubDetail = () => ({
+    publicTestFilesRan: pub.ran ? pub.files : [],
+    publicTestFilesSkipped: pubAll.filter((f) => !pub.files.includes(f)),
+    publicTestsRan: pub.ran,
+    publicTestsResult: pub.result,
+  });
+  const rec = (
+    outcome: DriftOutcome,
+    method: DriftMethod,
+    e: Parameters<typeof makeRecord>[4],
+  ): DriftOutcomeRecord =>
+    makeRecord(subject, upstream, kind, outcome, { ...e, detail: { method, ...pubDetail(), ...(e.detail ?? {}) } });
+  const inconclusive = (reason: string, opts?: { kind?: 'transient' | 'settled'; method?: DriftMethod }) =>
+    rec('inconclusive', opts?.method ?? 'frozen_evidence', {
       executed: ran,
       reason,
       inconclusiveKind: opts?.kind ?? classifyReason(reason),
@@ -343,6 +392,151 @@ export async function checkDrift(params: {
 
   try {
     const upDir = checkout(upstream, 'drift-up');
+    let mergedMemo: string | null = null;
+    const getMerged = (): string => (mergedMemo ??= checkout(mergedCommit, 'drift-merged'));
+    const disagreeText = (what: string, first: Judgement, repeat: Judgement) =>
+      `repeat run disagreed before recording ${what}: first=${describeJudgement(first)}; repeat=${describeJudgement(repeat)}`;
+
+    type PublicResult =
+      | { readonly kind: 'none' | 'ok' | 'broken' | 'fails_upstream' }
+      | { readonly kind: 'inconclusive' | 'flaky'; readonly reason: string };
+    const runPublic = async (mergedDir: string): Promise<PublicResult> => {
+      if (pub.files.length === 0) {
+        pub.result = 'no_files';
+        return { kind: 'none' };
+      }
+      pub.ran = true;
+      ran = true;
+      const run = async (dir: string): Promise<Judgement> =>
+        judgePublicTests(
+          await runVitestFiles({ worktreeDir: dir, testFiles: pub.files, processRegistry: registry, timeoutMs }),
+        );
+      const mPub = await run(mergedDir);
+      if (mPub.verdict === 'inconclusive') {
+        pub.result = 'inconclusive';
+        return { kind: 'inconclusive', reason: mPub.reason };
+      }
+      if (mPub.verdict === 'pass') {
+        pub.result = 'pass';
+        return { kind: 'ok' };
+      }
+      const uPub = await run(upDir);
+      if (uPub.verdict === 'inconclusive') {
+        pub.result = 'inconclusive';
+        return { kind: 'inconclusive', reason: uPub.reason };
+      }
+      if (uPub.verdict === 'fail') {
+        pub.result = 'fail_also_upstream';
+        return { kind: 'fails_upstream' };
+      }
+      const mAgain = await run(mergedDir);
+      if (mAgain.verdict !== 'fail') {
+        pub.result = 'flaky';
+        return { kind: 'flaky', reason: disagreeText('broken', mPub, mAgain) };
+      }
+      const uAgain = await run(upDir);
+      if (uAgain.verdict !== 'pass') {
+        pub.result = 'flaky';
+        return { kind: 'flaky', reason: disagreeText('broken', uPub, uAgain) };
+      }
+      pub.result = 'fail_merged_only';
+      return { kind: 'broken' };
+    };
+
+    /** Real-function benchmark for S8786 findings; null when the function cannot run standalone. */
+    const functionBenchmark = async (): Promise<Verdict | null> => {
+      const selected = readSelectedFinding(subject.bundle);
+      const isS8786 = selected?.ruleId === S8786_RULE || subject.bundle.minimization?.ruleId === S8786_RULE;
+      if (!isS8786 || !selected) return null;
+      const baseDir = checkout(subject.baseCommit, 'drift-base');
+      const probe = (dir: string) =>
+        probeS8786TargetFunction({
+          regexSourceDir: baseDir,
+          treeDir: dir,
+          finding: selected,
+          processRegistry: registry,
+          timeoutMs,
+        });
+      const u = await probe(upDir);
+      if (u.status === 'not_runnable') return null;
+      ran = true;
+      const note = ' (the real function was timed; the original receipt is not claimed to be a behavioral replay)';
+      const fb = (outcome: DriftOutcome, reason: string, extra: Partial<Verdict> = {}): Verdict => ({
+        outcome,
+        method: 'function_benchmark',
+        reason: reason + note,
+        executed: true,
+        ...extra,
+      });
+      const noisy = (why: string) => fb('inconclusive', why, { inconclusiveKind: 'transient' });
+      if (!u.growth.superLinear) {
+        const again = await probe(upDir);
+        if (again.status === 'measured' && !again.growth.superLinear) {
+          return fb('obsolete', 'the flagged function is already linear on upstream without the PR', {
+            detail: { upstreamTiming: u.growth.reason },
+          });
+        }
+        return noisy('repeat timing on upstream disagreed with the first run');
+      }
+      const mergedDir = getMerged();
+      const m = await probe(mergedDir);
+      if (m.status === 'not_runnable') return noisy(`function could not be timed on the merged tree: ${m.reason}`);
+      const again = await probe(mergedDir);
+      if (again.status !== 'measured' || again.growth.superLinear !== m.growth.superLinear) {
+        return noisy('repeat timing on the merged tree disagreed with the first run');
+      }
+      const detail = { upstreamTiming: u.growth.reason, mergedTiming: m.growth.reason };
+      return m.growth.superLinear
+        ? fb('broken', 'the flagged function is slow on upstream and still slow on the merged tree', { detail })
+        : fb('still_valid', 'the flagged function is slow on upstream and linear on the merged tree', { detail });
+    };
+
+    const textVerdict = (): Verdict => {
+      const c = compareByText({
+        gitDir,
+        baseCommit: subject.baseCommit,
+        headCommit: subject.headCommit,
+        upstream,
+        merged: mergedCommit,
+      });
+      return c.verdict === 'still_valid'
+        ? { outcome: 'still_valid', method: 'text_comparison', reason: c.reason, executed: false, detail: { ...c.detail } }
+        : {
+            outcome: 'inconclusive',
+            method: 'text_comparison',
+            reason: c.reason,
+            executed: false,
+            inconclusiveKind: 'settled',
+            detail: { ...c.detail },
+          };
+    };
+
+    /** Applies the public tests to a judgement that did not itself run upstream's tests. */
+    const withPublicTests = async (v: Verdict): Promise<DriftOutcomeRecord> => {
+      const eligible = v.outcome === 'still_valid' || (v.method === 'text_comparison' && v.outcome === 'inconclusive');
+      if (eligible) {
+        const p = await runPublic(getMerged());
+        if (p.kind === 'broken') {
+          return rec('broken', 'public_tests', {
+            executed: true,
+            reason: 'public tests pass upstream but fail on the merged tree',
+          });
+        }
+        if (p.kind === 'flaky') return inconclusive(p.reason, { kind: 'transient', method: 'public_tests' });
+      }
+      return rec(v.outcome, v.method, {
+        executed: v.executed || pub.ran,
+        reason: v.reason,
+        inconclusiveKind: v.inconclusiveKind ?? null,
+        detail: v.detail,
+      });
+    };
+
+    const benchmark = await functionBenchmark();
+    if (benchmark) return await withPublicTests(benchmark);
+    // Static receipts hold text-search evidence tied to one commit; it is never executed on another commit.
+    if (kind === 'static_recheck') return await withPublicTests(textVerdict());
+
     const locator = readLocator(subject.bundle);
     if (locator.file) {
       const abs = path.join(upDir, locator.file);
@@ -360,29 +554,15 @@ export async function checkDrift(params: {
       });
       return judgeEvidence(r, subject.bundle, kind);
     };
-    const runPub = async (dir: string): Promise<Judgement> => {
-      ran = true;
-      return judgePublicTests(
-        await runVitestFiles({
-          worktreeDir: dir,
-          testFiles: subject.publicTestFiles ?? [],
-          processRegistry: registry,
-          timeoutMs,
-        }),
-      );
-    };
     const disagree = (what: string, first: Judgement, repeat: Judgement) =>
-      inconclusive(
-        `repeat run disagreed before recording ${what}: first=${describeJudgement(first)}; repeat=${describeJudgement(repeat)}`,
-        { kind: 'transient' },
-      );
+      inconclusive(disagreeText(what, first, repeat), { kind: 'transient' });
 
     const upJ = await runEv(upDir);
     if (upJ.verdict === 'inconclusive') return inconclusive(upJ.reason);
     if (upJ.verdict === 'pass') {
       const again = await runEv(upDir);
       if (again.verdict !== 'pass') return disagree('obsolete', upJ, again);
-      return makeRecord(subject, upstream, kind, 'obsolete', {
+      return rec('obsolete', 'frozen_evidence', {
         executed: true,
         evidenceRan: true,
         reason: 'frozen evidence passes on upstream without the PR',
@@ -398,46 +578,38 @@ export async function checkDrift(params: {
       }
     }
 
-    const mergedDir = checkout(mergedCommit, 'drift-merged');
+    const mergedDir = getMerged();
     const mJ = await runEv(mergedDir);
     if (mJ.verdict === 'inconclusive') return inconclusive(mJ.reason);
     if (mJ.verdict === 'fail') {
       const again = await runEv(mergedDir);
       if (again.verdict !== 'fail') return disagree('broken', mJ, again);
-      return makeRecord(subject, upstream, kind, 'broken', {
+      return rec('broken', 'frozen_evidence', {
         executed: true,
         evidenceRan: true,
         reason: `frozen evidence fails on the merged tree (${mJ.note})`,
       });
     }
 
-    const pub = subject.publicTestFiles ?? [];
-    if (pub.length > 0) {
-      const mPub = await runPub(mergedDir);
-      if (mPub.verdict === 'inconclusive') return inconclusive(mPub.reason);
-      if (mPub.verdict === 'fail') {
-        const uPub = await runPub(upDir);
-        if (uPub.verdict === 'inconclusive') return inconclusive(uPub.reason);
-        if (uPub.verdict === 'pass') {
-          const mAgain = await runPub(mergedDir);
-          if (mAgain.verdict !== 'fail') return disagree('broken', mPub, mAgain);
-          const uAgain = await runPub(upDir);
-          if (uAgain.verdict !== 'pass') return disagree('broken', uPub, uAgain);
-          return makeRecord(subject, upstream, kind, 'broken', {
-            executed: true,
-            evidenceRan: true,
-            reason: 'public tests pass upstream but fail on the merged tree',
-          });
-        }
-        return makeRecord(subject, upstream, kind, 'still_valid', {
-          executed: true,
-          evidenceRan: true,
-          reason: 'evidence fails upstream and passes merged; public tests also fail upstream',
-          detail: { publicTestsFailUpstream: true },
-        });
-      }
+    const p = await runPublic(mergedDir);
+    if (p.kind === 'inconclusive') return inconclusive(p.reason);
+    if (p.kind === 'flaky') return inconclusive(p.reason, { kind: 'transient' });
+    if (p.kind === 'broken') {
+      return rec('broken', 'public_tests', {
+        executed: true,
+        evidenceRan: true,
+        reason: 'public tests pass upstream but fail on the merged tree',
+      });
     }
-    return makeRecord(subject, upstream, kind, 'still_valid', {
+    if (p.kind === 'fails_upstream') {
+      return rec('still_valid', 'frozen_evidence', {
+        executed: true,
+        evidenceRan: true,
+        reason: 'evidence fails upstream and passes merged; public tests also fail upstream',
+        detail: { publicTestsFailUpstream: true },
+      });
+    }
+    return rec('still_valid', 'frozen_evidence', {
       executed: true,
       evidenceRan: true,
       reason: 'evidence fails on upstream and passes on the merged tree',
