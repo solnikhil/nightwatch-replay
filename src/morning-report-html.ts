@@ -341,17 +341,40 @@ function renderFindingAndMinimization(card: MorningCandidateCard): string {
   </div>`;
 }
 
+function renderLaneAAuthorDetailHtml(prov: NonNullable<MorningCandidateCard['additiveTestProvenance']>): string {
+  if (prov.authoringMethod === 'template_generated') {
+    return ` · template <code>${safeText(prov.templateId ?? 'unknown')}@${safeText(prov.templateVersion ?? '0.0.0')}</code>`;
+  }
+  if (prov.authoringMethod === 'tirion_authored') {
+    return ` · session <code>${safeText(prov.authoringSessionId ?? 'unknown')}</code> ($${prov.authoringCostUsd.toFixed(4)})`;
+  }
+  if (prov.authorName) {
+    return ` · author <strong>${safeText(prov.authorName)}</strong>`;
+  }
+  if (prov.authoringSessionId) {
+    return ` · session <code>${safeText(prov.authoringSessionId)}</code> ($${prov.authoringCostUsd.toFixed(4)})`;
+  }
+  return '';
+}
+
 function renderLaneAProvenanceBox(card: MorningCandidateCard): string {
   const prov = card.additiveTestProvenance;
   if (!prov) return '';
+  const prFileRow = prov.commitToPr === false
+    ? `<div><span class="kv-k">PR Additive File</span><span>None committed (frozen controller evidence only · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>) — ${safeText(prov.prTestOmittedReason ?? 'timing check kept controller-only')}</span></div>`
+    : `<div><span class="kv-k">Additive File</span><code>${safeText(prov.proposedPrTestPath)}</code> (${prov.testLineCount} lines · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>)</div>`;
+  const independentSourceRow = prov.independentBehaviorSource
+    ? `<div><span class="kv-k">Independent Source</span><code>${safeText(prov.independentBehaviorSource.kind)}</code> · <code>${safeText(prov.independentBehaviorSource.reference)}</code> — ${safeText(prov.independentBehaviorSource.statement)}</div>`
+    : '';
   return `
   <div class="detail-box" style="margin-bottom: 10px;">
     <h3>Lane A — Additive Regression Test Provenance</h3>
     <div class="kv-list">
-      <div><span class="kv-k">Authoring</span><code>${safeText(prov.authoringMethod)}</code>${prov.authoringSessionId ? ` · session <code>${safeText(prov.authoringSessionId)}</code> ($${prov.authoringCostUsd.toFixed(4)})` : ''}</div>
+      <div><span class="kv-k">Authoring</span><code>${safeText(prov.authoringMethod)}</code>${renderLaneAAuthorDetailHtml(prov)}</div>
       <div><span class="kv-k">Expected Source</span><span>${prov.expectedBehaviorSources.map((s) => `<code>${safeText(s)}</code>`).join(', ')}</span></div>
+      ${independentSourceRow}
       <div><span class="kv-k">Rationale</span><span>${safeText(prov.expectedBehaviorRationale)}</span></div>
-      <div><span class="kv-k">Additive File</span><code>${safeText(prov.proposedPrTestPath)}</code> (${prov.testLineCount} lines · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>)</div>
+      ${prFileRow}
       <div><span class="kv-k">Pre-Freeze Checks</span><span>negative control: <strong>${prov.validation.negativeControlPassed ? 'PASS' : 'FAIL'}</strong> · base failure: <code>${safeText(prov.validation.baseDefectFailureKind)}</code> · V8 hits: <strong>${prov.validation.coverageLineHits ?? 0}</strong> · source-read detected: <strong>${prov.validation.sourceTextReadDetected ? 'YES' : 'NO'}</strong></span></div>
     </div>
   </div>`;

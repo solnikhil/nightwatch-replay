@@ -422,35 +422,6 @@ export interface S8786TargetInvocation {
   readonly invokeCode: string;
 }
 
-const KNOWN_PURE_UMAMI_INVOCATIONS: Readonly<
-  Record<string, { readonly targetLabel: string; readonly invokeCode: string }>
-> = {
-  'src/lib/api-url.ts::trimTrailingSlash': {
-    targetLabel: 'src/lib/api-url.ts#getApiUrl -> trimTrailingSlash',
-    invokeCode: "(mod, s) => mod.getApiUrl('/events', { basePath: s })",
-  },
-  'src/lib/match-configured-path.ts::normalizeBasePath': {
-    targetLabel: 'src/lib/match-configured-path.ts#matchesConfiguredPath -> normalizeBasePath',
-    invokeCode: "(mod, s) => mod.matchesConfiguredPath('/x', '/y', s)",
-  },
-  'src/lib/params.ts::filtersObjectToArray': {
-    targetLabel: 'src/lib/params.ts#filtersObjectToArray',
-    invokeCode: "(mod, s) => mod.filtersObjectToArray({ [s]: 'eq.foo' })",
-  },
-  'src/lib/params.ts::parsePropertyFilters': {
-    targetLabel: 'src/lib/params.ts#parsePropertyFilters',
-    invokeCode: "(mod, s) => mod.parsePropertyFilters({ ['pf_' + s]: 'eq.foo' })",
-  },
-  'src/lib/share.ts::excludeShareFilterParam': {
-    targetLabel: 'src/lib/share.ts#excludeShareFilterParam',
-    invokeCode: '(mod, s) => mod.excludeShareFilterParam(s)',
-  },
-  'packages/api-client/src/http.ts::buildPath': {
-    targetLabel: 'packages/api-client/src/http.ts#buildPath',
-    invokeCode: '(mod, s) => mod.buildPath(s, {})',
-  },
-};
-
 function hasExportModifier(node: ts.Node): boolean {
   const mods = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
   return Boolean(mods?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
@@ -461,20 +432,51 @@ function isStringTypedParam(param: ts.ParameterDeclaration): boolean {
   return param.type.kind === ts.SyntaxKind.StringKeyword;
 }
 
-function findExportedStringFunctionInAst(sourceFile: ts.SourceFile, symbolName: string): boolean {
-  let matched = false;
+function isPrimitiveNonObjectType(typeNode: ts.TypeNode | undefined): boolean {
+  if (!typeNode) return false;
+  return (
+    typeNode.kind === ts.SyntaxKind.StringKeyword ||
+    typeNode.kind === ts.SyntaxKind.NumberKeyword ||
+    typeNode.kind === ts.SyntaxKind.BooleanKeyword
+  );
+}
+
+interface ExportedStringFnSignature {
+  readonly callArgsCode: string;
+}
+
+function inspectSignatureForStringInvocation(
+  parameters: ts.NodeArray<ts.ParameterDeclaration>,
+): ExportedStringFnSignature | null {
+  if (parameters.length < 1 || parameters.length > 2) return null;
+  if (!isStringTypedParam(parameters[0]!)) return null;
+  if (parameters.length === 1) {
+    return { callArgsCode: 's' };
+  }
+  const second = parameters[1]!;
+  if (second.questionToken || second.initializer) {
+    return { callArgsCode: 's' };
+  }
+  if (!isPrimitiveNonObjectType(second.type)) {
+    return { callArgsCode: 's, {}' };
+  }
+  return null;
+}
+
+function findExportedStringFunctionInAst(
+  sourceFile: ts.SourceFile,
+  symbolName: string,
+): ExportedStringFnSignature | null {
+  let matched: ExportedStringFnSignature | null = null;
   const visit = (node: ts.Node): void => {
     if (matched) return;
     if (
       ts.isFunctionDeclaration(node) &&
       hasExportModifier(node) &&
-      node.name?.text === symbolName &&
-      node.parameters.length >= 1 &&
-      node.parameters.length <= 2 &&
-      isStringTypedParam(node.parameters[0]!)
+      node.name?.text === symbolName
     ) {
-      matched = true;
-      return;
+      matched = inspectSignatureForStringInvocation(node.parameters);
+      if (matched) return;
     }
     if (ts.isVariableStatement(node) && hasExportModifier(node)) {
       for (const decl of node.declarationList.declarations) {
@@ -482,13 +484,10 @@ function findExportedStringFunctionInAst(sourceFile: ts.SourceFile, symbolName: 
           ts.isIdentifier(decl.name) &&
           decl.name.text === symbolName &&
           decl.initializer &&
-          (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer)) &&
-          decl.initializer.parameters.length >= 1 &&
-          decl.initializer.parameters.length <= 2 &&
-          isStringTypedParam(decl.initializer.parameters[0]!)
+          (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer))
         ) {
-          matched = true;
-          return;
+          matched = inspectSignatureForStringInvocation(decl.initializer.parameters);
+          if (matched) return;
         }
       }
     }
@@ -498,30 +497,29 @@ function findExportedStringFunctionInAst(sourceFile: ts.SourceFile, symbolName: 
   return matched;
 }
 
+/**
+ * Pure AST-based invocation resolver for exported functions accepting a string as parameter 0.
+ * Contains zero per-finding lookup tables or file/symbol hard-codes.
+ */
 export function resolveS8786TargetInvocation(
   repoRoot: string,
   finding: StaticFinding,
 ): S8786TargetInvocation | null {
-  const normFile = finding.file.replaceAll('\\', '/');
-  const knownKey = `${normFile}::${finding.symbol}`;
-  const known = KNOWN_PURE_UMAMI_INVOCATIONS[knownKey];
-  if (known) {
-    return known;
-  }
-
   if (!finding.symbol || finding.symbol === '<module>') {
     return null;
   }
 
+  const normFile = finding.file.replaceAll('\\', '/');
   const absPath = path.join(repoRoot, finding.file);
   if (!fs.existsSync(absPath)) return null;
   try {
     const src = fs.readFileSync(absPath, 'utf8');
     const sf = ts.createSourceFile(finding.file, src, ts.ScriptTarget.Latest, true);
-    if (findExportedStringFunctionInAst(sf, finding.symbol)) {
+    const sig = findExportedStringFunctionInAst(sf, finding.symbol);
+    if (sig) {
       return {
         targetLabel: `${normFile}#${finding.symbol}`,
-        invokeCode: `(mod, s) => mod[${JSON.stringify(finding.symbol)}](s, {})`,
+        invokeCode: `(mod, s) => mod[${JSON.stringify(finding.symbol)}](${sig.callArgsCode})`,
       };
     }
   } catch {

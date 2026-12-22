@@ -10,6 +10,8 @@ import {
   NightwatchLedgerStore,
   OmegaCheckpointEngine,
   ProcessTreeRegistry,
+  S8786_TEMPLATE_ID,
+  S8786_TEMPLATE_VERSION,
   VERIFIER_VERSION,
   authorAdditiveTestWithTirion,
   buildAdditiveTestAuthoringPrompt,
@@ -26,9 +28,10 @@ import {
   detectFlakySuite,
   determineEvidenceKind,
   diagnoseFlakySuite,
+  evaluateLaneAExpectedBehaviorSufficiency,
   freezeAdditiveEvidenceBundle,
   freezeFlakyEvidenceBundle,
-  generateDeterministicAdditiveTest,
+  generateRuleGenericAdditiveTest,
   inferLegacyEvidenceKind,
   issueCommitBoundReceipt,
   prepareCleanLocalWorktree,
@@ -43,6 +46,8 @@ import {
   runSingleIsolatedSuiteTrial,
   validateAdditiveRegressionTest,
   validateAdditiveTestNoSourceRead,
+  validateAdditiveTestProvenancePolicy,
+  validatePrAdditiveTestNoTimingAssertions,
   validateRepairScope,
   verifyCandidateFlakyReruns,
   verifyFrozenEvidenceIntegrity,
@@ -102,6 +107,191 @@ afterEach(() => {
 });
 
 describe('Verifier version & evidence integrity guards (0.3.0)', () => {
+  test('provenance integrity guards: no finding-specific branches/tables, timing PR rejection, S2871 independent source rule, and developer_agent_authored fail-closed on GitHub', async () => {
+    // 1. Source-code integrity guard: zero finding-specific branches or per-finding tables in shift path
+    const laneASrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src', 'lane-a-additive-test.ts'),
+      'utf8',
+    );
+    expect(laneASrc).not.toContain('deterministic_author');
+    expect(laneASrc).not.toContain('entryMap');
+    expect(laneASrc).not.toContain('src/openapi/coverage.ts');
+    expect(laneASrc).not.toContain('src/openapi/infer.ts');
+    expect(laneASrc).not.toContain('src/tracker/error-utils.ts');
+    expect(laneASrc).not.toContain('analyzeContractCoverage');
+    expect(laneASrc).not.toContain('getExpectedPathParameters');
+
+    const minimizerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src', 'input-minimizer.ts'),
+      'utf8',
+    );
+    expect(minimizerSrc).not.toContain('KNOWN_PURE_UMAMI_INVOCATIONS');
+
+    // 2. Timing-assertion guard rejects wall-clock / performance.now() in PR test files
+    for (const badTiming of [
+      `const t0 = performance.now(); expect(performance.now() - t0).toBeLessThan(10);`,
+      `const start = Date.now(); expect(Date.now() - start).toBeLessThan(50);`,
+      `const h = process.hrtime.bigint();`,
+      `import { performance } from 'node:perf_hooks';`,
+      `const elapsed = new Date().getTime() - 0;`,
+      `console.time('x');`,
+    ]) {
+      const check = validatePrAdditiveTestNoTimingAssertions(badTiming);
+      expect(check.ok).toBe(false);
+      expect(check.timingAssertionsDetected).toBe(true);
+      expect(check.matches.length).toBeGreaterThan(0);
+    }
+    const deterministicDateTest = `const d = new Date('2026-01-01T00:00:00.000Z'); expect(d.getTime()).toBe(1767225600000);`;
+    expect(validatePrAdditiveTestNoTimingAssertions(deterministicDateTest).ok).toBe(true);
+
+    // 3. validateRepairScope refuses any PR test file containing timing assertions
+    const timingRepo = makeTempDir('nw-timing-pr-repo-');
+    const timingState = makeTempDir('nw-timing-pr-state-');
+    fs.mkdirSync(path.join(timingRepo, 'src', 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(timingRepo, '.gitignore'), 'node_modules\n');
+    fs.writeFileSync(path.join(timingRepo, 'src', 'lib', 're.ts'), 'export const f = (s: string) => s;\n');
+    const timingBase = initGitRepo(timingRepo);
+    const wt = prepareCleanLocalWorktree({
+      repoRoot: timingRepo,
+      stateDir: timingState,
+      runId: 'timing-reject-run',
+      baseCommit: timingBase,
+      resetIfExists: true,
+    });
+    fs.writeFileSync(path.join(wt.worktreeDir, 'src', 'lib', 're.ts'), 'export const f = (s: string) => s.trim();\n');
+    fs.writeFileSync(
+      path.join(wt.worktreeDir, 'src', 'lib', 're.timing.additive.test.ts'),
+      `import { expect, test } from 'vitest';\nimport { f } from './re';\ntest('timing', () => { const t0 = performance.now(); f('a'); expect(performance.now() - t0).toBeLessThan(5); });\n`,
+    );
+    expect(() =>
+      validateRepairScope({
+        worktreeDir: wt.worktreeDir,
+        baseCommit: timingBase,
+        targetFile: 'src/lib/re.ts',
+        allowedAdditiveTestPath: 'src/lib/re.timing.additive.test.ts',
+      }),
+    ).toThrow(/forbidden timing\/wall-clock assertion/i);
+
+    // 4. Provenance policy: developer_agent_authored impossible under --publish github; human_authored requires named author; template_generated requires id/version
+    expect(() =>
+      validateAdditiveTestProvenancePolicy({
+        authoringMethod: 'developer_agent_authored',
+        authorName: 'Gemini Neon',
+        publishMode: 'github',
+        githubPublishRepo: 'solnikhil/umami',
+      }),
+    ).toThrow(/Refusing developer_agent_authored/);
+
+    expect(() =>
+      validateAdditiveTestProvenancePolicy({
+        authoringMethod: 'developer_agent_authored',
+        authorName: 'Gemini Neon',
+        githubPublishRepo: 'solnikhil/umami',
+      }),
+    ).toThrow(/Refusing developer_agent_authored/);
+
+    // Allowed in explicit local mode only
+    expect(() =>
+      validateAdditiveTestProvenancePolicy({
+        authoringMethod: 'developer_agent_authored',
+        authorName: 'Gemini Neon',
+        publishMode: 'local',
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      validateAdditiveTestProvenancePolicy({
+        authoringMethod: 'human_authored',
+        authorName: '',
+      }),
+    ).toThrow(/named human author/i);
+
+    expect(() =>
+      validateAdditiveTestProvenancePolicy({
+        authoringMethod: 'human_authored',
+        authorName: 'agent',
+      }),
+    ).toThrow(/named human author/i);
+
+    expect(() =>
+      validateAdditiveTestProvenancePolicy({
+        authoringMethod: 'human_authored',
+        authorName: 'Nikhil',
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      validateAdditiveTestProvenancePolicy({
+        authoringMethod: 'template_generated',
+        templateId: '',
+        templateVersion: '1.0.0',
+      }),
+    ).toThrow(/templateId and templateVersion/);
+
+    expect(() =>
+      validateAdditiveTestProvenancePolicy({
+        authoringMethod: 'tirion_authored',
+        authoringSessionId: null,
+      }),
+    ).toThrow(/authoringSessionId/);
+
+    // Pipeline entry point itself refuses developer_agent_authored under --publish github
+    await expect(
+      runNightwatchPipeline({
+        repoRoot: timingRepo,
+        stateDir: timingState,
+        runId: 'refuse-dev-agent-gh',
+        publishMode: 'github',
+        githubPublishRepo: 'solnikhil/umami',
+        repairDriver: 'deterministic_test_patch',
+        laneAAuthoredTest: {
+          testSource: `import { test, expect } from 'vitest';\nimport { f } from './re';\ntest('x', () => expect(f('a')).toBe('a'));`,
+          authoringMethod: 'developer_agent_authored',
+          authorName: 'Gemini Neon',
+          expectedBehaviorSources: ['type_contract'],
+          expectedBehaviorRationale: 'test',
+        },
+      }),
+    ).rejects.toThrow(/Refusing developer_agent_authored/);
+
+    // 5. S2871 expected-behavior sufficiency requires recorded independent consumer/doc source
+    const s2871Finding: StaticFinding = {
+      findingId: 'f_s2871',
+      ruleId: 'typescript:S2871',
+      severity: 'medium',
+      file: 'src/lib/sorter.ts',
+      symbol: 'sortLabels',
+      line: 2,
+      column: 0,
+      title: 'Provide localeCompare comparator',
+      summary: 'S2871',
+      evidenceSnippet: 'items.sort()',
+      rootCause: 'Default sort',
+      expectedContract: 'localeCompare',
+      fingerprint: 'typescript:S2871::src/lib/sorter.ts::sortLabels::2',
+      workLane: 'lane_a_additive_test',
+    };
+
+    const ruleOnly = evaluateLaneAExpectedBehaviorSufficiency(s2871Finding, {
+      expectedBehaviorSources: ['sonar_rule_semantics', 'type_contract'],
+      expectedBehaviorRationale: 'Sonar S2871 prefers localeCompare',
+      independentBehaviorSource: null,
+    });
+    expect(ruleOnly.sufficient).toBe(false);
+    expect(ruleOnly.downgradeReason).toContain('static_recheck');
+
+    const withIndependentSource = evaluateLaneAExpectedBehaviorSufficiency(s2871Finding, {
+      expectedBehaviorSources: ['consumer_contract'],
+      expectedBehaviorRationale: 'Sidebar dropdown consumer renders labels in locale alphabetical order.',
+      independentBehaviorSource: {
+        kind: 'consumer_contract',
+        reference: 'src/components/LabelMenu.tsx:42',
+        statement: 'Consumer UI spec requires localeCompare alphabetical label ordering.',
+      },
+    });
+    expect(withIndependentSource.sufficient).toBe(true);
+  });
+
   test('VERIFIER_VERSION is bumped to nightwatch-replay/0.3.0', () => {
     expect(VERIFIER_VERSION).toBe('nightwatch-replay/0.3.0');
   });
@@ -718,17 +908,23 @@ describe('Lane A: Scout ranking, additive test validation, diff policy, and end-
           draft: {
             testSource: badImportTest,
             authoringMethod: 'human_authored',
+            authorName: 'Nikhil',
             authoringSessionId: null,
             authoringCostUsd: 0,
-            expectedBehaviorSources: ['sonar_rule_semantics'],
+            expectedBehaviorSources: ['consumer_contract'],
             expectedBehaviorRationale: 'test',
+            independentBehaviorSource: {
+              kind: 'consumer_contract',
+              reference: 'src/ui/List.tsx:10',
+              statement: 'UI consumer requires localeCompare alphabetical label order.',
+            },
             proposedPrTestPath: 'src/lib/sorter.bad.additive.test.ts',
           },
           validation: badImportVal,
         }),
       ).toThrow(/Refusing to freeze unvalidated/);
 
-      // 3. Valid additive test passes validation and full pipeline with behavioral_replay + provenance in Morning Report
+      // 3a. Without a recorded independent source, S2871 MUST downgrade to static_recheck (honest outcome)
       const validTest = `import { describe, expect, test } from 'vitest';
 import { sortLabels } from './sorter';
 
@@ -752,6 +948,28 @@ describe('sortLabels (typescript:S2871) additive regression', () => {
         source: 'sonarcloud',
       };
 
+      const downgradedSummary = await runNightwatchPipeline({
+        repoRoot: repoDir,
+        stateDir: makeTempDir('nw-s2871-downgrade-state-'),
+        runId: 'lane-a-s2871-downgraded',
+        repairDriver: 'deterministic_test_patch',
+        publishMode: 'local',
+        preselectedAnalysis: analysis,
+        laneAAuthoredTest: {
+          testSource: validTest,
+          authoringMethod: 'human_authored',
+          authorName: 'Nikhil',
+          expectedBehaviorSources: ['sonar_rule_semantics', 'type_contract', 'base_non_defect_behavior'],
+          expectedBehaviorRationale: 'Sonar S2871 rule message only.',
+        },
+      });
+      expect(downgradedSummary.status).toBe('succeeded');
+      expect(downgradedSummary.evidence?.evidenceKind).toBe('static_recheck');
+      expect(downgradedSummary.receipt?.evidenceKind).toBe('static_recheck');
+      expect(downgradedSummary.replay?.protectedTestsAudit.additiveTestFiles).toHaveLength(0);
+      expect(downgradedSummary.evidence?.minimization?.notApplicableReason).toContain('ordering/formatting preference');
+
+      // 3b. With a recorded independent consumer_contract source + named human author, S2871 qualifies as behavioral_replay
       const summary = await runNightwatchPipeline({
         repoRoot: repoDir,
         stateDir,
@@ -762,8 +980,14 @@ describe('sortLabels (typescript:S2871) additive regression', () => {
         laneAAuthoredTest: {
           testSource: validTest,
           authoringMethod: 'human_authored',
-          expectedBehaviorSources: ['sonar_rule_semantics', 'type_contract', 'base_non_defect_behavior'],
-          expectedBehaviorRationale: 'Sonar S2871 requires localeCompare alphabetical order rather than ASCII code-unit sort.',
+          authorName: 'Nikhil',
+          expectedBehaviorSources: ['consumer_contract', 'base_non_defect_behavior'],
+          expectedBehaviorRationale: 'UI consumer requires localeCompare alphabetical label order.',
+          independentBehaviorSource: {
+            kind: 'consumer_contract',
+            reference: 'src/ui/LabelList.tsx:18',
+            statement: 'Consumer dropdown renders sorted labels using localeCompare alphabetical order.',
+          },
         },
       });
 
@@ -773,6 +997,8 @@ describe('sortLabels (typescript:S2871) additive regression', () => {
       expect(summary.evidence?.additiveTestProvenance?.validation.negativeControlPassed).toBe(true);
       expect(summary.evidence?.additiveTestProvenance?.validation.baseDefectFailureKind).toBe('assertion');
       expect(summary.evidence?.additiveTestProvenance?.validation.coverageConfirmed).toBe(true);
+      expect(summary.evidence?.additiveTestProvenance?.authorName).toBe('Nikhil');
+      expect(summary.evidence?.additiveTestProvenance?.commitToPr).toBe(true);
       expect(summary.replay?.differentialVerdict).toBe('fixed');
       expect(summary.replay?.protectedTestsAudit.passed).toBe(true);
       expect(summary.replay?.protectedTestsAudit.additiveTestFiles).toHaveLength(1);
@@ -782,12 +1008,87 @@ describe('sortLabels (typescript:S2871) additive regression', () => {
       const morning = await buildMorningReport({ stateDir });
       expect(morning.decisionQueue).toHaveLength(1);
       expect(morning.decisionQueue[0]!.additiveTestProvenance?.authoringMethod).toBe('human_authored');
+      expect(morning.decisionQueue[0]!.additiveTestProvenance?.authorName).toBe('Nikhil');
       const html = renderMorningReportHtml(morning, { mode: 'static' });
       expect(html).toContain('Lane A — Additive Regression Test Provenance');
+      expect(html).toContain('Nikhil');
       expect(html).toContain('Fixture Smoke Only');
-      expect(html).toContain('sonar_rule_semantics');
+      expect(html).toContain('consumer_contract');
+
+      // 4. Rule-generic S8786 template runs as frozen controller evidence only (commitToPr=false -> 0 timing test in PR diff)
+      const s8786Repo = makeTempDir('nw-lane-a-s8786-repo-');
+      const s8786State = makeTempDir('nw-lane-a-s8786-state-');
+      fs.mkdirSync(path.join(s8786Repo, 'src', 'lib'), { recursive: true });
+      fs.writeFileSync(path.join(s8786Repo, '.gitignore'), 'node_modules\n');
+      fs.writeFileSync(
+        path.join(s8786Repo, 'package.json'),
+        JSON.stringify({ name: 'lane-a-s8786', version: '0.1.0', type: 'module' }),
+      );
+      fs.writeFileSync(
+        path.join(s8786Repo, 'tsconfig.json'),
+        JSON.stringify({
+          compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler' },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(s8786Repo, 'src', 'lib', 'slash.ts'),
+        'export function stripTrailingSlash(value: string) {\n  return value.replace(/\\/+$/, \'\');\n}\n',
+      );
+      const s8786Base = initGitRepo(s8786Repo);
+      linkNodeModules(s8786Repo);
+
+      const s8786Finding: StaticFinding = {
+        findingId: 'sonar_lanea_s8786_slash',
+        ruleId: 'typescript:S8786',
+        severity: 'medium',
+        file: 'src/lib/slash.ts',
+        symbol: 'stripTrailingSlash',
+        line: 2,
+        column: 0,
+        title: 'Simplify super-linear regex',
+        summary: 'S8786',
+        evidenceSnippet: "value.replace(/\\/+$/, '')",
+        rootCause: 'quadratic backtracking',
+        expectedContract: 'linear scan',
+        fingerprint: 'typescript:S8786::src/lib/slash.ts::stripTrailingSlash::2',
+        source: 'sonarcloud',
+        sonarLines: [2],
+        workLane: 'lane_a_additive_test',
+      };
+
+      const s8786Summary = await runNightwatchPipeline({
+        repoRoot: s8786Repo,
+        stateDir: s8786State,
+        runId: 'lane-a-s8786-template-run',
+        repairDriver: 'deterministic_test_patch',
+        publishMode: 'local',
+        preselectedAnalysis: {
+          repoRoot: s8786Repo,
+          baseCommit: s8786Base,
+          analyzedAt: new Date().toISOString(),
+          findings: [s8786Finding],
+          selectedFinding: s8786Finding,
+          publicTestCoverage: [],
+          source: 'sonarcloud',
+        },
+      });
+      expect(s8786Summary.status).toBe('succeeded');
+      expect(s8786Summary.evidence?.evidenceKind).toBe('behavioral_replay');
+      expect(s8786Summary.evidence?.additiveTestProvenance?.authoringMethod).toBe('template_generated');
+      expect(s8786Summary.evidence?.additiveTestProvenance?.templateId).toBe(S8786_TEMPLATE_ID);
+      expect(s8786Summary.evidence?.additiveTestProvenance?.templateVersion).toBe(S8786_TEMPLATE_VERSION);
+      expect(s8786Summary.evidence?.additiveTestProvenance?.commitToPr).toBe(false);
+      // Zero timing test committed into PR diff!
+      expect(s8786Summary.replay?.protectedTestsAudit.additiveTestFiles).toHaveLength(0);
+      expect(s8786Summary.prCandidate?.bodyMarkdown).toContain('None committed');
+      expect(s8786Summary.prCandidate?.bodyMarkdown).toContain(S8786_TEMPLATE_ID);
+      const s8786Morning = await buildMorningReport({ stateDir: s8786State });
+      const s8786Html = renderMorningReportHtml(s8786Morning, { mode: 'static' });
+      expect(s8786Html).toContain('template_generated');
+      expect(s8786Html).toContain(S8786_TEMPLATE_ID);
+      expect(s8786Html).toContain('frozen controller evidence only');
     },
-    120_000,
+    180_000,
   );
 });
 
@@ -1071,10 +1372,11 @@ describe('Lane B: Flaky detection, statistical rule, diagnosis-only enforcement,
     expect(res.shift.status).toBe('stopped_queue_exhausted');
     expect(dispatchedLanes).toEqual(['sonar_public_test', 'lane_a_additive_test', 'lane_b_flaky_test']);
     expect(fs.existsSync(res.morningReportHtmlPath)).toBe(true);
-    expect(generateDeterministicAdditiveTest(repoDir, mockReport.laneACandidates![0]!.finding)).not.toBeNull();
+    // Non-exported / finding-specific entry is gone -> generateRuleGenericAdditiveTest returns null
+    expect(generateRuleGenericAdditiveTest(repoDir, mockReport.laneACandidates![0]!.finding)).toBeNull();
   });
 
-  test('covers generateDeterministicAdditiveTest variants, authorAdditiveTestWithTirion stub, real runSingleIsolatedSuiteTrial, and diagnosis root-cause branches', async () => {
+  test('covers generateRuleGenericAdditiveTest, authorAdditiveTestWithTirion stub, real runSingleIsolatedSuiteTrial, and diagnosis root-cause branches', async () => {
     const repoDir = makeTempDir('nw-cov-lanes-');
     const stateDir = makeTempDir('nw-cov-lanes-state-');
     fs.mkdirSync(path.join(repoDir, 'src', 'lib'), { recursive: true });
@@ -1107,7 +1409,7 @@ describe('Lane B: Flaky detection, statistical rule, diagnosis-only enforcement,
     const baseCommit = initGitRepo(repoDir);
     linkNodeModules(repoDir);
 
-    // 1. generateDeterministicAdditiveTest across S8786 exported string fn + S2871 coverage
+    // 1. generateRuleGenericAdditiveTest returns template_generated for exported string fn, null for finding-specific S2871
     const genericS8786Finding: StaticFinding = {
       findingId: 'f_re',
       ruleId: 'typescript:S8786',
@@ -1125,16 +1427,21 @@ describe('Lane B: Flaky detection, statistical rule, diagnosis-only enforcement,
       sonarLines: [1],
       workLane: 'lane_a_additive_test',
     };
-    const draftRe = generateDeterministicAdditiveTest(repoDir, genericS8786Finding);
+    const draftRe = generateRuleGenericAdditiveTest(repoDir, genericS8786Finding);
+    expect(draftRe?.authoringMethod).toBe('template_generated');
+    expect(draftRe?.templateId).toBe(S8786_TEMPLATE_ID);
+    expect(draftRe?.templateVersion).toBe(S8786_TEMPLATE_VERSION);
+    expect(draftRe?.commitToPr).toBe(false);
     expect(draftRe?.testSource).toContain('stripSlashes');
 
-    const s2871CovDraft = generateDeterministicAdditiveTest(repoDir, {
+    // Former hard-coded S2871 coverage entry must return null
+    const s2871CovDraft = generateRuleGenericAdditiveTest(repoDir, {
       ...genericS8786Finding,
       ruleId: 'typescript:S2871',
       file: 'src/openapi/coverage.ts',
       symbol: 'analyzeContractCoverage',
     });
-    expect(s2871CovDraft?.testSource).toContain('analyzeContractCoverage');
+    expect(s2871CovDraft).toBeNull();
 
     // 2. authorAdditiveTestWithTirion using a zero-spend local Node stub script
     const stubDir = makeTempDir('nw-tirion-stub-');
@@ -1172,9 +1479,10 @@ fs.writeFileSync(rf, JSON.stringify({ session_id: 'stub_lane_a_1', exit_code: 0,
         commandOverride: { file: process.execPath, prefixArgs: [stubScript] },
       });
       expect(authored).not.toBeNull();
-      expect(authored!.authoringMethod).toBe('tirion_isolated_session');
+      expect(authored!.authoringMethod).toBe('tirion_authored');
       expect(authored!.authoringSessionId).toBe('stub_lane_a_1');
       expect(authored!.authoringCostUsd).toBeCloseTo(0.005, 4);
+      expect(authored!.commitToPr).toBe(true);
     } finally {
       ledger.close();
     }

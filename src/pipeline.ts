@@ -15,9 +15,12 @@ import {
 import {
   authorAdditiveTestWithTirion,
   deriveProposedAdditiveTestPath,
+  evaluateLaneAExpectedBehaviorSufficiency,
   freezeAdditiveEvidenceBundle,
-  generateDeterministicAdditiveTest,
+  generateRuleGenericAdditiveTest,
+  requiresIndependentBehaviorSource,
   validateAdditiveRegressionTest,
+  validateAdditiveTestProvenancePolicy,
   type AuthoredAdditiveTestDraft,
 } from './lane-a-additive-test.js';
 import {
@@ -60,6 +63,49 @@ import {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function formatLaneAAuthoringDetail(laneAProv: NonNullable<FrozenEvidenceBundle['additiveTestProvenance']>): string {
+  if (laneAProv.authoringMethod === 'template_generated') {
+    return ` (template \`${laneAProv.templateId ?? 'unknown'}@${laneAProv.templateVersion ?? '0.0.0'}\`)`;
+  }
+  if (laneAProv.authoringMethod === 'tirion_authored') {
+    return ` (session \`${laneAProv.authoringSessionId ?? 'unknown'}\`, cost $${laneAProv.authoringCostUsd.toFixed(4)})`;
+  }
+  if (laneAProv.authoringMethod === 'human_authored' || laneAProv.authoringMethod === 'developer_agent_authored') {
+    return laneAProv.authorName ? ` (author: ${laneAProv.authorName})` : '';
+  }
+  return '';
+}
+
+function appendLaneAPrSection(
+  lines: string[],
+  laneAProv: NonNullable<FrozenEvidenceBundle['additiveTestProvenance']>,
+): void {
+  lines.push('', '### Lane A — Additive Regression Test Provenance');
+  lines.push(`- **Authoring Method:** \`${laneAProv.authoringMethod}\`${formatLaneAAuthoringDetail(laneAProv)}`);
+  lines.push(`- **Expected Behavior Sources:** ${laneAProv.expectedBehaviorSources.map((s) => `\`${s}\``).join(', ')}`);
+  if (laneAProv.independentBehaviorSource) {
+    lines.push(
+      `- **Independent Behavior Source:** \`${laneAProv.independentBehaviorSource.kind}\` — \`${laneAProv.independentBehaviorSource.reference}\` (${laneAProv.independentBehaviorSource.statement})`,
+    );
+  }
+  lines.push(`- **Contract Rationale:** ${laneAProv.expectedBehaviorRationale}`);
+  if (laneAProv.commitToPr) {
+    lines.push(
+      `- **Additive Test File (Committed to PR):** \`${laneAProv.proposedPrTestPath}\` (${laneAProv.testLineCount} lines, SHA-256 \`${laneAProv.frozenTestSha256.slice(0, 16)}\`)`,
+    );
+  } else {
+    lines.push(
+      `- **Additive Test File (PR Diff):** None committed — ${laneAProv.prTestOmittedReason ?? 'No deterministic additive test exists; timing-based check is retained as frozen controller evidence only.'}`,
+    );
+    lines.push(
+      `- **Frozen Controller Evidence SHA-256:** \`${laneAProv.frozenTestSha256.slice(0, 16)}\` (${laneAProv.testLineCount} lines, controller-only)`,
+    );
+  }
+  lines.push(
+    `- **Pre-Freeze Validation:** negative control=${laneAProv.validation.negativeControlPassed}, base failure kind=\`${laneAProv.validation.baseDefectFailureKind}\`, V8 flagged-line hits=${laneAProv.validation.coverageLineHits ?? 0}, source-text read detected=${laneAProv.validation.sourceTextReadDetected}`,
+  );
 }
 
 function asJson<T>(value: T): JsonObject {
@@ -132,12 +178,12 @@ export function buildPrBodyMarkdown(params: {
     `- **Sonar PR Candidate Gate:** \`${params.sonar.status}\`${params.sonar.commitBound && params.sonar.analyzedCommitSha ? ` (SHA-bound to \`${params.sonar.analyzedCommitSha.slice(0, 12)}\`)` : ''} — ${params.sonar.reason}`,
   ];
   if (laneAProv) {
-    lines.push('', '### Lane A — Additive Regression Test Provenance');
-    lines.push(`- **Authoring Method:** \`${laneAProv.authoringMethod}\`${laneAProv.authoringSessionId ? ` (session \`${laneAProv.authoringSessionId}\`, cost $${laneAProv.authoringCostUsd.toFixed(4)})` : ''}`);
-    lines.push(`- **Expected Behavior Sources:** ${laneAProv.expectedBehaviorSources.map((s) => `\`${s}\``).join(', ')}`);
-    lines.push(`- **Contract Rationale:** ${laneAProv.expectedBehaviorRationale}`);
-    lines.push(`- **Additive Test File:** \`${laneAProv.proposedPrTestPath}\` (${laneAProv.testLineCount} lines, SHA-256 \`${laneAProv.frozenTestSha256.slice(0, 16)}\`)`);
-    lines.push(`- **Pre-Freeze Validation:** negative control=${laneAProv.validation.negativeControlPassed}, base failure kind=\`${laneAProv.validation.baseDefectFailureKind}\`, V8 flagged-line hits=${laneAProv.validation.coverageLineHits ?? 0}, source-text read detected=${laneAProv.validation.sourceTextReadDetected}`);
+    appendLaneAPrSection(lines, laneAProv);
+  } else if (f.workLane === 'lane_a_additive_test') {
+    lines.push('', '### Lane A — Additive Test Status');
+    lines.push(
+      '- **Additive Test File (PR Diff):** None committed — no deterministic additive test passed independent validation; shipped with static re-check verification only.',
+    );
   }
   if (rerunStats) {
     lines.push('', '### Lane B — Flaky Test Rerun Statistics & Diagnosis');
@@ -259,6 +305,17 @@ export async function runNightwatchPipeline(config: PipelineConfig): Promise<Pip
   if (config.runId !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(config.runId)) {
     throw new Error('Invalid run identifier');
   }
+  if (config.laneAAuthoredTest) {
+    validateAdditiveTestProvenancePolicy({
+      authoringMethod: config.laneAAuthoredTest.authoringMethod,
+      templateId: config.laneAAuthoredTest.templateId,
+      templateVersion: config.laneAAuthoredTest.templateVersion,
+      authorName: config.laneAAuthoredTest.authorName,
+      authoringSessionId: config.laneAAuthoredTest.authoringSessionId,
+      publishMode: config.publishMode,
+      githubPublishRepo: config.githubPublishRepo,
+    });
+  }
   const resolvedState = path.resolve(config.stateDir);
   if (
     config.existingControllerLock &&
@@ -335,12 +392,8 @@ async function prepareStageTwoEvidence(params: {
   }
 
   if (selected.workLane === 'lane_a_additive_test') {
-    const draft = await resolveLaneADraft(params);
-    if (!draft) {
-      const naMin = makeNotApplicableMinimization(
-        selected,
-        'Lane A additive test could not be authored -> downgraded to static_recheck.',
-      );
+    const downgradeToStatic = (reason: string) => {
+      const naMin = makeNotApplicableMinimization(selected, reason);
       const evidence = freezeIndependentEvidence({
         runId: params.runId,
         stateDir: params.stateDir,
@@ -350,6 +403,42 @@ async function prepareStageTwoEvidence(params: {
       });
       params.ledger.saveEvidenceBundle(evidence);
       return { evidence, analysis: params.analysis, diagnosisOnly: false };
+    };
+
+    // Fail-closed: ordering/formatting preference rules (e.g. S2871) require a recorded
+    // independent consumer/doc source before qualifying as behavioral_replay.
+    if (
+      requiresIndependentBehaviorSource(selected.ruleId) &&
+      !params.config.laneAAuthoredTest?.independentBehaviorSource
+    ) {
+      return downgradeToStatic(
+        `Downgraded to static_recheck: ${selected.ruleId} flags an ordering/formatting preference; no recorded independent source (consumer, docs, or UI contract) states the intended behavior.`,
+      );
+    }
+
+    const draft = await resolveLaneADraft(params);
+    if (!draft) {
+      return downgradeToStatic(
+        'Lane A additive test could not be authored -> downgraded to static_recheck.',
+      );
+    }
+
+    validateAdditiveTestProvenancePolicy({
+      authoringMethod: draft.authoringMethod,
+      templateId: draft.templateId,
+      templateVersion: draft.templateVersion,
+      authorName: draft.authorName,
+      authoringSessionId: draft.authoringSessionId,
+      publishMode: params.config.publishMode,
+      githubPublishRepo: params.config.githubPublishRepo,
+    });
+
+    const sufficiency = evaluateLaneAExpectedBehaviorSufficiency(selected, draft);
+    if (!sufficiency.sufficient) {
+      return downgradeToStatic(
+        sufficiency.downgradeReason ??
+          `Downgraded to static_recheck: expected behavior source insufficient for ${selected.ruleId}.`,
+      );
     }
 
     const validation = await validateAdditiveRegressionTest({
@@ -369,6 +458,8 @@ async function prepareStageTwoEvidence(params: {
         analysis: params.analysis,
         draft,
         validation,
+        publishMode: params.config.publishMode,
+        githubPublishRepo: params.config.githubPublishRepo,
       });
       params.ledger.saveEvidenceBundle(evidence);
       return {
@@ -384,19 +475,9 @@ async function prepareStageTwoEvidence(params: {
       };
     }
 
-    const naMin = makeNotApplicableMinimization(
-      selected,
+    return downgradeToStatic(
       `Lane A additive test failed validation -> downgraded to static_recheck: ${validation.rejectionReason ?? 'validation failed'}`,
     );
-    const evidence = freezeIndependentEvidence({
-      runId: params.runId,
-      stateDir: params.stateDir,
-      worktreeRootDir,
-      analysis: params.analysis,
-      minimization: naMin,
-    });
-    params.ledger.saveEvidenceBundle(evidence);
-    return { evidence, analysis: params.analysis, diagnosisOnly: false };
   }
 
   const minimization = await minimizeIndependentInput({
@@ -432,20 +513,35 @@ async function resolveLaneADraft(params: {
 }): Promise<AuthoredAdditiveTestDraft | null> {
   const selected = params.analysis.selectedFinding;
   if (params.config.laneAAuthoredTest) {
+    validateAdditiveTestProvenancePolicy({
+      authoringMethod: params.config.laneAAuthoredTest.authoringMethod,
+      templateId: params.config.laneAAuthoredTest.templateId,
+      templateVersion: params.config.laneAAuthoredTest.templateVersion,
+      authorName: params.config.laneAAuthoredTest.authorName,
+      authoringSessionId: params.config.laneAAuthoredTest.authoringSessionId,
+      publishMode: params.config.publishMode,
+      githubPublishRepo: params.config.githubPublishRepo,
+    });
     return {
       testSource: params.config.laneAAuthoredTest.testSource,
       authoringMethod: params.config.laneAAuthoredTest.authoringMethod,
+      templateId: params.config.laneAAuthoredTest.templateId ?? null,
+      templateVersion: params.config.laneAAuthoredTest.templateVersion ?? null,
+      authorName: params.config.laneAAuthoredTest.authorName ?? null,
       authoringSessionId: params.config.laneAAuthoredTest.authoringSessionId ?? null,
       authoringCostUsd: params.config.laneAAuthoredTest.authoringCostUsd ?? 0,
       expectedBehaviorSources: params.config.laneAAuthoredTest.expectedBehaviorSources,
       expectedBehaviorRationale: params.config.laneAAuthoredTest.expectedBehaviorRationale,
+      independentBehaviorSource: params.config.laneAAuthoredTest.independentBehaviorSource ?? null,
+      commitToPr: params.config.laneAAuthoredTest.commitToPr,
+      prTestOmittedReason: params.config.laneAAuthoredTest.prTestOmittedReason ?? null,
       proposedPrTestPath:
         params.config.laneAAuthoredTest.proposedPrTestPath ?? deriveProposedAdditiveTestPath(selected),
     };
   }
-  const deterministic = generateDeterministicAdditiveTest(params.repoRoot, selected);
-  if (params.repairDriver === 'deterministic_test_patch' || deterministic) {
-    return deterministic;
+  const templateDraft = generateRuleGenericAdditiveTest(params.repoRoot, selected);
+  if (params.repairDriver === 'deterministic_test_patch' || templateDraft) {
+    return templateDraft;
   }
   return authorAdditiveTestWithTirion({
     runId: params.runId,

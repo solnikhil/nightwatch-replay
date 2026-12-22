@@ -35,7 +35,8 @@ export function determineEvidenceKind(
     return 'rerun_statistics';
   }
   if (f.workLane === 'lane_a_additive_test') {
-    return f.additiveTestProvenance?.validation.passed === true
+    return f.additiveTestProvenance?.validation.passed === true &&
+      f.additiveTestProvenance.expectedBehaviorSufficient !== false
       ? 'behavioral_replay'
       : 'static_recheck';
   }

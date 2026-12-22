@@ -228,6 +228,9 @@ async function handleRecoveryProofCommand(
       githubPublishRepo: githubRepo,
       minKillDelaySec: numFlag(flags, 'min-kill-delay-sec'),
       maxKillDelaySec: numFlag(flags, 'max-kill-delay-sec'),
+      minKillDelayMin: numFlag(flags, 'min-kill-delay-min'),
+      maxKillDelayMin: numFlag(flags, 'max-kill-delay-min'),
+      kills: numFlag(flags, 'kills'),
       waitForActiveWorkerTimeoutSec: numFlag(flags, 'wait-active-timeout-sec'),
       restartDelayMs: numFlag(flags, 'restart-delay-ms'),
     });
@@ -265,7 +268,9 @@ Commands:
                  [--sonar-project <key>] [--sonar-branch <branch>] [--tirion-provider-profile claude_code]
                  [--allow-existing-state] [--json]
   e2e            [--repo <path>] [--out-dir <path>] [--skip-live-sonar]
-  recovery-proof <run|snapshot|verify> --state-dir <path> [shift or verification options]
+  recovery-proof <run|snapshot|verify> --state-dir <path>
+                 [--min-kill-delay-min 30 --max-kill-delay-min 300] [--min-kill-delay-sec 5 --max-kill-delay-sec 20]
+                 [--kills 1|2] [shift or verification options]
   shift          --repo <path> --state-dir <path> --duration <1h|30m|...> --budget-usd <usd>
                  [--per-session-cap-usd 0.35] [--publish local|github] [--lanes sonar,lane-a,lane-b|all]
                  [--lane-schedule interleaved|priority] [--flaky-suites <s1,s2>] [--flaky-runs 20]
