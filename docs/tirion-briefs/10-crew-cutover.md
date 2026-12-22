@@ -14,7 +14,12 @@ Pass `yield_time_ms: 30000` on those calls, on `node node_modules/typescript/bin
 and on the build (`node node_modules/typescript/bin/tsc -p tsconfig.json`), which some tests need.
 Do not run the full suite; the reviewer does after each brief.
 
-## Part A: CLI switch-over (`shift`, `preflight`, `drift`)
+## Part A: Brief 9 follow-up + CLI switch-over (`shift`, `preflight`, `drift`)
+0. **Expired lease PID-reuse safety (`src/crew/lease.ts`):** In `liveHolder(current, now)`, check
+   `if (current.expiresAtMs <= now) return false;` **before** checking `isProcessAlive(pid)`. Otherwise, if a
+   crashed controller's PID is later recycled by Windows after a reboot, Nightwatch would refuse to start forever
+   even after the lease expired (and an old local controller whose lease expired already aborts itself on `renew()`
+   because `held()` checks `expiresAtMs > now`). Update the lease test in `tests/crew-durable.test.ts` accordingly.
 1. **Crew as default for `shift`:** Make `shift` run `runCrewShift` by default. Keep `--crew` as a harmless
    accepted flag for compatibility, and add `--legacy` as the temporary escape hatch for `runOvernightShift` until
    step 5 deletes `shift-runner.ts` and `pipeline.ts`. Keep rejecting unsupported flags loudly rather than ignoring
