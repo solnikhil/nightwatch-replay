@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { crewMarker } from '../src/crew/roles/publisher.js';
 import { jobIdFor } from '../src/crew/roles/scout.js';
+import { NightwatchLedgerStore } from '../src/ledger-store.js';
 import { buildCrewTools, type CrewToolsDeps } from '../src/crew/tools/index.js';
 import { runCrewShift } from '../src/crew/tools/shift.js';
 
@@ -218,13 +219,16 @@ describe('real crew tools', () => {
     );
     fs.mkdirSync(path.join(stateDir, 'crew-tools', 'verified'), { recursive: true });
     fs.writeFileSync(path.join(stateDir, 'crew-tools', 'verified', 'job-1.json'), JSON.stringify({ commit }));
-    const input = { jobId: 'job-1', job: { repoBase: 'b'.repeat(40) } as never, commit, title: 't' };
+    const input = { jobId: 'job-1', job: { repoBase: 'b'.repeat(40), finding: { findingId: 'f-1' } } as never, commit, title: 't' };
 
     await expect(tools.publisher.publish({ ...input, jobId: 'job-2', body: 'x' })).rejects.toThrow('no verification');
     const first = await tools.publisher.publish({ ...input, body: crewMarker('job-1') });
     const second = await tools.publisher.publish({ ...input, body: crewMarker('job-1') });
     expect(second.pr).toBe(first.pr);
     expect(writes.filter((w) => w === 'create')).toHaveLength(1);
+    const ledger = new NightwatchLedgerStore(path.join(stateDir, 'nightwatch-ledger.sqlite'), { readOnly: true });
+    expect(ledger.listPrCandidates()).toMatchObject([{ runId: 'job-1', headCommit: commit, prNumber: first.pr }]);
+    ledger.close();
 
     writes.length = 0;
     await expect(tools.publisher.updateBody(3, 'mine now')).rejects.toThrow('crew marker');

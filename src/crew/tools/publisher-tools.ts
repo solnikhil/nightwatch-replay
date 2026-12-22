@@ -12,6 +12,7 @@ import {
   publishOrReconcileGitHubDraftPr,
   updateGitHubPrBody,
 } from '../../github-publisher.js';
+import { sha256String } from '../../isolation.js';
 import { evaluateCandidateReadiness } from '../../receipt.js';
 import { evaluateSonarPrCandidateGate } from '../../sonar-gate.js';
 import { limitedSync, limitFrom } from '../limits.js';
@@ -86,6 +87,24 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
         bodyMarkdown: body,
         ghRunner: gh,
         gitRunner: deps.gitRunner,
+      });
+      // `drift` finds its subjects through the ledger's PR candidates.
+      state.ledger.stagePrCandidateIdempotent({
+        idempotencyKey: sha256String(`${repo}|${jobId}|${commit}`),
+        runId: jobId,
+        findingId: job.finding.findingId,
+        baseCommit: job.repoBase,
+        headCommit: commit,
+        branchName: publishBranch(jobId),
+        prState: result.isDraft ? 'draft' : 'ready',
+        sonarStatus: 'unavailable',
+        title,
+        bodyMarkdown: body,
+        publishMode: 'github_draft_pr',
+        prNumber: result.prNumber,
+        prUrl: result.prUrl,
+        repoFullName: result.repoFullName,
+        reconciled: result.reconciled,
       });
       return { pr: result.prNumber };
     },
