@@ -15,7 +15,7 @@ export interface World {
 
 export interface FakeOptions {
   /** Evidence check outcomes, one per Verifier run; the last repeats. */
-  checks?: Array<'pass' | 'fail'>;
+  checks?: Array<'pass' | 'fail' | 'not_run'>;
   gate?: 'passed' | 'never_analysed';
   publicOutcome?: 'pass' | 'not_run';
   barrier?: string;

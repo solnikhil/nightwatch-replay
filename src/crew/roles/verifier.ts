@@ -6,6 +6,9 @@ import { rejects } from '../honest.js';
 import type { CrewMessage, TestRun } from '../messages.js';
 import { jobRecord, record, recorded, type JobRecord, type Outgoing, type PublicTestsRun, type RoleContext } from './role.js';
 
+/** Free reruns of a verification whose evidence check could not run, before a person is asked. */
+export const MAX_VERIFY_RUNS = 3;
+
 export interface CleanCheckout {
   readonly dir: string;
   dispose(): Promise<void> | void;
@@ -27,6 +30,8 @@ export interface VerifierTools {
 
 interface Verdict {
   readonly rejection?: string;
+  /** Why the evidence check could not run. */
+  readonly notRun?: string;
   readonly evidence: Record<string, unknown>;
   readonly publicTests: TestRun;
   readonly additiveTests: TestRun;
@@ -52,14 +57,18 @@ async function judge(
       publicTestFiles: files,
       check: check.run.outcome,
     };
-    // The finding's own check must actually pass; skipped public tests are reported, not rejected.
+    // Only a real failure is a rejection. A check that could not run says nothing about the commit.
     const rejection =
-      check.run.outcome !== 'pass'
-        ? `evidence check ${check.run.outcome}: ${check.run.reason ?? 'no reason given'}`
+      check.run.outcome === 'fail'
+        ? `evidence check fail: ${check.run.reason ?? 'no reason given'}`
         : rejects(publicTests.outcome, additiveTests.outcome)
           ? `tests failed: ${publicTests.reason ?? additiveTests.reason ?? files.join(', ')}`
           : undefined;
     if (rejection) return { rejection, evidence, publicTests, additiveTests };
+    // The finding's own check must actually pass; skipped public tests are reported, not rejected.
+    if (check.run.outcome !== 'pass') {
+      return { notRun: check.run.reason ?? 'no reason given', evidence, publicTests, additiveTests };
+    }
     const receiptId = await tools.writeReceipt({ jobId, commit, evidence: { ...evidence, publicTests, additiveTests } });
     return { evidence: { ...evidence, receiptId }, publicTests, additiveTests };
   } finally {
@@ -73,11 +82,19 @@ export async function handle(message: CrewMessage, context: RoleContext & { read
   const step = `verify-a${attempt}`;
   let verdict = await recorded<Verdict>(context, jobId, step);
   if (!verdict) {
-    verdict = await judge(context.tools, await jobRecord(context, jobId), jobId, commit, context.signal);
-    context.signal.throwIfAborted();
+    const job = await jobRecord(context, jobId);
+    for (let run = 1; ; run++) {
+      verdict = await judge(context.tools, job, jobId, commit, context.signal);
+      context.signal.throwIfAborted();
+      if (verdict.notRun === undefined || run >= MAX_VERIFY_RUNS) break;
+    }
     await record(context, jobId, step, verdict);
   }
   const { rejection, evidence, publicTests, additiveTests } = verdict;
+  if (verdict.notRun !== undefined) {
+    const reason = `evidence check not run after ${MAX_VERIFY_RUNS} tries: ${verdict.notRun}`;
+    return [{ to: 'reporter', message: { kind: 'needs_human', jobId, attempt, commit, reason }, why: reason }];
+  }
   if (rejection === undefined) {
     return [
       {

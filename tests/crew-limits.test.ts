@@ -11,6 +11,35 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
+const run = (dir: string, tools: ReturnType<typeof fakeTools>) =>
+  runCrew(
+    {
+      stateDir: dir,
+      runId: 'r1',
+      deadlineMs: Date.now() + 15_000,
+      graceMs: 0,
+      stopWhenIdle: true,
+      idleMs: 100,
+      nightCapUsd: 5,
+      perJobCapUsd: 0.5,
+      maxJobs: 1,
+    },
+    tools,
+  );
+
+describe('a check that could not run', () => {
+  it.each([
+    { checks: ['not_run', 'pass'] as const, verifies: 2, person: false },
+    { checks: ['not_run'] as const, verifies: 3, person: true },
+  ])('retries verification without a paid session: $checks', async ({ checks, verifies, person }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-notrun-'));
+    dirs.push(dir);
+    const result = await run(dir, fakeTools(dir, { checks: [...checks] }));
+    expect(readWorld(dir).calls).toMatchObject({ tirion: 1, verify: verifies });
+    expect(fs.readFileSync(result.reportPath, 'utf8').includes('needs_human')).toBe(person);
+  }, 20_000);
+});
+
 describe('service limits', () => {
   it('recognises each service and ignores ordinary errors', () => {
     expect(limitFrom('claude', "You've hit your usage limit")?.waitMs).toBeGreaterThan(60_000);
