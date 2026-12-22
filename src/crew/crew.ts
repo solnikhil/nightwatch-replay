@@ -20,6 +20,7 @@ import * as scout from './roles/scout.js';
 import * as verifier from './roles/verifier.js';
 import { Watcher, type WatchConfig } from './roles/watcher.js';
 import { RunLog } from './runlog.js';
+import { Turns } from './turns.js';
 
 export interface CrewTools {
   readonly scout: scout.ScoutTools;
@@ -49,8 +50,8 @@ export interface CrewRunResult extends ControllerResult {
 }
 
 type Role = 'scout' | 'fixer' | 'verifier' | 'publisher';
-/** Later stages first, so work in hand finishes before new work starts. */
-const ORDER: readonly Role[] = ['publisher', 'verifier', 'fixer', 'scout'];
+const REPAIR_ROLES = ['publisher', 'verifier', 'fixer'] as const;
+const ORDER: readonly Role[] = [...REPAIR_ROLES, 'scout'];
 /** A role waits while a service it calls is limited; the others carry on. */
 const NEEDS: Record<Role, readonly Service[]> = {
   publisher: ['github', 'sonarqube'],
@@ -127,60 +128,71 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     now,
     send: (out) => send('watcher', out),
     journal,
+    tickPending: (ticks) => mailbox.pending(ticks ? 'watcher' : 'controller', 'scout', {
+      kind: 'tick', jobId: ticks ? `${config.runId}-watch-${ticks}` : config.runId, attempt: 1, reason: 'refresh',
+    }),
     waits,
     rechecks,
     note: (jobId, what, text) => log.write('watcher', jobId, what, text),
   });
 
-  const step = async (ctx: StepContext): Promise<boolean | 'waiting'> => {
-    await watcher.onSchedule();
-    const context: RoleContext = { journal, budget, now, signal: ctx.signal };
+  const poll = async (context: RoleContext): Promise<boolean> => {
     const due = waits.due(now());
-    if (due && !pauses.blocked(NEEDS.publisher, now())) {
-      try {
-        await watcher.time('repair', () => guarded('publisher', due.message.jobId, async () =>
-          publisher.poll(due, {
-            ...context, tools: tools.publisher, waits, rechecks, policy, allowPromoteReady: config.allowPromoteReady,
-            send: (out) => send('publisher', out),
-          }),
-        ));
-      } catch (error) {
-        if (!(error instanceof ServiceLimitError)) throw error;
-        pause('publisher', due.message.jobId, error);
-        // Paused time is not time SonarQube had, so it does not count against the wait limit.
-        waits.set(due.message.jobId, { ...due, firstPollAt: due.firstPollAt + error.waitMs, nextPollAt: now() + error.waitMs });
-      }
-      return true;
+    if (!due || pauses.blocked(NEEDS.publisher, now())) return false;
+    try {
+      await watcher.time('repair', () => guarded('publisher', due.message.jobId, async () =>
+        publisher.poll(due, {
+          ...context, tools: tools.publisher, waits, rechecks, policy, allowPromoteReady: config.allowPromoteReady,
+          send: (out) => send('publisher', out),
+        }),
+      ));
+    } catch (error) {
+      if (!(error instanceof ServiceLimitError)) throw error;
+      pause('publisher', due.message.jobId, error);
+      // Paused time is not time SonarQube had, so it does not count against the wait limit.
+      waits.set(due.message.jobId, { ...due, firstPollAt: due.firstPollAt + error.waitMs, nextPollAt: now() + error.waitMs });
     }
-    for (const role of ORDER) {
-      if (role === 'fixer' && (!ctx.acceptNewFixerJobs || budget.mustWait())) continue;
-      if (pauses.blocked(NEEDS[role], now())) continue;
-      const claim = await mailbox.claimNext(role, config.claimLeaseMs, new Date(now()).toISOString());
-      if (!claim) continue;
-      const stopRenewing = mailbox.keepAlive(claim.deliveryId, config.claimLeaseMs);
-      try {
-        const work = () =>
-          guarded(role, claim.message.jobId, async () => {
-            await send(role, await dispatch(role, claim.message, context));
-            await mailbox.ack(claim.deliveryId, role);
-          });
-        await watcher.time('repair', work);
-      } catch (error) {
-        if (!(error instanceof ServiceLimitError)) throw error;
-        pause(role, claim.message.jobId, error);
-        await mailbox.giveBack(claim, role, `${error.service} limit`);
-      } finally {
-        stopRenewing();
-      }
-      return true;
+    return true;
+  };
+
+  const deliver = async (role: Role, context: RoleContext, acceptNewFixerJobs: boolean): Promise<boolean> => {
+    if (role === 'fixer' && (!acceptNewFixerJobs || budget.mustWait())) return false;
+    if (pauses.blocked(NEEDS[role], now())) return false;
+    const claim = await mailbox.claimNext(role, config.claimLeaseMs, new Date(now()).toISOString());
+    if (!claim) return false;
+    const stopRenewing = mailbox.keepAlive(claim.deliveryId, config.claimLeaseMs);
+    try {
+      const work = () =>
+        guarded(role, claim.message.jobId, async () => {
+          await send(role, await dispatch(role, claim.message, context));
+          await mailbox.ack(claim.deliveryId, role);
+        });
+      await watcher.time('repair', work);
+    } catch (error) {
+      if (!(error instanceof ServiceLimitError)) throw error;
+      pause(role, claim.message.jobId, error);
+      await mailbox.giveBack(claim, role, `${error.service} limit`);
+    } finally {
+      stopRenewing();
     }
+    return true;
+  };
+
+  const turns = new Turns();
+  const foreground = new Turns();
+  const step = async (ctx: StepContext): Promise<boolean | 'waiting'> => {
+    await watcher.onSchedule(); // only queues/coalesces work; cannot take a worker turn
+    const context: RoleContext = { journal, budget, now, signal: ctx.signal };
+    const ready = (role: Role) => () => deliver(role, context, ctx.acceptNewFixerJobs);
+    if (await turns.run([
+      () => foreground.run([() => poll(context), ...ORDER.map(ready)]),
+      () => guarded('watcher', '-', () => watcher.background(ctx.signal)),
+    ])) return true;
     // Waits and lapsing claims are still work to come, so an idle-stopping run must not end on them.
     const pending = (await mailbox.deliveries()).some(
       (d) => (d.status === 'queued' || d.status === 'claimed') && ORDER.includes(d.message.to.id as Role) &&
         (d.message.to.id !== 'fixer' || ctx.acceptNewFixerJobs),
     );
-    // No job is ready, so the Watcher gets the time: one step, then the queue is looked at again.
-    if (await watcher.background(ctx.signal)) return true;
     if (!pending && Object.keys(waits.all()).length === 0 && !config.watch?.untilDeadline) return false;
     await ctx.sleep(config.idleMs ?? 2_000);
     return 'waiting';

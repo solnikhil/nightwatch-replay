@@ -104,6 +104,11 @@ export class CrewMailbox {
     return { delivery, created: true };
   }
 
+  async pending(from: CrewRole, to: CrewRole, message: CrewMessage): Promise<boolean> {
+    const delivery = await this.store.getDelivery(CrewMailbox.deliveryId(from, to, message));
+    return delivery?.status === 'queued' || delivery?.status === 'claimed';
+  }
+
   /**
    * Claims the next delivery for `role` under a lease, or returns undefined. A body that is not a valid crew
    * message is acknowledged as failed and skipped, so one bad message cannot block the queue.
