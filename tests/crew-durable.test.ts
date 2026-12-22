@@ -209,17 +209,30 @@ describe('budget', () => {
 });
 
 describe('lease', () => {
-  it('refuses a second holder while live, and lets one take over after expiry', () => {
+  it('refuses to replace a live local process even after its heartbeat expires', () => {
     const file = path.join(tmp(), 'lease.json');
     let now = 1_000;
     const a = RunLease.acquire(file, 'a', 1000, () => now);
     expect(() => RunLease.acquire(file, 'b', 1000, () => now)).toThrow(LeaseHeldError);
     expect(a.renew()).toBe(true);
     now += 1500;
+    expect(a.renew()).toBe(false);
+    expect(() => RunLease.acquire(file, 'b', 1000, () => now)).toThrow(LeaseHeldError);
+    a.release();
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it.each([undefined, 'different-host.invalid'])('uses expiry for an older or remote lease (%s)', (host) => {
+    const file = path.join(tmp(), 'lease.json');
+    let now = 1000;
+    const a = RunLease.acquire(file, 'a', 1000, () => now);
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ ...saved, host, pid: host ? saved.pid : undefined }));
+    expect(() => RunLease.acquire(file, 'b', 1000, () => now)).toThrow(LeaseHeldError);
+    now += 1500;
     const b = RunLease.acquire(file, 'b', 1000, () => now);
-    expect(b.held()).toBe(true);
-    expect(a.renew()).toBe(false); // a lost it
-    a.release(); // a must not delete b's lease
+    expect(a.renew()).toBe(false);
+    a.release();
     expect(b.held()).toBe(true);
     b.release();
     expect(fs.existsSync(file)).toBe(false);

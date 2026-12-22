@@ -1,6 +1,6 @@
 /**
- * One-controller lease. The holder renews on a heartbeat; a dead local holder or an expired lease can be
- * taken over by moving the old file aside. File changes are serialized by a process-scoped SQLite write lock.
+ * One-controller lease. A stale local PID can be taken over immediately, while remote and older leases
+ * use their expiry. File changes are serialized by a process-scoped SQLite write lock.
  * Omega's `claimWaitingWorkflowRun` is not used: it only claims a *waiting workflow run* (see docs/omega-crew-plan.md 0a).
  */
 import crypto from 'node:crypto';
@@ -42,10 +42,12 @@ function readLease(file: string): LeaseFile | undefined {
 
 const HOST = os.hostname();
 
-function deadLocalHolder(current: LeaseFile): boolean {
+function liveHolder(current: LeaseFile, now: number): boolean {
   const { host, pid } = current;
-  return host === HOST && typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 0 &&
-    pid !== process.pid && !isProcessAlive(pid);
+  if (host === HOST && typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 0) {
+    return pid === process.pid || isProcessAlive(pid);
+  }
+  return current.expiresAtMs > now;
 }
 
 /** Serializes check-and-rename across processes without leaving a held lock when one is killed. */
@@ -81,7 +83,7 @@ export class RunLease {
     const lease = new RunLease(file, owner, token, leaseMs, now);
     return locked(file, () => {
       const current = readLease(file);
-      if (current && current.expiresAtMs > now() && !deadLocalHolder(current)) {
+      if (current && liveHolder(current, now())) {
         throw new LeaseHeldError(current.owner, new Date(current.expiresAtMs).toISOString());
       }
       if (fs.existsSync(file)) fs.renameSync(file, `${file}.${token}.dead`);
