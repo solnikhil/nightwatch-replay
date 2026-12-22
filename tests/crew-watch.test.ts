@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runCrew } from '../src/crew/crew.js';
+import { CrewMailbox } from '../src/crew/mailbox.js';
+import { NightwatchLedgerStore } from '../src/ledger-store.js';
 import type { WatchExtras, WatchHooks } from '../src/crew/roles/watcher.js';
 import { fakeTools, readWorld } from './crew-fakes.js';
 
@@ -27,25 +29,34 @@ const logText = (dir: string): string => {
 };
 
 describe('watcher', () => {
-  it('runs one drift step, tells the reporter about a broken PR and changes nothing', async () => {
+  it('recovers an alarm from a prior process that died after persisting a drift outcome', async () => {
     const dir = temp();
-    let steps = 1;
-    const extras = ({ log }: WatchHooks): WatchExtras => ({
+    const ledgerPath = path.join(dir, 'ledger.sqlite');
+    const prior = new NightwatchLedgerStore(ledgerPath);
+    const row = {
+      prId: 'pr-7', prHead: 'b'.repeat(40), baseCommit: 'c'.repeat(40), upstreamCommit: 'a'.repeat(40),
+      outcome: 'broken' as const, evidenceKind: 'static_recheck' as const, executed: false,
+      claimsBehavioralReplay: false, reason: null, conflictFiles: [], carriedFromCommit: null,
+      carriedFromOutcome: null, detail: {}, checkedAt: new Date().toISOString(),
+    };
+    prior.recordDriftOutcome(row);
+    prior.recordDriftOutcome({ ...row, prId: 'pr-8', outcome: 'still_valid' });
+    prior.close();
+    const extras = (_hooks: WatchHooks): WatchExtras => ({
       initDrift: async () => {},
       fetchDue: () => false,
       fetchAgain: async () => {},
-      driftStep: async () => {
-        if (steps-- <= 0) return false;
-        log({ event: 'drift_step', upstreamCommit: 'a'.repeat(40), outcomes: ['pr-7:broken', 'pr-8:clean'] });
-        return true;
+      driftStep: async () => false,
+      driftOutcomes: () => {
+        const ledger = new NightwatchLedgerStore(ledgerPath);
+        try { return ledger.listDriftOutcomes(); } finally { ledger.close(); }
       },
       flakyRoundAvailable: () => false,
       flakyRound: async () => false,
       track: (_bucket, work) => work(),
       logAccounting: () => {},
     });
-    const result = await runCrew(
-      {
+    const config = {
         stateDir: dir,
         runId: 'r1',
         deadlineMs: Date.now() + 15_000,
@@ -56,9 +67,11 @@ describe('watcher', () => {
         perJobCapUsd: 0.5,
         maxJobs: 1,
         watch: { untilDeadline: false, intervalMs: 60_000, extras },
-      },
-      fakeTools(dir),
-    );
+    };
+    await runCrew(config, fakeTools(dir));
+    const result = await runCrew(config, fakeTools(dir));
+    const mailbox = await CrewMailbox.open(path.join(dir, 'mailbox.json'), config.runId);
+    expect((await mailbox.deliveries()).filter((d) => d.message.from.id === 'watcher')).toHaveLength(1);
     const report = fs.readFileSync(result.reportPath, 'utf8');
     expect(report).toContain('pr-7 is broken');
     expect(report).not.toContain('pr-8');

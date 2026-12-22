@@ -191,6 +191,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
       },
       async finish(reason) {
         await mailbox.escalateDeadLetters();
+        await watcher?.sendDriftAlarms();
         watcher?.finish();
         const outcomes = (await mailbox.deliveries())
           .filter((d) => d.message.to.id === 'reporter' || d.message.to.id === 'watcher')

@@ -379,6 +379,10 @@ export class ShiftExtras {
     return head === null ? true : gitHeadsAncestor(this.driftGitDir, commit, head);
   }
 
+  driftOutcomes(): ReturnType<NightwatchLedgerStore['listDriftOutcomes']> {
+    return this.driftEnabled ? this.o.ledger.listDriftOutcomes() : [];
+  }
+
   /** Runs exactly one upstream step for every PR. Returns false when there was nothing to do. */
   async driftStep(): Promise<boolean> {
     if (!this.stepper || !this.driftPending()) return false;

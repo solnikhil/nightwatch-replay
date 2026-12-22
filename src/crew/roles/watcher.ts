@@ -11,7 +11,7 @@ import type { Outgoing } from './role.js';
 
 export type WatchExtras = Pick<
   ShiftExtras,
-  'initDrift' | 'fetchDue' | 'fetchAgain' | 'driftStep' | 'flakyRoundAvailable' | 'flakyRound' | 'track' | 'logAccounting'
+  'initDrift' | 'driftOutcomes' | 'fetchDue' | 'fetchAgain' | 'driftStep' | 'flakyRoundAvailable' | 'flakyRound' | 'track' | 'logAccounting'
 >;
 
 export interface WatchHooks {
@@ -37,11 +37,9 @@ export interface WatcherContext {
   readonly note: (jobId: string, what: string, text: string) => void;
 }
 
-const BAD_DRIFT = /^(.+):(broken|conflict|obsolete)$/;
-
 export class Watcher {
   private readonly extras: WatchExtras | undefined;
-  private readonly alarms: Outgoing[] = [];
+  private readonly delivered = new Set<string>();
   private driftStarted = false;
 
   constructor(
@@ -57,14 +55,17 @@ export class Watcher {
   private onEvent(event: Record<string, unknown>): void {
     const { event: name, ...rest } = event;
     this.context.note('-', String(name), JSON.stringify(rest));
-    if (name !== 'drift_step') return;
-    const commit = String(event['upstreamCommit']);
-    for (const outcome of (event['outcomes'] as string[] | undefined) ?? []) {
-      const found = BAD_DRIFT.exec(outcome);
-      if (!found) continue;
-      const reason = `drift: ${found[1]} is ${found[2]} at upstream ${commit.slice(0, 12)}`;
-      const jobId = `${found[1]}@${commit.slice(0, 12)}`;
-      this.alarms.push({ to: 'reporter', message: { kind: 'needs_human', jobId, attempt: 1, reason }, why: reason });
+  }
+
+  async sendDriftAlarms(): Promise<void> {
+    for (const row of this.extras?.driftOutcomes() ?? []) {
+      const { prId, prHead, upstreamCommit: commit, outcome } = row;
+      if (outcome !== 'broken' && outcome !== 'conflict' && outcome !== 'obsolete') continue;
+      const jobId = `drift:${JSON.stringify([prId, prHead, commit])}`;
+      if (this.delivered.has(jobId)) continue;
+      const reason = `drift: ${prId} is ${outcome} at upstream ${commit.slice(0, 12)}`;
+      await this.context.send([{ to: 'reporter', message: { kind: 'needs_human', jobId, attempt: 1, commit, reason }, why: reason }]);
+      this.delivered.add(jobId);
     }
   }
 
@@ -111,8 +112,8 @@ export class Watcher {
     }
     if (extras.fetchDue()) await extras.fetchAgain();
     let worked = await extras.driftStep();
+    await this.sendDriftAlarms();
     if (!worked && extras.flakyRoundAvailable()) worked = await extras.flakyRound();
-    await this.context.send(this.alarms.splice(0));
     return worked;
   }
 
