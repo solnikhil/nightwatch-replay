@@ -4,6 +4,7 @@
  * derived from the message, so replaying a step after a kill never queues the same handoff twice.
  */
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import {
   createAgentMailboxSession,
   FileAgentMailboxStore,
@@ -46,6 +47,8 @@ export class CrewMailbox {
   private constructor(
     private readonly store: AgentMailboxStore,
     readonly sessionId: string,
+    /** Omega cannot extend a claim, so renewals are kept here and honoured by `claimNext`. */
+    private readonly renewalsFile: string,
   ) {}
 
   /** Opens (or creates) the run's mailbox session in `file`. Safe to call again after a restart. */
@@ -70,7 +73,7 @@ export class CrewMailbox {
         }),
       );
     }
-    return new CrewMailbox(backing, sessionId);
+    return new CrewMailbox(backing, sessionId, `${file}.renewals.json`);
   }
 
   /** Delivery id for a handoff: the same handoff always gets the same id. */
@@ -103,6 +106,70 @@ export class CrewMailbox {
    * message is acknowledged as failed and skipped, so one bad message cannot block the queue.
    */
   async claimNext(role: CrewRole, leaseMs = DEFAULT_CLAIM_LEASE_MS, now?: string): Promise<ClaimedMessage | undefined> {
+    const claimed = await this.claimValid(role, leaseMs, now);
+    await this.escalateDeadLetters();
+    return claimed;
+  }
+
+  /**
+   * A delivery that used up its attempts is dead-lettered by Omega; this turns each one into a `needs_human` for
+   * the Reporter. Sending is idempotent, so a kill in between only means it is sent on the next call.
+   */
+  async escalateDeadLetters(): Promise<void> {
+    for (const delivery of await this.deliveries()) {
+      if (!delivery.metadata?.['deadLetter']) continue;
+      let message: CrewMessage;
+      try {
+        message = validateMessage(delivery.message.content);
+      } catch {
+        continue;
+      }
+      await this.send('controller', 'reporter', {
+        kind: 'needs_human',
+        jobId: message.jobId,
+        attempt: message.attempt,
+        ...(message.commit ? { commit: message.commit } : {}),
+        reason: `${delivery.message.to.id} used up all delivery attempts on ${message.kind}`,
+      });
+    }
+  }
+
+  /** Extends a claim while its role is still working. A dead process stops renewing and the claim lapses. */
+  renew(deliveryId: string, leaseMs = DEFAULT_CLAIM_LEASE_MS, now?: string): void {
+    const at = now ? Date.parse(now) : Date.now();
+    this.writeRenewals({ ...this.renewals(), [deliveryId]: at + leaseMs });
+  }
+
+  /** Renews every third of a lease until the returned function is called. */
+  keepAlive(deliveryId: string, leaseMs = DEFAULT_CLAIM_LEASE_MS): () => void {
+    this.renew(deliveryId, leaseMs);
+    const timer = setInterval(() => this.renew(deliveryId, leaseMs), Math.max(1, Math.floor(leaseMs / 3)));
+    timer.unref();
+    return () => clearInterval(timer);
+  }
+
+  private renewals(): Record<string, number> {
+    try {
+      return JSON.parse(fs.readFileSync(this.renewalsFile, 'utf8')) as Record<string, number>;
+    } catch {
+      return {};
+    }
+  }
+
+  private writeRenewals(renewals: Record<string, number>): void {
+    const tmp = `${this.renewalsFile}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(renewals));
+    fs.renameSync(tmp, this.renewalsFile);
+  }
+
+  private async claimValid(role: CrewRole, leaseMs: number, now?: string): Promise<ClaimedMessage | undefined> {
+    const at = now ? Date.parse(now) : Date.now();
+    const renewals = this.renewals();
+    const held = (await this.deliveries()).some(
+      (d) => d.message.to.id === role && d.status === 'claimed' && (renewals[d.id] ?? 0) > at,
+    );
+    // One worker per role: while its current claim is renewed, the role takes nothing else.
+    if (held) return undefined;
     for (let guard = 0; guard < 50; guard++) {
       const delivery = await this.store.claimNextDelivery(
         { sessionId: this.sessionId, toId: role },
@@ -128,11 +195,14 @@ export class CrewMailbox {
     status: 'handled' | 'failed' | 'declined' | 'blocked' = 'handled',
     summary?: string,
   ): Promise<AgentMailboxDelivery> {
-    return this.store.acknowledgeDelivery(
+    const delivery = await this.store.acknowledgeDelivery(
       deliveryId,
       { status, by: ep(role), ...(summary ? { summary } : {}) },
       { caller: ep(role), requireCaller: true },
     );
+    const { [deliveryId]: done, ...rest } = this.renewals();
+    if (done !== undefined) this.writeRenewals(rest);
+    return delivery;
   }
 
   /** Every delivery in this run, with its status. The Reporter reads this. */

@@ -14,6 +14,31 @@ const job = (id: string, extra: Partial<CrewMessage> = {}): CrewMessage =>
   ({ kind: 'fix_job', jobId: id, attempt: 1, finding: { rule: 'x' }, repoBase: 'abcdef1', budgetUsd: 1, ...extra }) as CrewMessage;
 
 describe('mailbox', () => {
+  const at = (ms: number) => new Date(Date.parse('2030-01-01T00:00:00Z') + ms).toISOString();
+  const openBox = () => CrewMailbox.open(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crew-box-')), 'm.json'), 'r');
+
+  it('turns a delivery that used up its attempts into a visible needs_human, once', async () => {
+    const box = await openBox();
+    await box.send('scout', 'fixer', job('j1'));
+    for (let i = 0; i < 5; i++) expect(await box.claimNext('fixer', 1000, at(i * 2000))).toBeDefined();
+    expect(await box.claimNext('fixer', 1000, at(20_000))).toBeUndefined();
+    await box.escalateDeadLetters();
+    const toReporter = (await box.deliveries()).filter((d) => d.message.to.id === 'reporter');
+    expect(toReporter).toHaveLength(1);
+    expect(String(toReporter[0]!.message.content)).toContain('needs_human');
+  });
+
+  it('keeps a renewed claim past its lease, and lets it lapse when renewing stops', async () => {
+    const box = await openBox();
+    await box.send('scout', 'fixer', job('j1'));
+    const first = (await box.claimNext('fixer', 1000, at(0)))!;
+    box.renew(first.deliveryId, 1000, at(900));
+    expect(await box.claimNext('fixer', 1000, at(1500))).toBeUndefined();
+    expect((await box.claimNext('fixer', 1000, at(3000)))?.deliveryId).toBe(first.deliveryId);
+    await box.ack(first.deliveryId, 'fixer');
+    expect(await box.claimNext('fixer', 1000, at(9000))).toBeUndefined();
+  });
+
   it('sends once per handoff, claims under a lease, refuses a second claim, and acks', async () => {
     const dir = tmp();
     const box = await CrewMailbox.open(path.join(dir, 'mailbox.json'), 'r1');
