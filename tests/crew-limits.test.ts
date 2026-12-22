@@ -40,6 +40,16 @@ describe('a check that could not run', () => {
   }, 20_000);
 });
 
+describe('marking ready', () => {
+  it('leaves a PR that passes everything as a draft unless promotion is allowed', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-draft-'));
+    dirs.push(dir);
+    const result = await run(dir, fakeTools(dir));
+    expect(Object.values(readWorld(dir).prs)[0]?.ready).toBe(false);
+    expect(fs.readFileSync(result.reportPath, 'utf8')).toContain('ready for review, left as draft');
+  }, 20_000);
+});
+
 describe('service limits', () => {
   it('recognises each service and ignores ordinary errors', () => {
     expect(limitFrom('claude', "You've hit your usage limit")?.waitMs).toBeGreaterThan(60_000);
@@ -74,6 +84,7 @@ describe('service limits', () => {
         nightCapUsd: 5,
         perJobCapUsd: 0.5,
         maxJobs: 1,
+        allowPromoteReady: true,
       },
       tools,
     );

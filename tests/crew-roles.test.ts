@@ -17,6 +17,7 @@ async function run(options: FakeOptions, extra: Partial<CrewConfig> = {}, seed?:
     idleMs: 10,
     stopWhenIdle: true,
     nightCapUsd: 10,
+    allowPromoteReady: true,
     perJobCapUsd: 2,
     maxJobs: 3,
     sonarWait: { maxPolls: 2, limitMs: 60_000, intervalMs: 20 },

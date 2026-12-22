@@ -13,6 +13,7 @@ export interface CrewShiftOptions
   readonly perSessionCapUsd?: number;
   readonly maxTasks?: number;
   readonly shiftId?: string;
+  readonly allowPromoteReady?: boolean;
   readonly stopFilePath?: string;
   readonly repairDriver?: RepairDriver;
   readonly allowFixtureSmokeMode?: boolean;
@@ -80,6 +81,7 @@ export async function runCrewShift(options: CrewShiftOptions, deps: CrewToolsDep
         nightCapUsd: options.budgetUsd,
         perJobCapUsd,
         maxJobs: options.maxTasks ?? 5,
+        allowPromoteReady: options.allowPromoteReady,
         ...(options.sonarPollAttempts || options.sonarPollIntervalMs
           ? {
               sonarWait: {

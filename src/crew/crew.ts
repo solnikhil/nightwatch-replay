@@ -30,6 +30,8 @@ export interface CrewConfig extends Omit<ControllerConfig, 'log' | 'owner'> {
   readonly nightCapUsd: number;
   readonly perJobCapUsd: number;
   readonly maxJobs: number;
+  /** Without it a PR that passes everything stays a draft. */
+  readonly allowPromoteReady?: boolean;
   readonly sonarWait?: publisher.SonarWaitPolicy;
   readonly claimLeaseMs?: number;
 }
@@ -109,7 +111,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
     if (due && !pauses.blocked(NEEDS.publisher, now())) {
       try {
         await guarded('publisher', due.message.jobId, async () =>
-          send('publisher', await publisher.poll(due, { ...context, tools: tools.publisher, waits, policy })),
+          send('publisher', await publisher.poll(due, { ...context, tools: tools.publisher, waits, policy, allowPromoteReady: config.allowPromoteReady })),
         );
       } catch (error) {
         if (!(error instanceof ServiceLimitError)) throw error;
@@ -170,7 +172,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
         await mailbox.escalateDeadLetters();
         const outcomes = (await mailbox.deliveries())
           .filter((d) => d.message.to.id === 'reporter' || d.message.to.id === 'watcher')
-          .map((d) => `- ${String(d.message.content)}`);
+          .map((d) => `- ${String(d.message.content)}${/"draft":true/.test(String(d.message.content)) ? ' (ready for review, left as draft)' : ''}`);
         const waiting = Object.entries(waits.all()).map(([jobId, w]) => `- ${jobId}: PR #${w.pr} still waiting for SonarQube`);
         fs.writeFileSync(reportPath, [
           `# Crew run ${config.runId}`,
