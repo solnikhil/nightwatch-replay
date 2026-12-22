@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runDriftCommand } from './drift-command.js';
 import { runBehavioralE2eReplay } from './e2e-replay.js';
 import { inferLegacyEvidenceKind } from './evidence-freezer.js';
 import {
@@ -141,6 +142,12 @@ function buildShiftArgsForRecoveryProof(flags: Record<string, string | boolean>)
     'tirion-provider-profile',
     'preferred-rule',
     'preferred-file',
+    'receipts',
+    'upstream-url',
+    'upstream-ref',
+    'watch-interval-min',
+    'watch-round-runs',
+    'runs-dir',
   ];
   const args: string[] = [];
   for (const key of passThroughStringFlags) {
@@ -152,7 +159,35 @@ function buildShiftArgsForRecoveryProof(flags: Record<string, string | boolean>)
   if (flags['allow-fixture-smoke']) {
     args.push('--allow-fixture-smoke');
   }
+  if (flags['watch']) {
+    args.push('--watch');
+  }
   return args;
+}
+
+/** Drift lane, watch and runs-dir settings shared by `shift` and `preflight`. */
+function driftWatchFlags(flags: Record<string, string | boolean>): {
+  driftReceiptDirs?: string[];
+  driftUpstreamUrl?: string;
+  driftUpstreamRef?: string;
+  watch: boolean;
+  watchIntervalMin?: number;
+  runsDir?: string;
+} {
+  const receipts = strFlag(flags, 'receipts');
+  return {
+    driftReceiptDirs: receipts
+      ? receipts
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0)
+      : undefined,
+    driftUpstreamUrl: strFlag(flags, 'upstream-url'),
+    driftUpstreamRef: strFlag(flags, 'upstream-ref'),
+    watch: Boolean(flags['watch']),
+    watchIntervalMin: numFlag(flags, 'watch-interval-min'),
+    runsDir: strFlag(flags, 'runs-dir'),
+  };
 }
 
 async function handleRecoveryProofCommand(
@@ -267,6 +302,8 @@ Commands:
                  [--publish local|github] [--github-repo <owner/repo>] [--sonar-host <url>]
                  [--sonar-project <key>] [--sonar-branch <branch>] [--tirion-provider-profile claude_code]
                  [--allow-existing-state] [--json]
+  drift          --repo <checkout> --state-dir <dir> --receipts <dir>[,<dir>...] --upstream-url <url>
+                 --upstream-ref <branch> [--max-steps N] [--pr-prefix-repo owner/name]
   e2e            [--repo <path>] [--out-dir <path>] [--skip-live-sonar]
   recovery-proof <run|snapshot|verify> --state-dir <path>
                  [--min-kill-delay-min 30 --max-kill-delay-min 300] [--min-kill-delay-sec 5 --max-kill-delay-sec 20]
@@ -278,6 +315,8 @@ Commands:
                  [--task-timeout-sec 420] [--attempt-timeout-sec 120] [--max-model-requests 12]
                  [--backoff-base-ms 15000] [--backoff-max-ms 300000] [--heartbeat-interval-ms 15000]
                  [--stop-file <path>] [--shift-id <id>] [--max-tasks <n>]
+                 [--receipts <dir>[,<dir>...] --upstream-url <url> --upstream-ref <branch>]  drift lane in the shift
+                 [--watch [--watch-interval-min 15] [--watch-round-runs 5]] [--runs-dir <dir>]
                  [--source sonarcloud|local_static] [--sonar-host <url>] [--sonar-project <key>]
                  [--sonar-branch <branch>] [--scout-ranking <path>] [--github-repo <owner/repo>]
                  [--github-base <branch>] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
@@ -309,6 +348,7 @@ Commands:
       publishMode,
       githubPublishRepo: githubRepo,
       allowExistingStateDir: Boolean(flags['allow-existing-state']),
+      ...driftWatchFlags(flags),
     });
     if (flags['json']) {
       console.log(JSON.stringify(report, null, 2));
@@ -656,6 +696,8 @@ Commands:
       preferredSonarRule: strFlag(flags, 'preferred-rule'),
       preferredTargetFile: strFlag(flags, 'preferred-file'),
       maxTasks: numFlag(flags, 'max-tasks'),
+      watchRoundRuns: numFlag(flags, 'watch-round-runs'),
+      ...driftWatchFlags(flags),
     });
 
     console.log(JSON.stringify(result, null, 2));
@@ -688,6 +730,45 @@ Commands:
           shiftSummary: exported.data.shiftSummary,
           decisionQueueCount: exported.data.decisionQueue.length,
           rejectedAttemptsCount: exported.data.rejectedAttempts.length,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (command === 'drift') {
+    const repo = strFlag(flags, 'repo');
+    const stateDir = strFlag(flags, 'state-dir');
+    const receipts = strFlag(flags, 'receipts');
+    const upstreamUrl = strFlag(flags, 'upstream-url');
+    const upstreamRef = strFlag(flags, 'upstream-ref');
+    if (!repo || !stateDir || !receipts || !upstreamUrl || !upstreamRef) {
+      throw new Error('drift requires --repo, --state-dir, --receipts, --upstream-url and --upstream-ref');
+    }
+    const result = await runDriftCommand({
+      repo,
+      stateDir,
+      receiptDirs: receipts
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0),
+      upstreamUrl,
+      upstreamRef,
+      maxSteps: numFlag(flags, 'max-steps'),
+      prPrefixRepo: strFlag(flags, 'pr-prefix-repo'),
+    });
+    console.log(
+      JSON.stringify(
+        {
+          checked: result.checked,
+          totals: result.report.totals,
+          subjects: result.report.entries.length,
+          skipped: result.report.skipped.length,
+          reportJsonPath: result.reportJsonPath,
+          reportMarkdownPath: result.reportMarkdownPath,
+          logPath: result.logPath,
         },
         null,
         2,

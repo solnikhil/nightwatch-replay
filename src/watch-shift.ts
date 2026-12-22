@@ -1,0 +1,547 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  ensureBareMirror,
+  fetchUpstreamHead,
+  loadDriftSubjects,
+  prepareDriftSubjects,
+  type DriftFetchFn,
+} from './drift-command.js';
+import { DriftStepper } from './drift-lane.js';
+import { resolveExecutable } from './executable-resolver.js';
+import {
+  DEFAULT_FLAKY_TZ_VARIANTS,
+  classifyFlakyCounts,
+  computeWilsonCi95,
+  runSingleIsolatedSuiteTrial,
+  type SingleSuiteRunOptions,
+} from './lane-b-flaky-test.js';
+import type { NightwatchLedgerStore } from './ledger-store.js';
+import type { FlakyRerunTrial } from './types.js';
+import { ProcessTreeRegistry } from './win-process-tree.js';
+
+/** Where the shift's time went. Idle waiting is never work. */
+export type TimeBucket = 'repair' | 'drift' | 'flaky' | 'idle';
+
+export interface TimeAccounting {
+  readonly repairMs: number;
+  readonly driftMs: number;
+  readonly flakyMs: number;
+  readonly idleMs: number;
+}
+
+/** Cumulative flaky counts for one suite at one commit in one timezone. Never mixed across keys. */
+export interface FlakyCount {
+  readonly suite: string;
+  readonly commit: string;
+  readonly tz: string;
+  readonly runs: number;
+  readonly failures: number;
+  readonly rounds: number;
+}
+
+export interface WatchStateFile {
+  readonly shiftId: string;
+  readonly accounting: TimeAccounting;
+  readonly flaky: Readonly<Record<string, FlakyCount>>;
+  /** Round ids already added to the counts; a round is never counted twice. */
+  readonly doneRounds: readonly string[];
+  readonly nextRound: number;
+  readonly drift: {
+    /** Upstream head when the shift first fetched; commits reachable from it are backlog. */
+    readonly initialUpstreamHead: string | null;
+    readonly backlogSteps: number;
+    readonly arrivedSteps: number;
+    readonly fetches: number;
+    readonly fetchFailures: number;
+    readonly lastFetchAt: string | null;
+    readonly lastError: string | null;
+  };
+  readonly updatedAt: string;
+}
+
+export const WATCH_STATE_FILE = 'watch-state.json';
+export const DEFAULT_WATCH_INTERVAL_MIN = 15;
+export const DEFAULT_WATCH_ROUND_RUNS = 5;
+
+export function emptyWatchState(shiftId: string, nowMs: number): WatchStateFile {
+  return {
+    shiftId,
+    accounting: { repairMs: 0, driftMs: 0, flakyMs: 0, idleMs: 0 },
+    flaky: {},
+    doneRounds: [],
+    nextRound: 1,
+    drift: {
+      initialUpstreamHead: null,
+      backlogSteps: 0,
+      arrivedSteps: 0,
+      fetches: 0,
+      fetchFailures: 0,
+      lastFetchAt: null,
+      lastError: null,
+    },
+    updatedAt: new Date(nowMs).toISOString(),
+  };
+}
+
+export function readWatchState(stateDir: string): WatchStateFile | null {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(stateDir, WATCH_STATE_FILE), 'utf8')) as WatchStateFile;
+    return raw && typeof raw.shiftId === 'string' && raw.accounting && raw.flaky ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Atomic write: the file is either the old state or the new one, never half of each. */
+export function writeWatchState(stateDir: string, state: WatchStateFile): void {
+  const file = path.join(stateDir, WATCH_STATE_FILE);
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmp, file);
+}
+
+export function flakyKey(suite: string, commit: string, tz: string): string {
+  return `${suite}|${commit}|${tz}`;
+}
+
+/** Adds one finished round to the counts, once. Returns the same state when the round was already counted. */
+export function applyFlakyRound(
+  state: WatchStateFile,
+  round: { readonly id: string; readonly suite: string; readonly commit: string; readonly tz: string; readonly runs: number; readonly failures: number },
+): WatchStateFile {
+  if (state.doneRounds.includes(round.id)) return state;
+  const key = flakyKey(round.suite, round.commit, round.tz);
+  const prev = state.flaky[key] ?? { suite: round.suite, commit: round.commit, tz: round.tz, runs: 0, failures: 0, rounds: 0 };
+  return {
+    ...state,
+    flaky: {
+      ...state.flaky,
+      [key]: { ...prev, runs: prev.runs + round.runs, failures: prev.failures + round.failures, rounds: prev.rounds + 1 },
+    },
+    doneRounds: [...state.doneRounds, round.id],
+    nextRound: state.nextRound + 1,
+  };
+}
+
+/** Cumulative result for one key, with the interval recomputed from all of its runs. */
+export function summarizeFlakyCount(c: FlakyCount): FlakyCount & {
+  readonly flakeRate: number;
+  readonly wilsonCi95: readonly [number, number];
+  readonly classification: string;
+} {
+  return {
+    ...c,
+    flakeRate: c.runs > 0 ? Number((c.failures / c.runs).toFixed(4)) : 0,
+    wilsonCi95: computeWilsonCi95(c.failures, c.runs),
+    classification: classifyFlakyCounts(c.runs - c.failures, c.failures),
+  };
+}
+
+/** Rotates through suite and timezone: the pair with the fewest runs at this commit goes next. */
+export function pickFlakyTarget(params: {
+  readonly state: WatchStateFile;
+  readonly suites: readonly string[];
+  readonly tzs: readonly string[];
+  readonly commit: string;
+}): { readonly suite: string; readonly tz: string } | null {
+  let best: { suite: string; tz: string; runs: number } | null = null;
+  for (const suite of params.suites) {
+    for (const tz of params.tzs) {
+      const runs = params.state.flaky[flakyKey(suite, params.commit, tz)]?.runs ?? 0;
+      if (!best || runs < best.runs) best = { suite, tz, runs };
+    }
+  }
+  return best ? { suite: best.suite, tz: best.tz } : null;
+}
+
+export interface ShiftExtrasOptions {
+  readonly stateDir: string;
+  readonly repoRoot: string;
+  readonly shiftId: string;
+  readonly ledger: NightwatchLedgerStore;
+  readonly now: () => number;
+  readonly deadlineMs: number;
+  readonly log: (event: Record<string, unknown>) => void;
+  /** Drift lane: all three of receipts, url and ref are needed. */
+  readonly receiptDirs?: readonly string[];
+  readonly upstreamUrl?: string;
+  readonly upstreamRef?: string;
+  readonly fetch?: DriftFetchFn;
+  readonly watch?: boolean;
+  readonly watchIntervalMin?: number;
+  readonly watchRoundRuns?: number;
+  readonly flakySuites?: readonly string[];
+  readonly flakyTzVariants?: readonly string[];
+  readonly trialRunner?: (opts: SingleSuiteRunOptions) => Promise<Omit<FlakyRerunTrial, 'runIndex'>>;
+  readonly currentCommit: () => string;
+  readonly shouldStop: () => boolean;
+  /** Called every `heartbeatIntervalMs` while a long step runs, with a detail naming it. */
+  readonly heartbeat?: (detail: string) => void;
+  readonly heartbeatIntervalMs?: number;
+}
+
+function gitHeadsAncestor(gitDir: string, commit: string, head: string): boolean {
+  try {
+    execFileSync(resolveExecutable('git'), ['--git-dir', gitDir, 'merge-base', '--is-ancestor', commit, head], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Drift lane, watch mode, time accounting and their crash-safe state for one shift. The shift loop
+ * calls into this; nothing here spends Tirion budget.
+ */
+export class ShiftExtras {
+  readonly driftEnabled: boolean;
+  readonly watchEnabled: boolean;
+  private state: WatchStateFile;
+  private stepper: DriftStepper | null = null;
+  private driftGitDir: string;
+  private upstreamLocalOk = false;
+  private lastFetchMs: number | null = null;
+  private cachedPending: string[] | null = null;
+  private lastSyncKey = '';
+  /** Steps that errored this process lifetime; skipped so a broken step cannot spin the loop. */
+  private readonly failedSteps = new Set<string>();
+  private readonly intervalMs: number;
+  private readonly roundRuns: number;
+  private readonly registry = new ProcessTreeRegistry();
+
+  constructor(private readonly o: ShiftExtrasOptions) {
+    this.driftEnabled = Boolean(o.receiptDirs && o.receiptDirs.length > 0 && o.upstreamUrl && o.upstreamRef);
+    this.watchEnabled = o.watch === true;
+    this.intervalMs = Math.max(1, (o.watchIntervalMin ?? DEFAULT_WATCH_INTERVAL_MIN) * 60_000);
+    this.roundRuns = Math.max(1, Math.floor(o.watchRoundRuns ?? DEFAULT_WATCH_ROUND_RUNS));
+    this.driftGitDir = path.join(o.stateDir, 'drift', 'mirror.git');
+    const prior = readWatchState(o.stateDir);
+    this.state = prior && prior.shiftId === o.shiftId ? prior : emptyWatchState(o.shiftId, o.now());
+    this.save();
+  }
+
+  get snapshot(): WatchStateFile {
+    return this.state;
+  }
+
+  get accounting(): TimeAccounting {
+    return this.state.accounting;
+  }
+
+  private save(): void {
+    this.state = { ...this.state, updatedAt: new Date(this.o.now()).toISOString() };
+    writeWatchState(this.o.stateDir, this.state);
+  }
+
+  /** Runs `fn` and adds its elapsed time to one bucket; the total is persisted even when `fn` throws. */
+  async track<T>(bucket: TimeBucket, fn: () => Promise<T>): Promise<T> {
+    const start = this.o.now();
+    try {
+      return await fn();
+    } finally {
+      this.addTime(bucket, this.o.now() - start);
+    }
+  }
+
+  /** Runs `fn` while emitting periodic heartbeats naming `detail`; the timer stops on every exit path. */
+  async beating<T>(detail: string, fn: () => Promise<T>): Promise<T> {
+    const hb = this.o.heartbeat;
+    if (!hb) return fn();
+    const timer = setInterval(() => {
+      try {
+        hb(detail);
+      } catch {
+        // best-effort
+      }
+    }, Math.max(1, this.o.heartbeatIntervalMs ?? 15_000));
+    timer.unref?.();
+    try {
+      return await fn();
+    } finally {
+      clearInterval(timer);
+    }
+  }
+
+  addTime(bucket: TimeBucket, ms: number): void {
+    const add = Math.max(0, Math.round(ms));
+    const a = this.state.accounting;
+    this.state = {
+      ...this.state,
+      accounting: {
+        repairMs: a.repairMs + (bucket === 'repair' ? add : 0),
+        driftMs: a.driftMs + (bucket === 'drift' ? add : 0),
+        flakyMs: a.flakyMs + (bucket === 'flaky' ? add : 0),
+        idleMs: a.idleMs + (bucket === 'idle' ? add : 0),
+      },
+    };
+    this.save();
+  }
+
+  // ---- drift ----
+
+  /** Loads receipts, prepares the mirror and fetches upstream once. A failure disables nothing permanently. */
+  async initDrift(): Promise<void> {
+    if (!this.driftEnabled) return;
+    await this.track('drift', () => this.beating('Drift lane: initial upstream fetch', async () => {
+      try {
+        ensureBareMirror(this.driftGitDir);
+        this.fetchUpstream('initial');
+        if (!this.upstreamLocalOk) return;
+        this.stepper = new DriftStepper({
+          env: { gitDir: this.driftGitDir, repoRoot: this.o.repoRoot },
+          ledger: this.o.ledger,
+          upstreamRef: 'refs/nightwatch/upstream',
+        });
+        this.syncPrs(true);
+      } catch (err) {
+        this.o.log({ event: 'drift_init_failed', error: errText(err) });
+      }
+    }));
+  }
+
+  private fetchUpstream(why: string): string | null {
+    try {
+      const head = fetchUpstreamHead({
+        gitDir: this.driftGitDir,
+        upstreamUrl: this.o.upstreamUrl!,
+        upstreamRef: this.o.upstreamRef!,
+        fetch: this.o.fetch,
+      });
+      this.upstreamLocalOk = true;
+      this.lastFetchMs = this.o.now();
+      this.state = {
+        ...this.state,
+        drift: {
+          ...this.state.drift,
+          initialUpstreamHead: this.state.drift.initialUpstreamHead ?? head,
+          fetches: this.state.drift.fetches + 1,
+          lastFetchAt: new Date(this.o.now()).toISOString(),
+          lastError: null,
+        },
+      };
+      this.save();
+      this.o.log({ event: 'upstream_fetched', why, head });
+      return head;
+    } catch (err) {
+      this.lastFetchMs = this.o.now();
+      this.state = {
+        ...this.state,
+        drift: { ...this.state.drift, fetchFailures: this.state.drift.fetchFailures + 1, lastError: errText(err) },
+      };
+      this.save();
+      this.o.log({ event: 'upstream_fetch_failed', why, error: errText(err), retryInMs: this.intervalMs });
+      return null;
+    }
+  }
+
+  /** Loads PRs from the receipt directories and from this shift's own state, so new PRs join. */
+  private syncPrs(force: boolean): void {
+    if (!this.stepper) return;
+    const dirs = [...(this.o.receiptDirs ?? []), this.o.stateDir];
+    const key = `${this.o.ledger.listReceipts().length}`;
+    if (!force && key === this.lastSyncKey) return;
+    this.lastSyncKey = key;
+    const loaded = loadDriftSubjects({ receiptDirs: dirs });
+    const prepared = prepareDriftSubjects({
+      gitDir: this.driftGitDir,
+      loaded: loaded.subjects,
+      upstreamUrl: this.o.upstreamUrl!,
+      fetch: this.o.fetch,
+    });
+    const added = this.stepper.addSubjects(prepared.usable.map((s) => s.subject));
+    this.cachedPending = null;
+    if (added > 0) this.o.log({ event: 'drift_prs_added', added, total: this.stepper.subjectCount });
+  }
+
+  /** Called after a repair task: a PR opened during this shift joins the drift lane. */
+  syncNewPrs(): void {
+    if (!this.stepper) return;
+    try {
+      this.syncPrs(false);
+    } catch (err) {
+      this.o.log({ event: 'drift_sync_failed', error: errText(err) });
+    }
+  }
+
+  driftPending(): boolean {
+    if (!this.stepper) return false;
+    this.cachedPending ??= this.stepper.pendingSteps().filter((c) => !this.failedSteps.has(c));
+    return this.cachedPending.length > 0;
+  }
+
+  private isBacklog(commit: string): boolean {
+    const head = this.state.drift.initialUpstreamHead;
+    return head === null ? true : gitHeadsAncestor(this.driftGitDir, commit, head);
+  }
+
+  /** Runs exactly one upstream step for every PR. Returns false when there was nothing to do. */
+  async driftStep(): Promise<boolean> {
+    if (!this.stepper || !this.driftPending()) return false;
+    const commit = this.cachedPending![0];
+    await this.track('drift', () => this.beating(`Drift lane: checking upstream step ${commit.slice(0, 12)}`, async () => {
+      try {
+        const label = this.isBacklog(commit) ? 'backlog' : 'arrived';
+        const res = await this.stepper!.runStep(commit);
+        const d = this.state.drift;
+        this.state = {
+          ...this.state,
+          drift: {
+            ...d,
+            backlogSteps: d.backlogSteps + (label === 'backlog' ? 1 : 0),
+            arrivedSteps: d.arrivedSteps + (label === 'arrived' ? 1 : 0),
+          },
+        };
+        this.save();
+        this.o.log({
+          event: 'drift_step',
+          upstreamCommit: commit,
+          source: label,
+          checked: res.checked,
+          alreadyRecorded: res.skippedAlreadyRecorded,
+          outcomes: res.outcomes.map((r) => `${r.prId}:${r.outcome}`),
+        });
+      } catch (err) {
+        // The step stays pending; a persistent failure must not spin forever.
+        this.o.log({ event: 'drift_step_failed', upstreamCommit: commit, error: errText(err) });
+        this.failedSteps.add(commit);
+        this.cachedPending = null;
+        return;
+      }
+      this.cachedPending = null;
+    }));
+    return true;
+  }
+
+  // ---- watch ----
+
+  fetchDue(): boolean {
+    if (!this.watchEnabled || !this.driftEnabled) return false;
+    return this.lastFetchMs === null || this.o.now() - this.lastFetchMs >= this.intervalMs;
+  }
+
+  /** Milliseconds until the next fetch is due (0 when due; Infinity without a drift lane). */
+  msUntilFetch(): number {
+    if (!this.watchEnabled || !this.driftEnabled) return Number.POSITIVE_INFINITY;
+    if (this.lastFetchMs === null) return 0;
+    return Math.max(0, this.intervalMs - (this.o.now() - this.lastFetchMs));
+  }
+
+  /** Fetches upstream again and queues any new steps. A failure is logged and retried at the next interval. */
+  async fetchAgain(): Promise<void> {
+    await this.track('drift', () => this.beating('Watch: fetching upstream', async () => {
+      const head = this.fetchUpstream('interval');
+      if (head === null) return;
+      if (!this.stepper) {
+        // The first fetch failed earlier; start the lane now.
+        this.stepper = new DriftStepper({
+          env: { gitDir: this.driftGitDir, repoRoot: this.o.repoRoot },
+          ledger: this.o.ledger,
+          upstreamRef: 'refs/nightwatch/upstream',
+        });
+        try {
+          this.syncPrs(true);
+        } catch (err) {
+          this.o.log({ event: 'drift_init_failed', error: errText(err) });
+        }
+        return;
+      }
+      try {
+        const fresh = this.stepper.refreshUpstream();
+        this.cachedPending = null;
+        if (fresh.length > 0) this.o.log({ event: 'upstream_new_commits', count: fresh.length, commits: fresh });
+      } catch (err) {
+        this.o.log({ event: 'drift_refresh_failed', error: errText(err) });
+      }
+    }));
+  }
+
+  private flakyTargets(): { suites: string[]; tzs: string[] } {
+    const suites = (this.o.flakySuites ?? []).filter((s) => fs.existsSync(path.join(this.o.repoRoot, s)));
+    const tzs = ['UTC', ...(this.o.flakyTzVariants ?? DEFAULT_FLAKY_TZ_VARIANTS)].filter((t, i, a) => a.indexOf(t) === i);
+    return { suites, tzs };
+  }
+
+  flakyRoundAvailable(): boolean {
+    return this.watchEnabled && this.flakyTargets().suites.length > 0;
+  }
+
+  /** One rotating round: `roundRuns` trials of one suite in one timezone at the current commit. */
+  async flakyRound(): Promise<boolean> {
+    const { suites, tzs } = this.flakyTargets();
+    const commit = this.o.currentCommit();
+    const target = pickFlakyTarget({ state: this.state, suites, tzs, commit });
+    if (!target) return false;
+    const id = `round-${this.state.nextRound}`;
+    const runner = this.o.trialRunner ?? runSingleIsolatedSuiteTrial;
+    let done = false;
+    await this.track('flaky', () => this.beating(`Watch: flaky rerun round ${id} of ${target.suite} (TZ=${target.tz})`, async () => {
+      let failures = 0;
+      for (let i = 0; i < this.roundRuns; i++) {
+        // an unfinished round is discarded, never half counted
+        if (this.o.shouldStop() || this.o.now() >= this.o.deadlineMs) return;
+        const t = await runner({
+          repoRoot: this.o.repoRoot,
+          suiteFile: target.suite,
+          tz: target.tz,
+          shuffleSeed: null,
+          processRegistry: this.registry,
+        });
+        if (!t.passed) failures += 1;
+      }
+      this.state = applyFlakyRound(this.state, {
+        id,
+        suite: target.suite,
+        commit,
+        tz: target.tz,
+        runs: this.roundRuns,
+        failures,
+      });
+      this.save();
+      done = true;
+      const total = summarizeFlakyCount(this.state.flaky[flakyKey(target.suite, commit, target.tz)]);
+      this.o.log({
+        event: 'flaky_round',
+        round: id,
+        suite: target.suite,
+        commit,
+        tz: target.tz,
+        roundRuns: this.roundRuns,
+        roundFailures: failures,
+        cumulativeRuns: total.runs,
+        cumulativeFailures: total.failures,
+        wilsonCi95: total.wilsonCi95,
+        classification: total.classification,
+      });
+    }));
+    return done;
+  }
+
+  /** Writes the time accounting to the run log. */
+  logAccounting(): void {
+    this.o.log({ event: 'time_accounting', ...this.accountingReport() });
+  }
+
+  accountingReport(): Record<string, unknown> {
+    const a = this.state.accounting;
+    return {
+      repairMs: a.repairMs,
+      driftCheckMs: a.driftMs,
+      flakyRerunMs: a.flakyMs,
+      idleWaitMs: a.idleMs,
+      note: 'idleWaitMs is time spent waiting; it is not work.',
+      driftBacklogSteps: this.state.drift.backlogSteps,
+      driftArrivedSteps: this.state.drift.arrivedSteps,
+      fetches: this.state.drift.fetches,
+      fetchFailures: this.state.drift.fetchFailures,
+    };
+  }
+}
+
+function errText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}

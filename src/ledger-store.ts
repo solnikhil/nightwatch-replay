@@ -6,6 +6,8 @@ import type {
   ActiveWorkerLeaseRecord,
   CommitBoundReceipt,
   DifferentialReplayResult,
+  DriftCursorRecord,
+  DriftOutcomeRecord,
   FlakyDiagnosisRecord,
   FrozenEvidenceBundle,
   HumanDecisionAction,
@@ -76,8 +78,18 @@ export class NightwatchLedgerStore {
   private readonly db: DatabaseSync;
   readonly dbPath: string;
 
-  constructor(dbPath: string) {
+  /**
+   * `readOnly` opens an existing ledger without creating directories, changing pragmas or
+   * migrating the schema, so earlier state directories are never written to.
+   */
+  constructor(dbPath: string, options?: { readOnly?: boolean }) {
     this.dbPath = path.resolve(dbPath);
+    if (options?.readOnly) {
+      if (!fs.existsSync(this.dbPath)) throw new Error(`Ledger not found: ${this.dbPath}`);
+      this.db = new DatabaseSync(this.dbPath, { readOnly: true });
+      this.db.exec('PRAGMA busy_timeout = 5000;');
+      return;
+    }
     fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
     this.db = new DatabaseSync(this.dbPath);
     // Set busy_timeout FIRST so concurrent readers/writers (e.g. recovery-proof polling)
@@ -302,6 +314,25 @@ export class NightwatchLedgerStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_flaky_diagnoses_suite ON flaky_diagnoses(suite_file, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS drift_outcomes (
+        pr_id TEXT NOT NULL,
+        pr_head TEXT NOT NULL,
+        upstream_commit TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        evidence_kind TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        checked_at TEXT NOT NULL,
+        UNIQUE (pr_id, pr_head, upstream_commit)
+      );
+
+      CREATE TABLE IF NOT EXISTS drift_cursors (
+        pr_id TEXT NOT NULL,
+        pr_head TEXT NOT NULL,
+        last_commit TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (pr_id, pr_head)
+      );
     `);
     // Migrate existing tables — safely add missing columns
     const existingCols = (
@@ -1471,6 +1502,79 @@ export class NightwatchLedgerStore {
       .prepare('SELECT payload_json FROM flaky_diagnoses ORDER BY created_at DESC')
       .all() as { payload_json: string }[];
     return rows.map((r) => JSON.parse(r.payload_json) as FlakyDiagnosisRecord);
+  }
+
+  // --- Drift lane ---
+
+  /**
+   * Atomically records a drift outcome and advances the per-PR cursor. Idempotent on
+   * (pr, pr head, upstream commit): an existing row is returned unchanged.
+   */
+  recordDriftOutcome(record: DriftOutcomeRecord): { record: DriftOutcomeRecord; inserted: boolean } {
+    if (record.claimsBehavioralReplay && record.evidenceKind !== 'behavioral_replay') {
+      throw new Error(
+        `Drift record for evidence kind ${record.evidenceKind} must not claim behavioral replay.`,
+      );
+    }
+    return this.withImmediateTx(() => {
+      const res = this.db
+        .prepare(
+          `INSERT OR IGNORE INTO drift_outcomes
+           (pr_id, pr_head, upstream_commit, outcome, evidence_kind, payload_json, checked_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          record.prId,
+          record.prHead,
+          record.upstreamCommit,
+          record.outcome,
+          record.evidenceKind,
+          JSON.stringify(record),
+          record.checkedAt,
+        );
+      this.db
+        .prepare(
+          `INSERT INTO drift_cursors (pr_id, pr_head, last_commit, updated_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(pr_id, pr_head) DO UPDATE SET last_commit = excluded.last_commit, updated_at = excluded.updated_at`,
+        )
+        .run(record.prId, record.prHead, record.upstreamCommit, record.checkedAt);
+      const existing = this.getDriftOutcome(record.prId, record.prHead, record.upstreamCommit);
+      return { record: existing ?? record, inserted: Number(res.changes) > 0 };
+    });
+  }
+
+  getDriftOutcome(prId: string, prHead: string, upstreamCommit: string): DriftOutcomeRecord | null {
+    const row = this.db
+      .prepare(
+        'SELECT payload_json FROM drift_outcomes WHERE pr_id = ? AND pr_head = ? AND upstream_commit = ?',
+      )
+      .get(prId, prHead, upstreamCommit) as { payload_json: string } | undefined;
+    return row ? (JSON.parse(row.payload_json) as DriftOutcomeRecord) : null;
+  }
+
+  listDriftOutcomes(prId?: string): DriftOutcomeRecord[] {
+    const rows = (
+      prId === undefined
+        ? this.db.prepare('SELECT payload_json FROM drift_outcomes ORDER BY rowid ASC').all()
+        : this.db
+            .prepare('SELECT payload_json FROM drift_outcomes WHERE pr_id = ? ORDER BY rowid ASC')
+            .all(prId)
+    ) as { payload_json: string }[];
+    return rows.map((r) => JSON.parse(r.payload_json) as DriftOutcomeRecord);
+  }
+
+  getDriftCursor(prId: string, prHead: string): DriftCursorRecord | null {
+    const row = this.db
+      .prepare('SELECT * FROM drift_cursors WHERE pr_id = ? AND pr_head = ?')
+      .get(prId, prHead) as Record<string, unknown> | undefined;
+    return row
+      ? {
+          prId: String(row.pr_id),
+          prHead: String(row.pr_head),
+          lastCommit: String(row.last_commit),
+          updatedAt: String(row.updated_at),
+        }
+      : null;
   }
 
   close(): void {

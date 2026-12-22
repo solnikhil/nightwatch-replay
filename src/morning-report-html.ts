@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { redactSecrets } from './isolation.js';
 import type { FlakyDiagnosisRecord } from './types.js';
+import type { MorningDriftEntry, MorningDriftSection, MorningTimeAccounting, MorningWatchFlaky } from './morning-drift.js';
 import {
   buildMorningReport,
   sanitizeMorningReportForExport,
@@ -701,6 +702,80 @@ function renderCandidateCard(card: MorningCandidateCard, mode: 'live' | 'static'
   </article>`;
 }
 
+function renderDriftEntry(e: MorningDriftEntry): string {
+  const cause = e.causedByUpstreamCommit
+    ? `caused by upstream commit <code>${safeText(shortSha(e.causedByUpstreamCommit))}</code>`
+    : 'no upstream commit recorded';
+  const files =
+    e.conflictFiles.length > 0 ? ` · conflict files: ${e.conflictFiles.map((f) => `<code>${safeText(f)}</code>`).join(', ')}` : '';
+  return `
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill ${e.outcome === 'still_valid' ? 'badge-pass' : 'badge-warn'}">${safeText(e.outcome.replaceAll('_', ' '))}</span>
+          <span class="mini-pill">${safeText(e.prId)}</span>
+          <span class="mini-pill">head <code>${safeText(shortSha(e.headCommit))}</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>${safeText(e.description)} — ${cause}${files}</span></div>
+          ${e.reason ? `<div><span class="kv-k">Reason</span><span>${safeText(e.reason)}</span></div>` : ''}
+          ${e.method ? `<div><span class="kv-k">Method</span><span>${safeText(e.method)}</span></div>` : ''}
+        </div>
+      </div>`;
+}
+
+function renderDriftSection(drift: MorningDriftSection | undefined): string {
+  if (!drift) return '';
+  const human =
+    drift.needsHuman.length > 0
+      ? `<h3>Needs a human (${drift.needsHuman.length})</h3>${drift.needsHuman.map(renderDriftEntry).join('')}`
+      : '';
+  const valid =
+    drift.stillValid.length > 0
+      ? `<h3>Still valid (${drift.stillValid.length})</h3>${drift.stillValid.map(renderDriftEntry).join('')}`
+      : '';
+  return `
+  <section class="panel" aria-label="Upstream Drift">
+    <div class="section-head">
+      <div>
+        <h2>Upstream Drift${drift.needsHuman.length > 0 ? ' — action needed' : ''}</h2>
+        <div class="subline">Upstream commits checked: ${drift.backlogSteps} backlog (already upstream when the shift began), ${drift.arrivedSteps} arrived during the shift. ${safeText(drift.note)}</div>
+      </div>
+    </div>
+    ${human}
+    ${valid}
+    <div class="subline">${safeText(drift.unchanged.line)}</div>
+  </section>`;
+}
+
+function fmtDuration(ms: number): string {
+  const s = Math.round(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m ${s % 60}s` : m > 0 ? `${m}m ${s % 60}s` : `${s}s`;
+}
+
+function renderTimeAccountingSection(t: MorningTimeAccounting | undefined, flaky: MorningWatchFlaky | undefined): string {
+  if (!t) return '';
+  const flakyRows = (flaky?.counts ?? [])
+    .map(
+      (c) =>
+        `<div><span class="kv-k"><code>${safeText(c.suite)}</code> @ ${safeText(shortSha(c.commit))} · TZ=${safeText(c.tz)}</span>${c.failures}/${c.runs} failed over ${c.rounds} round(s) · 95% Wilson CI [${(c.wilsonCi95[0] * 100).toFixed(1)}%, ${(c.wilsonCi95[1] * 100).toFixed(1)}%] · ${safeText(c.classification)}</div>`,
+    )
+    .join('');
+  return `
+  <section class="panel" aria-label="Where the shift time went">
+    <div class="section-head"><div><h2>Where the shift time went</h2>
+    <div class="subline">${safeText(t.note)}</div></div></div>
+    <div class="kv-list">
+      <div><span class="kv-k">Repairs</span>${fmtDuration(t.repairMs)}</div>
+      <div><span class="kv-k">Drift checks</span>${fmtDuration(t.driftMs)}</div>
+      <div><span class="kv-k">Flaky reruns</span>${fmtDuration(t.flakyMs)}</div>
+      <div><span class="kv-k">Idle waiting (not work)</span>${fmtDuration(t.idleMs)}</div>
+      ${flakyRows}
+    </div>
+  </section>`;
+}
+
 function renderFlakyDiagnosesSection(diagnoses: readonly FlakyDiagnosisRecord[]): string {
   if (diagnoses.length === 0) return '';
   const items = diagnoses
@@ -1237,7 +1312,11 @@ export function renderMorningReportHtml(
       </nav>
     </header>
 
+    ${(data.drift?.needsHuman.length ?? 0) > 0 ? renderDriftSection(data.drift) : ''}
+
     ${renderShiftSummarySection(data.shiftSummary)}
+
+    ${renderTimeAccountingSection(data.timeAccounting, data.watchFlaky)}
 
     <section aria-label="Decision Queue">
       <div class="section-head">
@@ -1248,6 +1327,8 @@ export function renderMorningReportHtml(
       </div>
       ${queueCardsHtml}
     </section>
+
+    ${(data.drift?.needsHuman.length ?? 0) > 0 ? '' : renderDriftSection(data.drift)}
 
     ${renderFlakyDiagnosesSection(data.flakyDiagnoses)}
 

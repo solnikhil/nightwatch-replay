@@ -767,6 +767,7 @@ export type ShiftPhase =
   | 'pacing_wait'
   | 'rate_limit_wait'
   | 'backoff_wait'
+  | 'watch_idle'
   | 'reporting'
   | 'completed'
   | 'stopped';
@@ -892,4 +893,40 @@ export interface HumanDecisionAuditRecord {
   readonly prNumber: number | null;
   readonly actor: string;
   readonly createdAt: string;
+}
+
+export type DriftOutcome =
+  | 'carried_forward'
+  | 'conflict'
+  | 'obsolete'
+  | 'still_valid'
+  | 'broken'
+  | 'inconclusive';
+
+export interface DriftOutcomeRecord {
+  readonly prId: string;
+  readonly prHead: string;
+  readonly baseCommit: string;
+  readonly upstreamCommit: string;
+  readonly outcome: DriftOutcome;
+  readonly evidenceKind: EvidenceKind;
+  /** True only when the frozen evidence was actually executed for this record. */
+  readonly executed: boolean;
+  /** True only for executed behavioral_replay evidence; always false for static_recheck. */
+  readonly claimsBehavioralReplay: boolean;
+  readonly reason: string | null;
+  readonly conflictFiles: readonly string[];
+  readonly carriedFromCommit: string | null;
+  readonly carriedFromOutcome: DriftOutcome | null;
+  /** For inconclusive outcomes: transient reasons are retried, settled ones carry forward. */
+  readonly inconclusiveKind?: 'transient' | 'settled' | null;
+  readonly detail: Readonly<Record<string, unknown>>;
+  readonly checkedAt: string;
+}
+
+export interface DriftCursorRecord {
+  readonly prId: string;
+  readonly prHead: string;
+  readonly lastCommit: string;
+  readonly updatedAt: string;
 }
