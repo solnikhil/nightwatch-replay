@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseDurationMs } from '../../spend-pacing.js';
 import { runCrew, type CrewRunResult } from '../crew.js';
+import { DEFAULT_WATCH_INTERVAL_MIN, ShiftExtras } from '../../watch-shift.js';
 import { buildCrewTools, type CrewToolsDeps } from './index.js';
-import type { CrewToolsConfig, RepairDriver } from './shared.js';
+import { git, ToolState, type CrewToolsConfig, type RepairDriver } from './shared.js';
 
 export interface CrewShiftOptions
   extends Omit<CrewToolsConfig, 'repairDriver' | 'tirionProviderProfile' | 'tirionModel' | 'maxModelRequests' | 'attemptTimeoutSec' | 'lanes'> {
@@ -14,6 +15,13 @@ export interface CrewShiftOptions
   readonly maxTasks?: number;
   readonly shiftId?: string;
   readonly allowPromoteReady?: boolean;
+  readonly watch?: boolean;
+  readonly watchIntervalMin?: number;
+  readonly watchRoundRuns?: number;
+  readonly heartbeatIntervalMs?: number;
+  readonly driftReceiptDirs?: readonly string[];
+  readonly driftUpstreamUrl?: string;
+  readonly driftUpstreamRef?: string;
   readonly stopFilePath?: string;
   readonly repairDriver?: RepairDriver;
   readonly allowFixtureSmokeMode?: boolean;
@@ -69,14 +77,46 @@ export async function runCrewShift(options: CrewShiftOptions, deps: CrewToolsDep
     deps,
   );
   const run = openRun(stateDir, options.shiftId);
+  const watchState = new ToolState(stateDir);
+  const deadlineMs = Date.now() + durationMs;
+  const drift = Boolean(options.driftReceiptDirs?.length && options.driftUpstreamUrl && options.driftUpstreamRef);
   try {
     const result = await runCrew(
       {
         stateDir,
         runId: run.runId,
-        deadlineMs: Date.now() + durationMs,
+        deadlineMs,
         graceMs: Math.min(10 * 60_000, Math.floor(durationMs / 10)),
-        stopWhenIdle: true,
+        stopWhenIdle: !options.watch,
+        ...(options.watch || drift
+          ? {
+              watch: {
+                untilDeadline: options.watch === true,
+                intervalMs: (options.watchIntervalMin ?? DEFAULT_WATCH_INTERVAL_MIN) * 60_000,
+                extras: ({ log, heartbeat }) =>
+                  new ShiftExtras({
+                    stateDir,
+                    repoRoot: options.repoRoot,
+                    shiftId: run.runId,
+                    ledger: watchState.ledger,
+                    now: Date.now,
+                    deadlineMs,
+                    log,
+                    heartbeat,
+                    heartbeatIntervalMs: options.heartbeatIntervalMs,
+                    receiptDirs: options.driftReceiptDirs,
+                    upstreamUrl: options.driftUpstreamUrl,
+                    upstreamRef: options.driftUpstreamRef,
+                    watch: options.watch,
+                    watchIntervalMin: options.watchIntervalMin,
+                    watchRoundRuns: options.watchRoundRuns,
+                    flakySuites: options.flakySuites,
+                    currentCommit: () => git(['rev-parse', 'HEAD'], options.repoRoot).trim(),
+                    shouldStop: () => Boolean(options.stopFilePath && fs.existsSync(options.stopFilePath)),
+                  }),
+              },
+            }
+          : {}),
         stopFilePath: options.stopFilePath,
         nightCapUsd: options.budgetUsd,
         perJobCapUsd,
@@ -98,5 +138,6 @@ export async function runCrewShift(options: CrewShiftOptions, deps: CrewToolsDep
     return result;
   } finally {
     tools.close();
+    watchState.close();
   }
 }
