@@ -67,7 +67,7 @@ export class Watcher {
 
   private onEvent(event: Record<string, unknown>): void {
     const { event: name, ...rest } = event;
-    this.context.note('-', String(name), JSON.stringify(rest));
+    this.context.note('-', String(name), typeof rest.detail === 'string' ? rest.detail : JSON.stringify(rest));
   }
 
   async sendDriftAlarms(): Promise<void> {
@@ -156,8 +156,8 @@ export class Watcher {
     ]);
   }
 
-  /** Counts `work` as repair time, or as idle time when it is only waiting. */
-  async time<T>(bucket: 'repair' | 'idle', work: () => Promise<T>): Promise<T> {
+  /** Counts work separately from idle waiting, including flaky diagnosis performed by Scout. */
+  async time<T>(bucket: 'repair' | 'flaky' | 'idle', work: () => Promise<T>): Promise<T> {
     if (this.extras) return this.extras.track(bucket, work);
     const { now, stateDir } = this.context;
     const started = now();

@@ -223,14 +223,14 @@ async function applyDecision(wait: PrWait, decision: TerminalDecision, waitId: s
 }
 
 /** Check one due wait, or resume a terminal outcome until its handoff has been delivered. */
-export async function poll(wait: PrWait, context: PollContext): Promise<void> {
+export async function poll(wait: PrWait, context: PollContext): Promise<string> {
   const { jobId } = wait.message;
   const waitId = waitIdentity(wait);
   const stepId = outcomeStep(waitId);
   let outcome = await recorded<PollOutcome>(context, jobId, stepId);
   if (!outcome) {
     const decision = await terminalDecision(wait, waitId, context);
-    if (!decision) return;
+    if (!decision) return 'SonarQube analysis pending; poll rescheduled';
     context.signal.throwIfAborted();
     outcome = await applyDecision(wait, decision, waitId, context);
     await record(context, jobId, stepId, outcome);
@@ -243,4 +243,5 @@ export async function poll(wait: PrWait, context: PollContext): Promise<void> {
     if (queued && recheckIdentity(queued) === waitId) rechecks.set(jobId, undefined);
   }
   context.waits.set(jobId, undefined);
+  return `SonarQube ${outcome.sonar}; ${outcome.out.map(({ why }) => why).join('; ')}`;
 }

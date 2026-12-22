@@ -21,6 +21,9 @@ it('persists repair and idle time in a crew run without watch or drift', async (
       nightCapUsd: 1, perJobCapUsd: 0.5, maxJobs: 1,
     }, tools);
     expect(result.reason).toBe('deadline');
+    const log = fs.readFileSync(result.logPath, 'utf8');
+    expect(log).toMatch(/step_start Scout tick \(run start\)/);
+    expect(log).toMatch(/step_end Scout tick \(run start\) \(\d+ ms\): found 0 Sonar candidate\(s\); admitted 0/);
     const state = readWatchState(stateDir);
     expect(state?.shiftId).toBe('plain');
     expect(state?.accounting.repairMs).toBeGreaterThanOrEqual(20);

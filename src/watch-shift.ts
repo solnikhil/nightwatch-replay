@@ -231,7 +231,6 @@ export class ShiftExtras {
   private state: WatchStateFile;
   private stepper: DriftStepper | null = null;
   private driftGitDir: string;
-  private upstreamLocalOk = false;
   private lastFetchMs: number | null = null;
   private cachedPending: string[] | null = null;
   private lastSyncKey = '';
@@ -294,6 +293,20 @@ export class ShiftExtras {
     }
   }
 
+  private async progress<T>(bucket: 'drift' | 'flaky', label: string, work: (report: (result: string) => void) => Promise<T>): Promise<T> {
+    const start = this.o.now();
+    let summary = 'completed';
+    this.o.log({ event: 'step_start', detail: label });
+    try {
+      return await this.track(bucket, () => this.beating(label, () => work((result) => { summary = result; })));
+    } catch (err) {
+      summary = `failed: ${errText(err)}`;
+      throw err;
+    } finally {
+      this.o.log({ event: 'step_end', detail: `${label} (${Math.max(0, this.o.now() - start)} ms): ${summary}` });
+    }
+  }
+
   addTime(bucket: TimeBucket, ms: number): void {
     this.state = addWatchTime(this.state, bucket, ms);
     this.save();
@@ -304,21 +317,23 @@ export class ShiftExtras {
   /** Loads receipts, prepares the mirror and fetches upstream once. A failure disables nothing permanently. */
   async initDrift(): Promise<void> {
     if (!this.driftEnabled) return;
-    await this.track('drift', () => this.beating('Drift lane: initial upstream fetch', async () => {
+    await this.progress('drift', 'Drift: initial upstream fetch', async (report) => {
       try {
         ensureBareMirror(this.driftGitDir);
-        this.fetchUpstream('initial');
-        if (!this.upstreamLocalOk) return;
+        const head = this.fetchUpstream('initial');
+        if (head === null) return report(`fetch failed: ${this.state.drift.lastError}`);
         this.stepper = new DriftStepper({
           env: { gitDir: this.driftGitDir, repoRoot: this.o.repoRoot },
           ledger: this.o.ledger,
           upstreamRef: 'refs/nightwatch/upstream',
         });
         this.syncPrs(true);
+        report(`upstream ${head.slice(0, 12)}; ${this.stepper.subjectCount} PR(s) to watch`);
       } catch (err) {
         this.o.log({ event: 'drift_init_failed', error: errText(err) });
+        report(`initialization failed: ${errText(err)}`);
       }
-    }));
+    });
   }
 
   private fetchUpstream(why: string): string | null {
@@ -329,7 +344,6 @@ export class ShiftExtras {
         upstreamRef: this.o.upstreamRef!,
         fetch: this.o.fetch,
       });
-      this.upstreamLocalOk = true;
       this.lastFetchMs = this.o.now();
       this.state = {
         ...this.state,
@@ -404,7 +418,7 @@ export class ShiftExtras {
   async driftStep(): Promise<boolean> {
     if (!this.stepper || !this.driftPending()) return false;
     const commit = this.cachedPending![0];
-    await this.track('drift', () => this.beating(`Drift lane: checking upstream step ${commit.slice(0, 12)}`, async () => {
+    await this.progress('drift', `Drift check at ${commit.slice(0, 12)}`, async (report) => {
       try {
         const label = this.isBacklog(commit) ? 'backlog' : 'arrived';
         const res = await this.stepper!.runStep(commit);
@@ -418,23 +432,26 @@ export class ShiftExtras {
           },
         };
         this.save();
+        const outcomes = res.outcomes.map((r) => `${r.prId}:${r.outcome}`);
+        report(`${res.checked} PR(s) checked; ${outcomes.join(', ') || 'no new outcomes'}`);
         this.o.log({
           event: 'drift_step',
           upstreamCommit: commit,
           source: label,
           checked: res.checked,
           alreadyRecorded: res.skippedAlreadyRecorded,
-          outcomes: res.outcomes.map((r) => `${r.prId}:${r.outcome}`),
+          outcomes,
         });
       } catch (err) {
         // The step stays pending; a persistent failure must not spin forever.
+        report(`drift check failed: ${errText(err)}`);
         this.o.log({ event: 'drift_step_failed', upstreamCommit: commit, error: errText(err) });
         this.failedSteps.add(commit);
         this.cachedPending = null;
         return;
       }
       this.cachedPending = null;
-    }));
+    });
     return true;
   }
 
@@ -454,9 +471,9 @@ export class ShiftExtras {
 
   /** Fetches upstream again and queues any new steps. A failure is logged and retried at the next interval. */
   async fetchAgain(): Promise<void> {
-    await this.track('drift', () => this.beating('Watch: fetching upstream', async () => {
+    await this.progress('drift', 'Drift: refresh upstream', async (report) => {
       const head = this.fetchUpstream('interval');
-      if (head === null) return;
+      if (head === null) return report(`fetch failed: ${this.state.drift.lastError}`);
       if (!this.stepper) {
         // The first fetch failed earlier; start the lane now.
         this.stepper = new DriftStepper({
@@ -466,7 +483,9 @@ export class ShiftExtras {
         });
         try {
           this.syncPrs(true);
+          report(`upstream ${head.slice(0, 12)}; ${this.stepper.subjectCount} PR(s) to watch`);
         } catch (err) {
+          report(`initialization failed: ${errText(err)}`);
           this.o.log({ event: 'drift_init_failed', error: errText(err) });
         }
         return;
@@ -474,11 +493,13 @@ export class ShiftExtras {
       try {
         const fresh = this.stepper.refreshUpstream();
         this.cachedPending = null;
+        report(`upstream ${head.slice(0, 12)}; ${fresh.length} new commit(s)`);
         if (fresh.length > 0) this.o.log({ event: 'upstream_new_commits', count: fresh.length, commits: fresh });
       } catch (err) {
+        report(`refresh failed: ${errText(err)}`);
         this.o.log({ event: 'drift_refresh_failed', error: errText(err) });
       }
-    }));
+    });
   }
 
   private flakyTargets(): { suites: string[]; tzs: string[] } {
@@ -548,7 +569,8 @@ export class ShiftExtras {
     const registry = new ProcessTreeRegistry();
     const abort = () => void registry.terminateAll('flaky-round-abort');
     signal?.addEventListener('abort', abort, { once: true });
-    const run = async (): Promise<boolean> => {
+    const run = async (report: (result: string) => void): Promise<boolean> => {
+      report('piece interrupted; no trials counted');
       let failures = 0;
       let firstFailure: FlakyRerunTrial | undefined;
       for (let i = 0; i < runs; i++) {
@@ -566,12 +588,17 @@ export class ShiftExtras {
           firstFailure ??= { ...t, runIndex: i + 1 };
         }
       }
-      if (signal?.aborted || this.o.currentCommit() !== commit) return false;
+      if (signal?.aborted) return false;
+      if (this.o.currentCommit() !== commit) {
+        report('checkout moved; no trials counted');
+        return false;
+      }
       this.state = applyFlakyRound(this.state, {
         id, suite: target.suite, commit, tz: target.tz, runs, failures, firstFailure,
       });
       this.save();
       const total = summarizeFlakyCount(this.state.flaky[flakyKey(target.suite, commit, target.tz)]);
+      report(`${failures}/${runs} failed; cumulative ${total.failures}/${total.runs} (${total.classification})`);
       this.o.log({
         event: 'flaky_round',
         round: id,
@@ -588,7 +615,7 @@ export class ShiftExtras {
       return true;
     };
     try {
-      return await this.track('flaky', () => this.beating(`Watch: flaky rerun round ${id} of ${target.suite} (TZ=${target.tz})`, run));
+      return await this.progress('flaky', `Flaky ${id}: ${runs} trial(s) of ${target.suite} (TZ=${target.tz})`, run);
     } finally {
       signal?.removeEventListener('abort', abort);
     }

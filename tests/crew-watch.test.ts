@@ -140,6 +140,10 @@ describe('watcher', () => {
         expect(Math.max(...boundaries.slice(1).map((t, i) => t - boundaries[i]!)), kind).toBeLessThanOrEqual(maxGap);
       }
       expect(readWatchState(dir)?.accounting.flakyMs).toBe(seen.flaky.length * 16 * minute);
+      const log = fs.readFileSync(result.logPath, 'utf8');
+      expect(log).toContain('step_start Flaky round-1: 1 trial(s) of slow.test.ts (TZ=UTC)');
+      expect(log).toContain('step_end Flaky round-1: 1 trial(s) of slow.test.ts (TZ=UTC) (960000 ms): 0/1 failed');
+      expect(log).toMatch(/step_end SonarQube poll for PR #4 \(60000 ms\): SonarQube analysis pending/);
     } finally {
       ledger.close();
     }

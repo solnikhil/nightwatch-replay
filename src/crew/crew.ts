@@ -73,7 +73,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools, acquired?: R
 async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLease): Promise<CrewRunResult> {
   const now = config.now ?? Date.now;
   const file = (name: string) => path.join(config.stateDir, name);
-  const log = new RunLog(file('runs'), config.runId);
+  const log = new RunLog(file('runs'), config.runId, () => new Date(now()));
   const mailbox = await CrewMailbox.open(file('mailbox.json'), config.runId);
   const journal = CrewJournal.open(file('journal.json'));
   const waits = new publisher.WaitStore(file('sonar-waits.json'));
@@ -101,10 +101,10 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     }
   };
 
-  const dispatch = (role: Role, message: CrewMessage, context: RoleContext): Promise<Outgoing[]> => {
+  const dispatch = (role: Role, message: CrewMessage, context: RoleContext, report: (summary: string) => void): Promise<Outgoing[]> => {
     if (role === 'scout') {
       const note = (jobId: string, text: string) => log.write('scout', jobId, 'skipped', text);
-      return scout.handle(message, { ...context, tools: tools.scout, runId: config.runId, maxJobs: config.maxJobs, note });
+      return scout.handle(message, { ...context, tools: tools.scout, runId: config.runId, maxJobs: config.maxJobs, note, report });
     }
     if (role === 'fixer') return fixer.handle(message, { ...context, tools: tools.fixer });
     if (role === 'verifier') return verifier.handle(message, { ...context, tools: tools.verifier });
@@ -140,10 +140,12 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     const due = waits.due(now());
     if (!due || pauses.blocked(NEEDS.publisher, now())) return false;
     try {
-      await watcher.time('repair', () => guarded('publisher', due.message.jobId, async () =>
-        publisher.poll(due, {
-          ...context, tools: tools.publisher, waits, rechecks, policy, allowPromoteReady: config.allowPromoteReady,
-          send: (out) => send('publisher', out),
+      await watcher.time('repair', () => guarded('publisher', due.message.jobId, () =>
+        log.measure('publisher', due.message.jobId, `SonarQube poll for PR #${due.pr}`, async (report) => {
+          report(await publisher.poll(due, {
+            ...context, tools: tools.publisher, waits, rechecks, policy, allowPromoteReady: config.allowPromoteReady,
+            send: (out) => send('publisher', out),
+          }));
         }),
       ));
     } catch (error) {
@@ -162,12 +164,16 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     if (!claim) return false;
     const stopRenewing = mailbox.keepAlive(claim.deliveryId, config.claimLeaseMs);
     try {
-      const work = () =>
-        guarded(role, claim.message.jobId, async () => {
-          await send(role, await dispatch(role, claim.message, context));
-          await mailbox.ack(claim.deliveryId, role);
-        });
-      await watcher.time('repair', work);
+      const { message } = claim;
+      const label = message.kind === 'tick' ? `Scout tick (${message.reason})`
+        : message.kind === 'flaky_detected' ? `Flaky diagnosis for ${message.detection.suiteFile}` : message.kind;
+      const work = () => guarded(role, message.jobId, () => log.measure(role, message.jobId, label, async (report) => {
+        const out = await dispatch(role, message, context, report);
+        await send(role, out);
+        await mailbox.ack(claim.deliveryId, role);
+        if (role !== 'scout') report(out.map(({ message, why }) => `${message.kind}: ${why}`).join('; ') || 'no handoff needed');
+      }));
+      await watcher.time(message.kind === 'flaky_detected' ? 'flaky' : 'repair', work);
     } catch (error) {
       if (!(error instanceof ServiceLimitError)) throw error;
       pause(role, claim.message.jobId, error);
