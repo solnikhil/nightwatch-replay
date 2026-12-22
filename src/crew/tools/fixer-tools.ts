@@ -57,6 +57,7 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
     const prepared = await abortable(input.signal, (processRegistry) =>
       (deps.prepare ?? prepareStageTwoEvidence)({
         runId: input.jobId,
+        authorRunId: authorRun,
         repoRoot,
         stateDir,
         analysis,

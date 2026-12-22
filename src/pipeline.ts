@@ -334,6 +334,8 @@ export async function runNightwatchPipeline(config: PipelineConfig): Promise<Pip
 
 export async function prepareStageTwoEvidence(params: {
   readonly runId: string;
+  /** Override the authoring ledger/result ID without changing the evidence ID. */
+  readonly authorRunId?: string;
   readonly repoRoot: string;
   readonly stateDir: string;
   readonly analysis: AnalysisResult;
@@ -497,21 +499,9 @@ export async function prepareStageTwoEvidence(params: {
   return { evidence, analysis: params.analysis, diagnosisOnly: false };
 }
 
-async function resolveLaneADraft(params: {
-  readonly runId: string;
-  readonly repoRoot: string;
-  readonly stateDir: string;
-  readonly analysis: AnalysisResult;
-  readonly config: PipelineConfig;
-  readonly repairDriver: 'tirion' | 'deterministic_test_patch';
-  readonly perAttemptReserveUsd: number;
-  readonly tirionProviderProfile: string;
-  readonly tirionModel: string;
-  readonly maxModelRequests: number;
-  readonly attemptTimeoutSec: number;
-  readonly ledger: NightwatchLedgerStore;
-  readonly processRegistry: ProcessTreeRegistry;
-}): Promise<AuthoredAdditiveTestDraft | null> {
+async function resolveLaneADraft(
+  params: Parameters<typeof prepareStageTwoEvidence>[0],
+): Promise<AuthoredAdditiveTestDraft | null> {
   const selected = params.analysis.selectedFinding;
   if (params.config.laneAAuthoredTest) {
     validateAdditiveTestProvenancePolicy({
@@ -546,6 +536,7 @@ async function resolveLaneADraft(params: {
   }
   return authorAdditiveTestWithTirion({
     runId: params.runId,
+    authorRunId: params.authorRunId,
     repoRoot: params.repoRoot,
     baseCommit: params.analysis.baseCommit,
     stateDir: params.stateDir,
