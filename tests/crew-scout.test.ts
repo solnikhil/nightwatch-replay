@@ -4,7 +4,9 @@ import path from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { buildCrewTools } from '../src/crew/tools/index.js';
 import { ALLOWED_FORK_REPOS } from '../src/github-publisher.js';
-import type { SonarRawIssue } from '../src/types.js';
+import { DEFAULT_FLAKY_STATISTICAL_RULE } from '../src/lane-b-flaky-test.js';
+import { flakyHandoffId } from '../src/watch-shift.js';
+import type { FlakyDetectionResult, SonarRawIssue } from '../src/types.js';
 import { git } from '../src/crew/tools/shared.js';
 import { CrewBudget } from '../src/crew/budget.js';
 import { CrewJournal } from '../src/crew/journal.js';
@@ -67,6 +69,43 @@ it('keeps quiet ticks to one Sonar request and one open-PR list, with no suite r
     expect(pages).toEqual(['1', '2', '1']);
   } finally {
     tools.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('keeps a repair-eligible flaky diagnosis when the current shift has filled its admission cap', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-flaky-cap-'));
+  try {
+    const repoBase = 'a'.repeat(40);
+    const suiteFile = 'flaky.test.ts';
+    const diagnosisId = flakyHandoffId(suiteFile, repoBase);
+    const detection: FlakyDetectionResult = {
+      suiteFile, repoRoot: dir, baseCommit: repoBase, tz: 'UTC', tzVariantsChecked: [],
+      runs: 4, passedRuns: 2, failedRuns: 2, flakeRate: 0.5, wilsonCi95: [0.15, 0.85],
+      classification: 'flaky', statisticalRule: DEFAULT_FLAKY_STATISTICAL_RULE,
+      failingTestNames: [], failingAssertions: [], meanDurationMs: 0, minDurationMs: 0, maxDurationMs: 0,
+      trials: [], tzVariantResults: [], detectedAt: new Date().toISOString(),
+    };
+    const flakyFinding = { ...finding, lane: 'flaky' as const, data: { flakyDiagnosisId: diagnosisId } };
+    const diagnoseFlaky = vi.fn(async () => ({ summary: 'source timer leak', job: { repoBase, finding: flakyFinding } }));
+    const context = {
+      journal: CrewJournal.open(path.join(dir, 'journal.json')), now: Date.now, signal: new AbortController().signal,
+      runId: 'first', maxJobs: 1, note: () => {},
+      tools: { listFindings: async () => ({ repoBase, findings: [finding] }), openPrLookup: async () => () => null, diagnoseFlaky },
+      budget: new CrewBudget(path.join(dir, 'budget'), { nightCapUsd: 1, perJobCapUsd: 0.5, startedAtMs: Date.now(), durationMs: 1000 }),
+    };
+    const tick = (jobId: string) => ({ kind: 'tick' as const, jobId, attempt: 1, reason: 'test' });
+    const handoff = { kind: 'flaky_detected' as const, jobId: diagnosisId, attempt: 1, detection };
+    expect(await handle(tick('boot'), context)).toHaveLength(1);
+    expect(await handle(handoff, context)).toEqual([]);
+    expect(await handle(handoff, context)).toEqual([]);
+    expect(diagnoseFlaky).toHaveBeenCalledTimes(1);
+    const next = { ...context, runId: 'next' };
+    const admitted = await handle(tick('next-boot'), next);
+    expect(admitted).toMatchObject([{ to: 'fixer', message: { kind: 'fix_job', jobId: jobIdFor(flakyFinding), repoBase } }]);
+    expect(await handle(tick('next-boot'), next)).toEqual(admitted);
+    expect(diagnoseFlaky).toHaveBeenCalledTimes(1);
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

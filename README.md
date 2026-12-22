@@ -156,6 +156,8 @@ node dist/cli.js preflight `
 
 These `shift` commands can spend Tirion budget, even with `--publish local`. Without `--watch`, a shift can finish when idle; with it, Watcher continues checking for work until the deadline unless stopped. Scout admits up to five jobs per shift by default (`--max-tasks` changes the admission cap).
 
+Scout reads one SonarQube issue page per tick and does not run flaky detection. If there are more than 500 issues, subsequent watch ticks rotate through the first two pages. With Lane B enabled, Watcher takes turns with the repair crew, saves each completed suite/timezone piece, and resumes those totals after a restart. Without `--watch`, it stops sampling once each suite reaches `--flaky-runs` in each timezone. When one timezone reaches the threshold and shows flakiness, Scout diagnoses the suite once per commit. Diagnosis-only findings appear in the Morning Report without creating a repair job.
+
 ```powershell
 # Local-only mode (stages commits & receipts locally; 0 pushes, 0 GitHub PRs)
 node dist/cli.js shift `
