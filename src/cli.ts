@@ -20,7 +20,9 @@ import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { formatPreflightReportText, runPreflightChecks } from './preflight.js';
 import {
   captureRecoverySnapshot,
+  DEFAULT_RECOVERY_TIMEOUT_SEC,
   renderRecoveryProofMarkdown,
+  waitForRecovery,
   runAutomatedRecoveryProof,
   verifyPostRecoveryInvariants,
   type RecoverySnapshot,
@@ -287,18 +289,16 @@ async function handleRecoveryProofCommand(
     const postKill = postKillPath
       ? (JSON.parse(fs.readFileSync(path.resolve(postKillPath), 'utf8')) as RecoverySnapshot)
       : null;
-    const postRecovery = await captureRecoverySnapshot({
-      stateDir,
-      phase: 'post_recovery',
-      githubPublishRepo: githubRepo,
+    const recoveryWaitSec = numFlag(flags, 'recovery-timeout-sec') ?? DEFAULT_RECOVERY_TIMEOUT_SEC;
+    const { snapshot: postRecovery, timedOut } = await waitForRecovery({
+      stateDir, preKill, githubPublishRepo: githubRepo, timeoutSec: recoveryWaitSec,
     });
     const mode = strFlag(flags, 'mode') === 'automated_taskkill' ? 'automated_taskkill' : 'manual_reboot';
-    const proof = verifyPostRecoveryInvariants({
-      mode,
-      preKill,
-      postKill,
-      postRecovery,
+    const verdict = verifyPostRecoveryInvariants({
+      mode, preKill, postKill, postRecovery,
+      allowActiveNextWorker: postRecovery.shiftRun?.status === 'running' && postRecovery.activeWorkerLeases.length > 0,
     });
+    const proof = { ...verdict, passed: !timedOut && verdict.passed, recoveryWaitSec };
     const outPath = strFlag(flags, 'out');
     if (outPath) {
       fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
@@ -331,6 +331,7 @@ async function handleRecoveryProofCommand(
       kills: numFlag(flags, 'kills'),
       waitForActiveWorkerTimeoutSec: numFlag(flags, 'wait-active-timeout-sec'),
       restartDelayMs: numFlag(flags, 'restart-delay-ms'),
+      recoveryTimeoutSec: numFlag(flags, 'recovery-timeout-sec'),
     });
     console.log(JSON.stringify(proof, null, 2));
     if (!proof.passed) {

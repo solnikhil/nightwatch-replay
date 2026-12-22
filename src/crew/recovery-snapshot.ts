@@ -94,8 +94,13 @@ export async function readCrewSnapshot(stateDir: string): Promise<CrewSnapshot |
     }
   }
   if (fs.existsSync(file('mailbox.json'))) {
-    for (const d of await new FileAgentMailboxStore(file('mailbox.json')).listDeliveries({})) {
-      work.push(item(`mailbox:${d.id}`, d.status === 'claimed'));
+    const deliveries = await new FileAgentMailboxStore(file('mailbox.json')).listDeliveries({ sessionId: `crew-${run.runId}` });
+    const replacement = new Map(deliveries.filter((d) => d.parentDeliveryId).map((d) => [d.parentDeliveryId, d]));
+    for (const d of deliveries) {
+      let latest = d;
+      while (replacement.has(latest.id)) latest = replacement.get(latest.id)!;
+      // Releasing a claim is not completion. The same work must reach a terminal acknowledgement.
+      work.push(item(`mailbox:${d.id}`, latest.status === 'claimed' || (latest !== d && latest.status === 'queued')));
     }
   }
 

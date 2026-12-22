@@ -74,6 +74,7 @@ export interface RecoveryProofVerification {
   readonly killDelayMs: number | null;
   readonly killedPid: number | null;
   readonly killMethod: string | null;
+  readonly recoveryWaitSec?: number;
   readonly plannedKills?: number;
   readonly executedKills?: number;
   readonly plannedKillDelaysMs?: readonly number[];
@@ -548,9 +549,10 @@ function checkInterruptedRunRecovered(
   const recoveredRuns = post.omegaRuns.filter((r) =>
     r.checkpointReasons.some((reason) => reason.startsWith('recovered_stale:')),
   );
-  const stillStuckRunning = allowActiveNextWorker
-    ? post.omegaRuns.filter((r) => r.status === 'running' && preIds.has(r.nightwatchRunId))
-    : post.omegaRuns.filter((r) => r.status === 'running');
+  const stillStuckRunning = post.omegaRuns.filter((r) =>
+    (r.status === 'running' && (!allowActiveNextWorker || preIds.has(r.nightwatchRunId))) ||
+    (r.status === 'queued' && preIds.has(r.nightwatchRunId)),
+  );
 
   if (preRunning.length === 0) {
     const passed = stillStuckRunning.length === 0;
@@ -558,7 +560,7 @@ function checkInterruptedRunRecovered(
       name: 'interrupted_run_recovered',
       passed,
       detail: passed
-        ? `No Omega run was mid-flight at kill time (shift was between tasks); shift resumed cleanly with 0 stuck running Omega runs.`
+        ? `No Omega run was mid-flight at kill time (shift was between tasks); this kill did not test recovery of interrupted work.`
         : `Post-recovery still has ${stillStuckRunning.length} Omega run(s) stuck in 'running'.`,
     };
   }
@@ -566,7 +568,7 @@ function checkInterruptedRunRecovered(
   const recoveredPreIds = recoveredRuns
     .filter((r) => preIds.has(r.nightwatchRunId))
     .map((r) => r.nightwatchRunId);
-  const passed = recoveredPreIds.length > 0 && stillStuckRunning.length === 0;
+  const passed = preRunning.every((r) => recoveredPreIds.includes(r.nightwatchRunId)) && stillStuckRunning.length === 0;
   return {
     name: 'interrupted_run_recovered',
     passed,
@@ -633,6 +635,9 @@ export function renderRecoveryProofMarkdown(proof: RecoveryProofVerification): s
     `- **Randomized Kill Delay:** ${formatDelayLabel(proof.killDelayMs)}`,
   ];
 
+  if (proof.recoveryWaitSec !== undefined) {
+    lines.push(`- **Recovery wait bound:** ${proof.recoveryWaitSec}s per restart.`);
+  }
   const executed = proof.executedKills ?? 0;
   if (proof.plannedKills !== undefined && executed < proof.plannedKills) {
     lines.push(`- **Kills:** ${executed}/${proof.plannedKills} planned kills executed — FAIL`);
@@ -705,6 +710,7 @@ export interface AutomatedRecoveryProofOptions {
   readonly kills?: number;
   readonly waitForActiveWorkerTimeoutSec?: number;
   readonly restartDelayMs?: number;
+  readonly recoveryTimeoutSec?: number;
 }
 
 function sleepMs(ms: number): Promise<void> {
@@ -808,51 +814,33 @@ async function waitForInFlightOrDelay(params: {
   }
 }
 
-async function waitForIntermediateRecovery(params: {
-  readonly run: TrackedShiftChild;
+export const DEFAULT_RECOVERY_TIMEOUT_SEC = 20 * 60;
+
+/** Wait for the same invariant the verdict uses, not just one checkpoint or a released claim. */
+export async function waitForRecovery(params: {
   readonly preKill: RecoverySnapshot;
   readonly stateDir: string;
   readonly githubPublishRepo?: string;
-  readonly timeoutMs: number;
-}): Promise<RecoverySnapshot> {
-  const preResumeCount = params.preKill.shiftRun?.resumeCount ?? 0;
-  const preRunningIds = new Set(
-    params.preKill.omegaRuns
-      .filter((r) => r.status === 'running' || r.status === 'queued')
-      .map((r) => r.nightwatchRunId),
-  );
-  const preLeasePids = new Set(params.preKill.activeWorkerLeases.map((l) => l.pid));
-  const deadline = Date.now() + params.timeoutMs;
-
-  while (Date.now() < deadline && !params.run.exited) {
-    const snap = await captureRecoverySnapshot({
-      stateDir: params.stateDir,
-      phase: 'post_recovery',
-      controllerPid: params.run.pid,
+  readonly timeoutSec?: number;
+  readonly run?: Pick<TrackedShiftChild, 'pid' | 'exited'>;
+}): Promise<{ snapshot: RecoverySnapshot; timedOut: boolean }> {
+  const deadline = Date.now() + (params.timeoutSec ?? DEFAULT_RECOVERY_TIMEOUT_SEC) * 1000;
+  const inFlight = params.preKill.omegaRuns.some((r) => r.status === 'running' || r.status === 'queued');
+  for (;;) {
+    const snapshot = await captureRecoverySnapshot({
+      stateDir: params.stateDir, phase: 'post_recovery', controllerPid: params.run?.pid,
       githubPublishRepo: params.githubPublishRepo,
     });
-    const resumed = (snap.shiftRun?.resumeCount ?? 0) > preResumeCount;
-    const leasesCleared = snap.activeWorkerLeases.every((l) => !preLeasePids.has(l.pid));
-    const preRunsRecovered =
-      preRunningIds.size === 0 ||
-      snap.omegaRuns.some(
-        (r) =>
-          preRunningIds.has(r.nightwatchRunId) &&
-          r.status !== 'running' &&
-          r.checkpointReasons.some((c) => c.startsWith('recovered_stale:')),
-      );
-    if (resumed && leasesCleared && preRunsRecovered) {
-      return snap;
+    const recovered = checkInterruptedRunRecovered(params.preKill, snapshot, true).passed;
+    const resumed = checkShiftDeadlinePreserved(params.preKill, snapshot).passed;
+    const leasesCleared = checkNoOrphans(params.preKill, null, snapshot, true).passed;
+    if ((resumed && leasesCleared && recovered) || params.run?.exited ||
+        (!params.run && (!inFlight || snapshot.shiftRun?.status === 'completed'))) {
+      return { snapshot, timedOut: false };
     }
-    await sleepMs(1_000);
+    if (Date.now() >= deadline) return { snapshot, timedOut: true };
+    await sleepMs(Math.min(1_000, Math.max(0, deadline - Date.now())));
   }
-
-  return captureRecoverySnapshot({
-    stateDir: params.stateDir,
-    phase: 'post_recovery',
-    controllerPid: params.run.pid,
-    githubPublishRepo: params.githubPublishRepo,
-  });
 }
 
 function writeSnapshotJson(filePath: string, snapshot: RecoverySnapshot): void {
@@ -919,7 +907,7 @@ export async function runAutomatedRecoveryProof(
       knownUnsettledReservationIds: priorUnsettledIds,
     });
 
-    if (currentRun.exited && i > 0) break;
+    if (currentRun.exited) break;
 
     const preKill = await captureRecoverySnapshot({
       stateDir,
@@ -968,8 +956,12 @@ export async function runAutomatedRecoveryProof(
     );
 
     const isFinalKill = i === plannedKillDelaysMs.length - 1;
-    let postRecovery: RecoverySnapshot;
-    if (isFinalKill) {
+    const recovery = await waitForRecovery({
+      run: resumedRun, preKill, stateDir, githubPublishRepo: options.githubPublishRepo,
+      timeoutSec: options.recoveryTimeoutSec,
+    });
+    let postRecovery = recovery.snapshot;
+    if (isFinalKill && !recovery.timedOut) {
       await resumedRun.exitPromise;
       await sleepMs(1_000);
       postRecovery = await captureRecoverySnapshot({
@@ -978,16 +970,8 @@ export async function runAutomatedRecoveryProof(
         controllerPid: resumedRun.pid,
         githubPublishRepo: options.githubPublishRepo,
       });
-    } else {
-      postRecovery = await waitForIntermediateRecovery({
-        run: resumedRun,
-        preKill,
-        stateDir,
-        githubPublishRepo: options.githubPublishRepo,
-        timeoutMs: Math.max(waitTimeoutMs, 600_000),
-      });
-      writeSnapshotJson(path.join(stateDir, `post-recovery-${i + 1}-snapshot.json`), postRecovery);
     }
+    writeSnapshotJson(path.join(stateDir, `post-recovery-${i + 1}-snapshot.json`), postRecovery);
 
     const cycleVerification = verifyPostRecoveryInvariants({
       mode: 'automated_taskkill',
@@ -1006,7 +990,7 @@ export async function runAutomatedRecoveryProof(
       actualElapsedMs,
       killedPid: currentRun.pid,
       killMethod,
-      passed: cycleVerification.passed,
+      passed: !recovery.timedOut && cycleVerification.passed,
       invariants: cycleVerification.invariants,
       preKill,
       postKill,
@@ -1014,6 +998,12 @@ export async function runAutomatedRecoveryProof(
     });
 
     currentRun = resumedRun;
+    if (recovery.timedOut) {
+      if (!resumedRun.exited && resumedRun.pid !== null) {
+        await terminateProcessTree(resumedRun.pid, { reason: 'recovery-proof recovery timeout' });
+      }
+      break;
+    }
   }
 
   if (!currentRun.exited) {
@@ -1038,6 +1028,7 @@ export async function runAutomatedRecoveryProof(
     killDelayMs: finalCycle?.plannedDelayMs ?? plannedKillDelaysMs[0] ?? null,
     killedPid: finalCycle?.killedPid ?? null,
     killMethod: finalCycle?.killMethod ?? 'already-exited',
+    recoveryWaitSec: options.recoveryTimeoutSec ?? DEFAULT_RECOVERY_TIMEOUT_SEC,
     plannedKills: resolved.kills,
     executedKills: cycles.length,
     plannedKillDelaysMs,

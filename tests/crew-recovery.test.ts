@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { captureRecoverySnapshot, runAutomatedRecoveryProof, verifyPostRecoveryInvariants } from '../src/recovery-proof.js';
+import { CrewMailbox } from '../src/crew/mailbox.js';
+import { captureRecoverySnapshot, runAutomatedRecoveryProof, verifyPostRecoveryInvariants, waitForRecovery } from '../src/recovery-proof.js';
 
 const dirs: string[] = [];
 const tmp = () => {
@@ -30,6 +31,31 @@ describe('recovery proof on the crew', () => {
     expect(proof.passed).toBe(false);
     expect(fs.readFileSync(path.join(stateDir, 'recovery-proof-report.md'), 'utf8')).toContain('1/2 planned kills executed');
   }, 90_000);
+
+  it.each([true, false])('waits for the requeued delivery to finish (finishes: %s)', async (finishes) => {
+    const stateDir = tmp();
+    const file = path.join(stateDir, 'crew-run.json');
+    const run = { runId: 'r', startedAtMs: 0, deadlineMs: 30_000, resumeCount: 0, status: 'active' };
+    fs.writeFileSync(file, JSON.stringify(run));
+    const box = await CrewMailbox.open(path.join(stateDir, 'mailbox.json'), 'r');
+    await box.send('controller', 'scout', { kind: 'tick', jobId: 'job', attempt: 1, reason: 'run start' });
+    await box.claimNext('scout');
+    const preKill = await captureRecoverySnapshot({ stateDir, phase: 'pre_kill' });
+    const [next] = await box.recoverClaims();
+    fs.writeFileSync(file, JSON.stringify({ ...run, resumeCount: 1 }));
+    const complete = finishes ? setTimeout(async () => {
+      const delivery = await box.claimNext('scout', undefined, undefined, next!.threadId);
+      await box.ack(delivery!.deliveryId, 'scout');
+    }, 100) : undefined;
+    try {
+      const { snapshot: postRecovery, timedOut } = await waitForRecovery({ preKill, stateDir, timeoutSec: 1.5 });
+      expect(timedOut).toBe(!finishes);
+      const proof = verifyPostRecoveryInvariants({ mode: 'manual_reboot', preKill, postRecovery, postKill: null });
+      expect(proof.invariants.find((i) => i.name === 'interrupted_run_recovered')?.passed).toBe(finishes);
+    } finally {
+      clearTimeout(complete);
+    }
+  });
 
   it('flags two verified crew jobs for the same finding and base as duplicate PRs', async () => {
     const stateDir = tmp();
@@ -71,5 +97,6 @@ describe('recovery proof on the crew', () => {
     expect(failures).toEqual([]);
     expect(proof.executedKills).toBe(2);
     expect(proof.passed).toBe(true);
+    expect(fs.readFileSync(path.join(stateDir, 'recovery-proof-report.md'), 'utf8')).toContain('this kill did not test recovery');
   }, 300_000);
 });
