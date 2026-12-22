@@ -18,7 +18,10 @@ coverage/
 .scannerwork/
 sonar-ci-report.json
 artifacts/
-runs/
+# live state is ignored; a person commits the readable log of a real run (runs/*.log, runs/*.md)
+runs/*
+!runs/*.log
+!runs/*.md
 .tirion/
 .nightwatch-*/
 *.sqlite-journal
