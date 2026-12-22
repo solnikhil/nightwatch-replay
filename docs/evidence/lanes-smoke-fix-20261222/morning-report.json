@@ -1,0 +1,487 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-22T04:06:17.418Z",
+  "shiftSummary": {
+    "shiftWindow": {
+      "startedAt": "2026-12-22T04:01:30.117Z",
+      "endedAt": "2026-12-22T04:06:04.474Z",
+      "durationMs": 274357
+    },
+    "scout": {
+      "available": true,
+      "sourceLabel": "umami-sonar-scout-ranking.json",
+      "projectKey": "solnikhil_umami",
+      "branch": "master",
+      "analyzedBranchSha": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "fetchedAt": "2026-12-21T20:01:09.949Z",
+      "totalOpenIssues": 153,
+      "replayableIssues": 34,
+      "skippedIssues": 119,
+      "skipReasonBreakdown": {
+        "security_or_hotspot": 20,
+        "sensitive_file": 3,
+        "non_source_or_script": 22,
+        "unsupported_rule": 41,
+        "missing_public_test": 33
+      }
+    },
+    "counts": {
+      "attemptedRuns": 5,
+      "verifiedRuns": 2,
+      "failedOrIncompleteRuns": 3,
+      "verifiedCandidates": 2,
+      "behavioralReplayCandidates": 1,
+      "staticRecheckCandidates": 1,
+      "rerunStatisticsCandidates": 0,
+      "flakyDiagnosesCount": 1,
+      "readyForApproval": 0,
+      "needsReviewOrBlocked": 2,
+      "failureEventsCount": 2,
+      "humanApproved": 0,
+      "humanRejected": 0
+    },
+    "spend": {
+      "totalSettledUsd": 0.004,
+      "totalReservedUsd": 0.8,
+      "activeUnsettledUsd": 0,
+      "totalCapUsd": 1,
+      "capSource": "override",
+      "reservationCount": 4,
+      "unsettledReservationCount": 0,
+      "attemptCount": 4
+    },
+    "recoveries": {
+      "totalCount": 1,
+      "crashRecoveryCount": 1,
+      "requeueCount": 0,
+      "events": [
+        {
+          "runId": "crew-s7767-format-parsetime-bf6b5650",
+          "stateLabel": "nightwatch-lanes-smoke-fix-20261222",
+          "kind": "crash_recovery",
+          "reason": "recovered_stale:controller_pid_15868_6c280e",
+          "timestamp": "2026-12-22T04:02:00.592Z"
+        }
+      ]
+    },
+    "scheduler": {
+      "available": true,
+      "shiftId": "shift_20261222040130_dd4b2f",
+      "status": "completed",
+      "stopReason": "Reached maxTasks limit (4).",
+      "startedAt": "2026-12-22T04:01:30.117Z",
+      "deadlineAt": "2026-12-22T04:16:30.117Z",
+      "endedAt": "2026-12-22T04:06:03.938Z",
+      "resumeCount": 1,
+      "heartbeat": {
+        "lastHeartbeatAt": "2026-12-22T04:06:04.474Z",
+        "phase": "completed",
+        "pid": 15868,
+        "activeRunId": null,
+        "activeFindingId": null,
+        "detail": "Reached maxTasks limit (4)."
+      },
+      "pacing": {
+        "budgetCapUsd": 1,
+        "perSessionCapUsd": 0.2,
+        "committedUsd": 0.004,
+        "remainingUsd": 0.996,
+        "pacedAllowanceUsd": 0.486909,
+        "pacingWaitsCount": 0,
+        "totalPacingWaitMs": 0,
+        "providerCapCount": 0,
+        "lastProviderCapReason": null
+      },
+      "quarantine": {
+        "count": 0,
+        "items": []
+      },
+      "reusedExistingPrs": {
+        "count": 0,
+        "items": []
+      }
+    },
+    "stateSources": [
+      "nightwatch-lanes-smoke-fix-20261222"
+    ]
+  },
+  "decisionQueue": [
+    {
+      "candidateKey": "crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+      "runId": "crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+      "stateDir": "",
+      "stateLabel": "nightwatch-lanes-smoke-fix-20261222",
+      "priorityRank": 1,
+      "priorityBucket": "review_or_blocked",
+      "priorityReason": "Local draft / Sonar unavailable — review evidence or publish before promoting.",
+      "evidenceKind": "static_recheck",
+      "workLane": null,
+      "isFixtureRepair": true,
+      "additiveTestProvenance": null,
+      "rerunStatistics": null,
+      "supersededByRunId": null,
+      "finding": {
+        "findingId": "sonar_typescript_s8786__src_lib_api_url_ts__trimtraili",
+        "ruleId": "typescript:S8786",
+        "source": "sonarcloud",
+        "file": "src/lib/api-url.ts",
+        "line": 9,
+        "symbol": "trimTrailingSlash",
+        "title": "Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.",
+        "severity": "medium",
+        "sonarIssueKey": "AaKZUspcvgEq35w5fd7J",
+        "relatedIssueCount": 0,
+        "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUspcvgEq35w5fd7J&open=AaKZUspcvgEq35w5fd7J"
+      },
+      "minimization": {
+        "available": true,
+        "status": "minimized",
+        "notApplicableReason": null,
+        "probeMode": "extracted_regex",
+        "strategy": "s8786_superlinear_growth",
+        "seedInput": "'/'.repeat(n) + 'a' [n=1000..8000]",
+        "minimalInput": "'/'.repeat(n) + 'a' at n=8000 (median 72.64ms, 3.98x/2x)",
+        "boundaryNeighbor": "n=1000 (median 1.17ms)",
+        "evaluationsCount": 20,
+        "pathConfirmed": false,
+        "pathLinesHit": [
+          9
+        ],
+        "baseObservedFailure": "Quadratic/super-linear growth confirmed: median time grew from 1.17ms (n=1000) to 72.64ms (n=8000) (62.0x for 8x size); consecutive doubling ratios [4.08x, 3.87x] (median 3.98x vs 2.0x linear)."
+      },
+      "replay": {
+        "available": true,
+        "replayId": "rpl_d0a13755ec9642",
+        "executedAt": "2026-12-22T04:03:48.151Z",
+        "historyCount": 1,
+        "verdict": "fixed",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "7c648413bbf84a4a9cbdfb18762a277a6410c3ba",
+        "baseEvidencePassed": false,
+        "baseExitCode": 1,
+        "baseDurationMs": 13796,
+        "headEvidencePassed": true,
+        "headExitCode": 0,
+        "headDurationMs": 13908
+      },
+      "publicTests": {
+        "available": true,
+        "passed": true,
+        "testFiles": [
+          "src/lib/api-url.test.ts"
+        ],
+        "summaryExcerpt": "Test Files  1 passed (1) | Tests  5 passed (5) | Start at  04:03:40 | Duration  6.51s (environment 72%, setup 24%, transform 3%, tests 1%)",
+        "parsedPassedCount": 5,
+        "parsedFailedCount": null,
+        "protectedPreserved": true,
+        "preExistingCount": 251,
+        "additiveCount": 0
+      },
+      "sonarGate": {
+        "status": "unavailable",
+        "graphAvailable": false,
+        "commitBound": false,
+        "qualityGateStatus": null,
+        "newIssuesCount": null,
+        "expectedHeadCommit": "7c648413bbf84a4a9cbdfb18762a277a6410c3ba",
+        "analyzedCommitSha": null,
+        "pullRequestKey": null,
+        "analysisDate": null,
+        "reason": "Local-only candidate has no published PR key for Sonar PR candidate analysis graph; PR candidate kept in draft state."
+      },
+      "receipt": {
+        "receiptId": "rcpt_bf84acfde0f37090",
+        "omegaProofReceiptId": "opr-c7f174b251403a80",
+        "verifierVersion": "nightwatch-replay/0.3.0",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "7c648413bbf84a4a9cbdfb18762a277a6410c3ba",
+        "evidenceSha256": "5e3fe6059a08815d121802c7f2db7e7138342b1f51edaed0623fc711ee3957b4",
+        "patchSha256": "2c0274f2448ee23c105880b8f2ba37bb546c22485697f0c13f5803893c3c5b5b",
+        "receiptDigest": "962c5826ac377850802c619d2da651b3dd7a80a9e73499321858139bc1ef9a98",
+        "issuedAt": "2026-12-22T04:03:48.222Z",
+        "digestValid": true,
+        "commitsPresent": true,
+        "valid": true,
+        "issues": [],
+        "headMatchesSonar": null
+      },
+      "diffSize": {
+        "available": true,
+        "filesChanged": 1,
+        "insertions": 1,
+        "deletions": 1,
+        "totalChangedLines": 2,
+        "diffStat": "src/lib/api-url.ts | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)"
+      },
+      "pr": {
+        "available": true,
+        "idempotencyKey": "c18ef58163b90839263ad65303328c80019e8f63b23aa7328e04eb96237860a4",
+        "publishMode": "local_staged",
+        "prState": "draft",
+        "prNumber": null,
+        "prUrl": null,
+        "repoFullName": null,
+        "branchName": "nightwatch/crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+        "headCommit": "7c648413bbf84a4a9cbdfb18762a277a6410c3ba",
+        "reconciled": false
+      },
+      "spendUsd": 0.001,
+      "attemptsUsed": 1,
+      "approvalEligibility": {
+        "canApprove": false,
+        "blockers": [
+          "Fixture smoke repair (deterministic_test_patch) cannot be promoted to ready.",
+          "Sonar PR gate is \"unavailable\" (must be \"passed\").",
+          "Sonar analysis is not bound to candidate head 7c648413bbf8 (analyzed=missing).",
+          "Candidate is a local staged draft without a published GitHub draft PR."
+        ]
+      },
+      "latestDecision": null,
+      "decisionHistory": []
+    },
+    {
+      "candidateKey": "crew-s7767-format-parsetime-bf6b5650",
+      "runId": "crew-s7767-format-parsetime-bf6b5650",
+      "stateDir": "",
+      "stateLabel": "nightwatch-lanes-smoke-fix-20261222",
+      "priorityRank": 2,
+      "priorityBucket": "review_or_blocked",
+      "priorityReason": "Local draft / Sonar unavailable — review evidence or publish before promoting.",
+      "evidenceKind": "behavioral_replay",
+      "workLane": null,
+      "isFixtureRepair": true,
+      "additiveTestProvenance": null,
+      "rerunStatistics": null,
+      "supersededByRunId": null,
+      "finding": {
+        "findingId": "sonar_typescript_s7767__src_lib_format_ts__parsetime__",
+        "ruleId": "typescript:S7767",
+        "source": "sonarcloud",
+        "file": "src/lib/format.ts",
+        "line": 5,
+        "symbol": "parseTime",
+        "title": "Use `Math.trunc` instead of `~~`.",
+        "severity": "medium",
+        "sonarIssueKey": "AaKZUsnUvgEq35w5fd6w",
+        "relatedIssueCount": 4,
+        "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUsnUvgEq35w5fd6w&open=AaKZUsnUvgEq35w5fd6w"
+      },
+      "minimization": {
+        "available": true,
+        "status": "minimized",
+        "notApplicableReason": null,
+        "probeMode": null,
+        "strategy": "binary_search_numeric_boundary",
+        "seedInput": "10000000000.5",
+        "minimalInput": "2147483648",
+        "boundaryNeighbor": "2147483647",
+        "evaluationsCount": 35,
+        "pathConfirmed": true,
+        "pathLinesHit": [
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "baseObservedFailure": "{\"passed\":false,\"days\":24855,\"hours\":3,\"minutes\":14,\"seconds\":-4294967288,\"ms\":4294967296000,\"val\":2147483648}"
+      },
+      "replay": {
+        "available": true,
+        "replayId": "rpl_9e0e3c62264e41",
+        "executedAt": "2026-12-22T04:02:53.501Z",
+        "historyCount": 1,
+        "verdict": "fixed",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "75c76b01021d73cc5053a9aa7d0d9914bec3f78d",
+        "baseEvidencePassed": false,
+        "baseExitCode": 1,
+        "baseDurationMs": 14032,
+        "headEvidencePassed": true,
+        "headExitCode": 0,
+        "headDurationMs": 23815
+      },
+      "publicTests": {
+        "available": true,
+        "passed": true,
+        "testFiles": [
+          "src/lib/format.test.ts",
+          "src/app/(main)/websites/[websiteId]/(reports)/funnels/format.test.ts"
+        ],
+        "summaryExcerpt": "Test Files  2 passed (2) | Tests  12 passed (12) | Start at  04:02:35 | Duration  6.28s (environment 71%, setup 24%, transform 3%, tests 1%, import 1%)",
+        "parsedPassedCount": 12,
+        "parsedFailedCount": null,
+        "protectedPreserved": true,
+        "preExistingCount": 251,
+        "additiveCount": 1
+      },
+      "sonarGate": {
+        "status": "unavailable",
+        "graphAvailable": false,
+        "commitBound": false,
+        "qualityGateStatus": null,
+        "newIssuesCount": null,
+        "expectedHeadCommit": "75c76b01021d73cc5053a9aa7d0d9914bec3f78d",
+        "analyzedCommitSha": null,
+        "pullRequestKey": null,
+        "analysisDate": null,
+        "reason": "Local-only candidate has no published PR key for Sonar PR candidate analysis graph; PR candidate kept in draft state."
+      },
+      "receipt": {
+        "receiptId": "rcpt_3ff68540049f9311",
+        "omegaProofReceiptId": "opr-bc6f9300b978dd9a",
+        "verifierVersion": "nightwatch-replay/0.3.0",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "75c76b01021d73cc5053a9aa7d0d9914bec3f78d",
+        "evidenceSha256": "9c61f51ccb0c328ffba6af3e8c7740425e7fc444bac045558d88a421ce41c19e",
+        "patchSha256": "a65294289a6aab01bfcd138489dd7b80e9b69cdd0626a8b27aa9e7f39c7194c8",
+        "receiptDigest": "0b1743ade0cd3fa8f8fd18c58729d87b76547907b915201e5ab73cc76dd3230f",
+        "issuedAt": "2026-12-22T04:02:53.580Z",
+        "digestValid": true,
+        "commitsPresent": true,
+        "valid": true,
+        "issues": [],
+        "headMatchesSonar": null
+      },
+      "diffSize": {
+        "available": true,
+        "filesChanged": 2,
+        "insertions": 28,
+        "deletions": 5,
+        "totalChangedLines": 33,
+        "diffStat": "src/lib/format-parse-time.additive.test.ts | 23 +++++++++++++++++++++++\n src/lib/format.ts                          | 10 +++++-----\n 2 files changed, 28 insertions(+), 5 deletions(-)"
+      },
+      "pr": {
+        "available": true,
+        "idempotencyKey": "6207984f266410b3533cd42cab1e0ed134d7ee8b606feb8f0601454fb7308d5c",
+        "publishMode": "local_staged",
+        "prState": "draft",
+        "prNumber": null,
+        "prUrl": null,
+        "repoFullName": null,
+        "branchName": "nightwatch/crew-s7767-format-parsetime-bf6b5650",
+        "headCommit": "75c76b01021d73cc5053a9aa7d0d9914bec3f78d",
+        "reconciled": false
+      },
+      "spendUsd": 0.001,
+      "attemptsUsed": 1,
+      "approvalEligibility": {
+        "canApprove": false,
+        "blockers": [
+          "Fixture smoke repair (deterministic_test_patch) cannot be promoted to ready.",
+          "Sonar PR gate is \"unavailable\" (must be \"passed\").",
+          "Sonar analysis is not bound to candidate head 75c76b01021d (analyzed=missing).",
+          "Candidate is a local staged draft without a published GitHub draft PR."
+        ]
+      },
+      "latestDecision": null,
+      "decisionHistory": []
+    }
+  ],
+  "flakyDiagnoses": [
+    {
+      "diagnosisId": "diag_7375d3499e9e",
+      "runId": "crew-nightwatch-f-index-index-test-ts-06cec8c5",
+      "suiteFile": "src/tracker/index.test.ts",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "classification": "consistently_passing",
+      "rootCauseLocation": "existing_test_file",
+      "repairEligible": false,
+      "diagnosisOnly": true,
+      "evidenceKind": "rerun_statistics",
+      "rerunStatistics": {
+        "evidenceKind": "rerun_statistics",
+        "suiteFile": "src/tracker/index.test.ts",
+        "baseRuns": 4,
+        "baseFailures": 0,
+        "baseFlakeRate": 0,
+        "baseWilsonCi95": [
+          0,
+          0.4899
+        ],
+        "candidateRuns": 0,
+        "candidateFailures": 0,
+        "candidateFlakeRate": null,
+        "confidenceLevel": 0.95,
+        "zeroFailureUpperBound95": null,
+        "pValueUnderBaseRate": null,
+        "confidenceReduction": null,
+        "diagnosisOnly": true,
+        "diagnosis": {
+          "suiteFile": "src/tracker/index.test.ts",
+          "classification": "consistently_passing",
+          "rootCauseLocation": "existing_test_file",
+          "repairEligible": false,
+          "targetSourceFiles": [
+            "src/tracker/index.ts"
+          ],
+          "failingAssertions": [],
+          "sharedStateSignals": [
+            "addEventListener_without_matching_remove",
+            "window_global_mutation",
+            "document_defineProperty",
+            "vi_resetModules_shared_dom",
+            "location_hash_or_history_mutation",
+            "shared_listener_leak_comment"
+          ],
+          "timerSignals": [
+            "setTimeout_usage",
+            "vi_waitFor_polling",
+            "vi_useFakeTimers",
+            "wall_clock_Date_or_performance"
+          ],
+          "orderDependenceChecked": true,
+          "orderDependenceObserved": true,
+          "orderDependenceDetail": "Tested 2 shuffle seed(s) [101, 202]: 1/2 failed (seed=101:PASS, seed=202:FAIL).",
+          "environmentDependenceDetail": "Passed under all checked TZ variants (Asia/Kolkata, America/New_York).",
+          "summary": "Suite src/tracker/index.test.ts passed 4/4 default-order runs under TZ=UTC (95% CI [0, 0.4899]), but FAILED under shuffled test order due to shared state / leaked listeners between tests in the existing test file. Existing test files must remain untouched -> diagnosis-only for human review.",
+          "recommendedAction": "diagnosis_only_human_review",
+          "diagnosedAt": "2026-12-22T04:05:11.933Z"
+        },
+        "statisticalRule": {
+          "ruleName": "min_2_fail_2_pass_wilson_95",
+          "description": "Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated TZ=UTC runs (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).",
+          "minFailures": 2,
+          "minPasses": 2,
+          "confidenceLevel": 0.95
+        }
+      },
+      "diagnosisMarkdownPath": "diagnosis.md",
+      "createdAt": "2026-12-22T04:05:12.011Z"
+    }
+  ],
+  "rejectedAttempts": [
+    {
+      "id": "nightwatch-lanes-smoke-fix-20261222:crew-s8786-match-configured-pat-normalizebasepath-a1308c20:attempt-1",
+      "runId": "crew-s8786-match-configured-pat-normalizebasepath-a1308c20",
+      "stateLabel": "nightwatch-lanes-smoke-fix-20261222",
+      "findingId": "sonar_typescript_s8786__src_lib_match_configured_path_",
+      "attemptIndex": 1,
+      "category": "other_failure",
+      "categoryLabel": "Repair Attempt Failed",
+      "status": "failed",
+      "rootCause": "Worker exited without making any changes in the worktree.",
+      "costUsd": 0.001,
+      "timestamp": "2026-12-22T04:06:03.909Z",
+      "tirionSessionId": "deterministic_test_attempt_1",
+      "modelSteps": 1,
+      "worktreeHead": null
+    },
+    {
+      "id": "nightwatch-lanes-smoke-fix-20261222:crew-s8786-charts-renderdatelabels-428a8f5a:attempt-1",
+      "runId": "crew-s8786-charts-renderdatelabels-428a8f5a",
+      "stateLabel": "nightwatch-lanes-smoke-fix-20261222",
+      "findingId": "sonar_typescript_s8786__src_lib_charts_ts__renderdatel",
+      "attemptIndex": 1,
+      "category": "other_failure",
+      "categoryLabel": "Repair Attempt Failed",
+      "status": "failed",
+      "rootCause": "Worker exited without making any changes in the worktree.",
+      "costUsd": 0.001,
+      "timestamp": "2026-12-22T04:05:41.771Z",
+      "tirionSessionId": "deterministic_test_attempt_1",
+      "modelSteps": 1,
+      "worktreeHead": null
+    }
+  ]
+}

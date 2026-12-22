@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { redactSecrets } from './isolation.js';
+import type { FlakyDiagnosisRecord } from './types.js';
+import type { MorningDriftEntry, MorningDriftSection, MorningTimeAccounting, MorningWatchFlaky } from './morning-drift.js';
 import {
   buildMorningReport,
   sanitizeMorningReportForExport,
@@ -120,11 +122,64 @@ function formatShiftSourcesLine(stateSources: readonly string[]): string {
   return '';
 }
 
+function renderSchedulerTelemetryHtml(summary: ShiftSummary): string {
+  const sched = summary.scheduler;
+  if (!sched?.available) return '';
+
+  const quarantineItems =
+    sched.quarantine.items.length > 0
+      ? sched.quarantine.items
+          .map(
+            (q) =>
+              `<li><span class="pill badge-fail">Quarantined</span> <code>${safeText(q.findingId)}</code> (${safeText(q.ruleId)} · <code>${safeText(q.file)}#${safeText(q.symbol)}</code>) · ${q.failureCount} failure(s) · ${safeText(q.reason ?? 'Repeated failures')}</li>`,
+          )
+          .join('')
+      : '<li class="muted">No poison tasks quarantined.</li>';
+
+  const reusedItems =
+    sched.reusedExistingPrs.items.length > 0
+      ? sched.reusedExistingPrs.items
+          .map(
+            (r) =>
+              `<li><span class="pill badge-neutral">Reused PR</span> <code>${safeText(r.findingId)}</code> · ${r.prUrl ? renderExternalLink(r.prUrl, `#${r.prNumber ?? 'PR'}`) : `<code>${safeText(r.branchName ?? 'existing')}</code>`} (<code>${safeText(r.branchName ?? 'unknown')}</code>)</li>`,
+          )
+          .join('')
+      : '';
+
+  const perSessionLabel =
+    sched.pacing.perSessionCapUsd === null
+      ? 'Missing'
+      : `$${sched.pacing.perSessionCapUsd.toFixed(2)}/session`;
+  const providerCapNote =
+    sched.pacing.providerCapCount > 0
+      ? ` · Provider cap events: <strong>${sched.pacing.providerCapCount}</strong> (${safeText(sched.pacing.lastProviderCapReason ?? 'recorded')})`
+      : '';
+
+  return `
+    <details class="disclosure" open>
+      <summary>Overnight Scheduler &amp; Pacing (status: ${safeText(sched.status ?? 'unknown')} · ${sched.quarantine.count} quarantined · ${sched.pacing.pacingWaitsCount} pacing waits)</summary>
+      <div class="disclosure-body">
+        <div class="subline">
+          Shift ID: <code>${safeText(sched.shiftId ?? 'Missing')}</code> ·
+          Resumes: <strong>${sched.resumeCount}</strong> ·
+          Last Heartbeat: <strong>${safeText(formatIsoCompact(sched.heartbeat.lastHeartbeatAt))}</strong> (phase: <code>${safeText(sched.heartbeat.phase ?? 'unknown')}</code>)
+        </div>
+        <div class="subline">
+          Pacing: ${safeText(perSessionLabel)} ·
+          Pacing Waits: <strong>${sched.pacing.pacingWaitsCount}</strong> (${safeText(formatDuration(sched.pacing.totalPacingWaitMs))})${providerCapNote}
+        </div>
+        ${sched.stopReason ? `<div class="subline">Stop Reason: ${safeText(sched.stopReason)}</div>` : ''}
+        <ul class="event-list">${quarantineItems}${reusedItems}</ul>
+      </div>
+    </details>`;
+}
+
 function renderShiftSummarySection(summary: ShiftSummary): string {
   const { shiftWindow, scout, counts, spend, recoveries } = summary;
+  const committedUsd = spend.totalSettledUsd + spend.activeUnsettledUsd;
   const spendPct =
     spend.totalCapUsd && spend.totalCapUsd > 0
-      ? Math.min(100, (spend.totalSettledUsd / spend.totalCapUsd) * 100)
+      ? Math.min(100, (committedUsd / spend.totalCapUsd) * 100)
       : 0;
   const spendSub = formatSpendSubline(spend);
   const sourcesNote = formatShiftSourcesLine(summary.stateSources);
@@ -168,7 +223,7 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
     ? `${scout.totalOpenIssues ?? 'Missing'} open`
     : 'Missing';
   const scoutSub = scout.available
-    ? `${scout.replayableIssues ?? 'Missing'} replayable · ${scout.skippedIssues ?? 'Missing'} skipped`
+    ? `${scout.replayableIssues ?? 'Missing'} eligible · ${scout.skippedIssues ?? 'Missing'} skipped`
     : 'No scout ranking data found';
 
   return `
@@ -197,7 +252,7 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
       <div class="kpi-card">
         <div class="kpi-label">9 AM Decision Queue</div>
         <div class="kpi-val">${counts.readyForApproval} ready of ${queueTotal}</div>
-        <div class="kpi-sub">${counts.needsReviewOrBlocked} blocked/local · ${counts.humanApproved} approved · ${counts.humanRejected} rejected</div>
+        <div class="kpi-sub">${counts.behavioralReplayCandidates} behavioral replay · ${counts.staticRecheckCandidates} static re-check · ${counts.rerunStatisticsCandidates} rerun stats · ${counts.flakyDiagnosesCount} flaky diagnoses · ${counts.needsReviewOrBlocked} blocked/local</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Tirion Spend vs Cap</div>
@@ -224,6 +279,8 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
         : ''
     }
 
+    ${renderSchedulerTelemetryHtml(summary)}
+
     <details class="disclosure">
       <summary>Omega Recovery Events (${recoveries.totalCount})</summary>
       <div class="disclosure-body">
@@ -246,14 +303,26 @@ function renderFindingAndMinimization(card: MorningCandidateCard): string {
     ? renderExternalLink(f.sonarIssueUrl, f.sonarIssueKey ?? 'Open Sonar Issue')
     : '<span class="missing">Missing (local static finding)</span>';
 
-  const minimizationHtml = m.available
-    ? `<div class="kv-list">
+  let minimizationHtml: string;
+  if (m.status === 'not_applicable' && m.notApplicableReason) {
+    minimizationHtml = `<div class="kv-list">
+        <div><span class="kv-k">Status</span><span class="pill badge-neutral">Not Applicable</span></div>
+        <div><span class="kv-k">Reason</span><span>${safeText(m.notApplicableReason)}</span></div>
+      </div>`;
+  } else if (m.available) {
+    const probeLine = m.probeMode
+      ? `<div><span class="kv-k">Probe Mode</span><code>${safeText(m.probeMode)}</code></div>`
+      : '';
+    minimizationHtml = `<div class="kv-list">
         <div><span class="kv-k">Failing Input</span><code class="code-fail">${safeText(m.minimalInput ?? 'Missing')}</code></div>
         <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">${safeText(m.boundaryNeighbor ?? 'Missing')}</code></div>
         <div><span class="kv-k">Strategy</span><span>${safeText(m.strategy ?? 'Missing')} (${m.evaluationsCount ?? 'Missing'} evals)</span></div>
+        ${probeLine}
         <div><span class="kv-k">Path Hit</span><span>${m.pathConfirmed ? 'Confirmed' : 'Unconfirmed'}${m.pathLinesHit.length > 0 ? ` · lines ${safeText(m.pathLinesHit.join(', '))}` : ''}</span></div>
-      </div>`
-    : '<div class="missing">Missing — no input minimization provenance recorded for this run.</div>';
+      </div>`;
+  } else {
+    minimizationHtml = '<div class="missing">Missing — no input minimization provenance recorded for this run.</div>';
+  }
 
   return `
   <div class="detail-grid">
@@ -273,27 +342,102 @@ function renderFindingAndMinimization(card: MorningCandidateCard): string {
   </div>`;
 }
 
+function renderLaneAAuthorDetailHtml(prov: NonNullable<MorningCandidateCard['additiveTestProvenance']>): string {
+  if (prov.authoringMethod === 'template_generated') {
+    return ` · template <code>${safeText(prov.templateId ?? 'unknown')}@${safeText(prov.templateVersion ?? '0.0.0')}</code>`;
+  }
+  if (prov.authoringMethod === 'tirion_authored') {
+    return ` · session <code>${safeText(prov.authoringSessionId ?? 'unknown')}</code> ($${prov.authoringCostUsd.toFixed(4)})`;
+  }
+  if (prov.authorName) {
+    return ` · author <strong>${safeText(prov.authorName)}</strong>`;
+  }
+  if (prov.authoringSessionId) {
+    return ` · session <code>${safeText(prov.authoringSessionId)}</code> ($${prov.authoringCostUsd.toFixed(4)})`;
+  }
+  return '';
+}
+
+function renderLaneAProvenanceBox(card: MorningCandidateCard): string {
+  const prov = card.additiveTestProvenance;
+  if (!prov) return '';
+  const prFileRow = prov.commitToPr === false
+    ? `<div><span class="kv-k">PR Additive File</span><span>None committed (frozen controller evidence only · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>) — ${safeText(prov.prTestOmittedReason ?? 'timing check kept controller-only')}</span></div>`
+    : `<div><span class="kv-k">Additive File</span><code>${safeText(prov.proposedPrTestPath)}</code> (${prov.testLineCount} lines · SHA-256 <code>${safeText(prov.frozenTestSha256.slice(0, 14))}</code>)</div>`;
+  const independentSourceRow = prov.independentBehaviorSource
+    ? `<div><span class="kv-k">Independent Source</span><code>${safeText(prov.independentBehaviorSource.kind)}</code> · <code>${safeText(prov.independentBehaviorSource.reference)}</code> — ${safeText(prov.independentBehaviorSource.statement)}</div>`
+    : '';
+  return `
+  <div class="detail-box" style="margin-bottom: 10px;">
+    <h3>Lane A — Additive Regression Test Provenance</h3>
+    <div class="kv-list">
+      <div><span class="kv-k">Authoring</span><code>${safeText(prov.authoringMethod)}</code>${renderLaneAAuthorDetailHtml(prov)}</div>
+      <div><span class="kv-k">Expected Source</span><span>${prov.expectedBehaviorSources.map((s) => `<code>${safeText(s)}</code>`).join(', ')}</span></div>
+      ${independentSourceRow}
+      <div><span class="kv-k">Rationale</span><span>${safeText(prov.expectedBehaviorRationale)}</span></div>
+      ${prFileRow}
+      <div><span class="kv-k">Pre-Freeze Checks</span><span>negative control: <strong>${prov.validation.negativeControlPassed ? 'PASS' : 'FAIL'}</strong> · base failure: <code>${safeText(prov.validation.baseDefectFailureKind)}</code> · V8 hits: <strong>${prov.validation.coverageLineHits ?? 0}</strong> · source-read detected: <strong>${prov.validation.sourceTextReadDetected ? 'YES' : 'NO'}</strong></span></div>
+    </div>
+  </div>`;
+}
+
 function renderReplayAndTests(card: MorningCandidateCard): string {
   const r = card.replay;
   const pt = card.publicTests;
+  const isBehavioral = card.evidenceKind === 'behavioral_replay';
+  const isRerunStats = card.evidenceKind === 'rerun_statistics';
+
+  if (isRerunStats && card.rerunStatistics) {
+    const rs = card.rerunStatistics;
+    const basePct = (rs.baseFlakeRate * 100).toFixed(1);
+    const candPct = rs.candidateFlakeRate === null ? 'n/a' : `${(rs.candidateFlakeRate * 100).toFixed(1)}%`;
+    const ubPct = rs.zeroFailureUpperBound95 === null ? 'n/a' : `<= ${(rs.zeroFailureUpperBound95 * 100).toFixed(1)}%`;
+    return `
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Rerun Statistics (Base vs Candidate)</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Base Flake Rate <code>${safeText(shortSha(r.baseCommit))}</code></div>
+          <span class="pill badge-warn">${rs.baseFailures}/${rs.baseRuns} FAILED (${safeText(basePct)}%)</span>
+          <div class="muted small">95% Wilson CI [${(rs.baseWilsonCi95[0] * 100).toFixed(1)}%, ${(rs.baseWilsonCi95[1] * 100).toFixed(1)}%]</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate Reruns <code>${safeText(shortSha(r.headCommit))}</code></div>
+          <span class="pill ${rs.candidateFailures === 0 && rs.candidateRuns > 0 ? 'badge-pass' : 'badge-fail'}">${rs.candidateFailures}/${rs.candidateRuns} FAILED (${safeText(candPct)})</span>
+          <div class="muted small">95% upper bound ${safeText(ubPct)} · p-value ${safeText(rs.pValueUnderBaseRate ?? 'n/a')}</div>
+        </div>
+      </div>
+      <div class="small muted">rerun statistics: rule <code>${safeText(rs.statisticalRule.ruleName)}</code> · root cause <code>${safeText(rs.diagnosis.rootCauseLocation)}</code> · ${safeText(rs.diagnosis.summary)}</div>
+    </div>
+    <div class="detail-box">
+      <h3>Protected Tests &amp; Diagnosis</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Suite</span><code>${safeText(rs.suiteFile)}</code></div>
+        <div><span class="kv-k">Protected Tests</span><span>${pt.protectedPreserved ? 'Preserved' : 'Violated'} (${pt.preExistingCount ?? 'Missing'} protected · +${pt.additiveCount ?? 0} additive)</span></div>
+        <div><span class="kv-k">Order / TZ</span><span>${safeText(rs.diagnosis.orderDependenceDetail)} · ${safeText(rs.diagnosis.environmentDependenceDetail)}</span></div>
+      </div>
+    </div>
+  </div>`;
+  }
 
   let baseStatusText = 'Missing';
   let baseBadge = 'badge-neutral';
   if (r.baseEvidencePassed === false) {
-    baseStatusText = 'FAIL (Reproduced)';
-    baseBadge = 'badge-fail';
+    baseStatusText = isBehavioral ? 'FAIL (Reproduced)' : 'FLAGGED CONSTRUCT PRESENT';
+    baseBadge = isBehavioral ? 'badge-fail' : 'badge-warn';
   } else if (r.baseEvidencePassed === true) {
-    baseStatusText = 'PASS (Unexpected)';
+    baseStatusText = isBehavioral ? 'PASS (Unexpected)' : 'CONSTRUCT NOT FOUND';
     baseBadge = 'badge-warn';
   }
 
   let headStatusText = 'Missing';
   let headBadge = 'badge-neutral';
   if (r.headEvidencePassed === true) {
-    headStatusText = 'PASS (Fixed)';
+    headStatusText = isBehavioral ? 'PASS (Fixed)' : 'CONSTRUCT REMOVED';
     headBadge = 'badge-pass';
   } else if (r.headEvidencePassed === false) {
-    headStatusText = 'FAIL (Unfixed)';
+    headStatusText = isBehavioral ? 'FAIL (Unfixed)' : 'CONSTRUCT STILL PRESENT';
     headBadge = 'badge-fail';
   }
 
@@ -314,10 +458,15 @@ function renderReplayAndTests(card: MorningCandidateCard): string {
     pubPillText = 'FAIL';
   }
 
+  const sonarSummary = card.sonarGate.status === 'passed' ? 'OK' : (card.sonarGate.status ?? 'unavailable');
+  const verdictFooter = isBehavioral
+    ? `Replay <code>${safeText(r.replayId ?? 'Missing')}</code> · verdict <strong>${safeText(r.verdict ?? 'Missing')}</strong> · ${r.historyCount} total runs`
+    : `static re-check: flagged construct ${r.headEvidencePassed ? 'removed' : 'still present'}; public tests ${pt.passed ? 'pass' : 'fail'}; Sonar gate ${safeText(sonarSummary)} · check <code>${safeText(r.replayId ?? 'Missing')}</code>`;
+
   return `
   <div class="detail-grid">
     <div class="detail-box">
-      <h3>Baseline vs Candidate Replay</h3>
+      <h3>${isBehavioral ? 'Baseline vs Candidate Behavioral Replay' : 'Static Re-check (Base vs Candidate)'}</h3>
       <div class="replay-compare">
         <div class="replay-col">
           <div class="replay-role">Baseline <code>${safeText(shortSha(r.baseCommit))}</code></div>
@@ -330,7 +479,7 @@ function renderReplayAndTests(card: MorningCandidateCard): string {
           <div class="muted small">exit ${r.headExitCode ?? 'n/a'} · ${safeText(formatDuration(r.headDurationMs))}</div>
         </div>
       </div>
-      <div class="small muted">Replay <code>${safeText(r.replayId ?? 'Missing')}</code> · verdict <strong>${safeText(r.verdict ?? 'Missing')}</strong> · ${r.historyCount} total runs</div>
+      <div class="small muted">${verdictFooter}</div>
     </div>
     <div class="detail-box">
       <h3>Public Tests Run</h3>
@@ -446,10 +595,22 @@ function renderCardActions(card: MorningCandidateCard, mode: 'live' | 'static'):
       ? `<div class="blockers-note">Approve blocked: ${safeText(card.approvalEligibility.blockers.join(' · '))}</div>`
       : '';
 
+  const isBehavioral = card.evidenceKind === 'behavioral_replay';
+  const isRerunStats = card.evidenceKind === 'rerun_statistics';
+  let replayBtnLabel = '▶ Re-run Static Check';
+  let approvePlaceholder = 'Verified static re-check, public tests, and Sonar PR gate OK';
+  if (isBehavioral) {
+    replayBtnLabel = '▶ Replay Bundle';
+    approvePlaceholder = 'Verified behavioral replay and Sonar PR gate OK';
+  } else if (isRerunStats) {
+    replayBtnLabel = '▶ Re-run Flaky Statistics';
+    approvePlaceholder = 'Verified rerun statistics (0 failures) and Sonar PR gate OK';
+  }
+
   return `
-  <div class="card-actions" data-candidate-key="${key}" data-head-commit="${head}" data-run-id="${escapeHtml(card.runId)}">
+  <div class="card-actions" data-candidate-key="${key}" data-head-commit="${head}" data-run-id="${escapeHtml(card.runId)}" data-evidence-kind="${escapeHtml(card.evidenceKind)}">
     <div class="action-buttons">
-      <button type="button" class="btn btn-primary js-replay-btn" data-key="${key}">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="${key}">${replayBtnLabel}</button>
       <button type="button" class="btn btn-approve js-approve-toggle" data-key="${key}" ${approveDisabled ? 'disabled' : ''}>✓ Approve (Mark Ready)</button>
       <button type="button" class="btn btn-reject js-reject-toggle" data-key="${key}" ${mode === 'static' ? 'disabled' : ''}>✕ Reject (Keep Draft)</button>
       ${
@@ -470,7 +631,7 @@ function renderCardActions(card: MorningCandidateCard, mode: 'live' | 'static'):
       <div class="small muted">Target: <strong>${safeText(prDesc)}</strong> · Head SHA <code>${safeText(shortSha(card.receipt.headCommit))}</code> · Receipt <code>${safeText(card.receipt.receiptId)}</code>.</div>
       <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
       <label class="field-label">Optional review note
-        <input type="text" class="text-input js-approve-note" placeholder="Verified replay and Sonar PR gate OK" />
+        <input type="text" class="text-input js-approve-note" placeholder="${approvePlaceholder}" />
       </label>
       <label class="check-row">
         <input type="checkbox" class="js-approve-check" />
@@ -502,14 +663,23 @@ function renderCandidateCard(card: MorningCandidateCard, mode: 'live' | 'static'
   const badge = priorityBadge(card);
   const titleText =
     card.finding.title ?? `${card.finding.findingId} (${card.runId})`;
+  let evidenceBadge = '<span class="pill badge-draft">Static Re-check</span>';
+  if (card.evidenceKind === 'behavioral_replay') {
+    evidenceBadge = '<span class="pill badge-pass">Behavioral Replay</span>';
+  } else if (card.evidenceKind === 'rerun_statistics') {
+    evidenceBadge = '<span class="pill badge-warn">Rerun Statistics</span>';
+  }
 
   return `
-  <article class="panel candidate-card" data-bucket="${escapeHtml(card.priorityBucket)}" data-candidate-key="${escapeHtml(card.candidateKey)}">
+  <article class="panel candidate-card" data-bucket="${escapeHtml(card.priorityBucket)}" data-evidence-kind="${escapeHtml(card.evidenceKind)}" data-candidate-key="${escapeHtml(card.candidateKey)}">
     <div class="card-head">
       <div class="card-title-wrap">
         <div class="pill-row">
           <span class="rank-chip">#${card.priorityRank}</span>
           <span class="pill ${badge.cls}">${safeText(badge.text)}</span>
+          ${evidenceBadge}
+          ${card.workLane ? `<span class="mini-pill">lane: ${safeText(card.workLane)}</span>` : ''}
+          ${card.isFixtureRepair ? '<span class="pill badge-warn">Fixture Smoke Only</span>' : ''}
           ${
             card.supersededByRunId
               ? `<span class="pill badge-neutral">Superseded by ${safeText(card.supersededByRunId)}</span>`
@@ -524,11 +694,127 @@ function renderCandidateCard(card: MorningCandidateCard, mode: 'live' | 'static'
     </div>
 
     ${renderFindingAndMinimization(card)}
+    ${renderLaneAProvenanceBox(card)}
     ${renderReplayAndTests(card)}
     ${renderGateReceiptDiff(card)}
     ${renderAuditHistory(card)}
     ${renderCardActions(card, mode)}
   </article>`;
+}
+
+function renderDriftEntry(e: MorningDriftEntry): string {
+  const cause = e.causedByUpstreamCommit
+    ? `caused by upstream commit <code>${safeText(shortSha(e.causedByUpstreamCommit))}</code>`
+    : 'no upstream commit recorded';
+  const files =
+    e.conflictFiles.length > 0 ? ` · conflict files: ${e.conflictFiles.map((f) => `<code>${safeText(f)}</code>`).join(', ')}` : '';
+  return `
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill ${e.outcome === 'still_valid' ? 'badge-pass' : 'badge-warn'}">${safeText(e.outcome.replaceAll('_', ' '))}</span>
+          <span class="mini-pill">${safeText(e.prId)}</span>
+          <span class="mini-pill">head <code>${safeText(shortSha(e.headCommit))}</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>${safeText(e.description)} — ${cause}${files}</span></div>
+          ${e.reason ? `<div><span class="kv-k">Reason</span><span>${safeText(e.reason)}</span></div>` : ''}
+          ${e.method ? `<div><span class="kv-k">Method</span><span>${safeText(e.method)}</span></div>` : ''}
+        </div>
+      </div>`;
+}
+
+function renderDriftSection(drift: MorningDriftSection | undefined): string {
+  if (!drift) return '';
+  const human =
+    drift.needsHuman.length > 0
+      ? `<h3>Needs a human (${drift.needsHuman.length})</h3>${drift.needsHuman.map(renderDriftEntry).join('')}`
+      : '';
+  const valid =
+    drift.stillValid.length > 0
+      ? `<h3>Still valid (${drift.stillValid.length})</h3>${drift.stillValid.map(renderDriftEntry).join('')}`
+      : '';
+  return `
+  <section class="panel" aria-label="Upstream Drift">
+    <div class="section-head">
+      <div>
+        <h2>Upstream Drift${drift.needsHuman.length > 0 ? ' — action needed' : ''}</h2>
+        <div class="subline">Upstream commits checked: ${drift.backlogSteps} backlog (already upstream when the shift began), ${drift.arrivedSteps} arrived during the shift. ${safeText(drift.note)}</div>
+      </div>
+    </div>
+    ${human}
+    ${valid}
+    <div class="subline">${safeText(drift.unchanged.line)}</div>
+  </section>`;
+}
+
+function fmtDuration(ms: number): string {
+  const s = Math.round(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m ${s % 60}s` : m > 0 ? `${m}m ${s % 60}s` : `${s}s`;
+}
+
+function renderTimeAccountingSection(t: MorningTimeAccounting | undefined, flaky: MorningWatchFlaky | undefined): string {
+  if (!t) return '';
+  const flakyRows = (flaky?.counts ?? [])
+    .map(
+      (c) =>
+        `<div><span class="kv-k"><code>${safeText(c.suite)}</code> @ ${safeText(shortSha(c.commit))} · TZ=${safeText(c.tz)}</span>${c.failures}/${c.runs} failed over ${c.rounds} round(s) · 95% Wilson CI [${(c.wilsonCi95[0] * 100).toFixed(1)}%, ${(c.wilsonCi95[1] * 100).toFixed(1)}%] · ${safeText(c.classification)}</div>`,
+    )
+    .join('');
+  return `
+  <section class="panel" aria-label="Where the shift time went">
+    <div class="section-head"><div><h2>Where the shift time went</h2>
+    <div class="subline">${safeText(t.note)}</div></div></div>
+    <div class="kv-list">
+      <div><span class="kv-k">Repairs</span>${fmtDuration(t.repairMs)}</div>
+      <div><span class="kv-k">Drift checks</span>${fmtDuration(t.driftMs)}</div>
+      <div><span class="kv-k">Flaky reruns</span>${fmtDuration(t.flakyMs)}</div>
+      <div><span class="kv-k">Idle waiting (not work)</span>${fmtDuration(t.idleMs)}</div>
+      ${flakyRows}
+    </div>
+  </section>`;
+}
+
+function renderFlakyDiagnosesSection(diagnoses: readonly FlakyDiagnosisRecord[]): string {
+  if (diagnoses.length === 0) return '';
+  const items = diagnoses
+    .map((d) => {
+      const rs = d.rerunStatistics;
+      const basePct = (rs.baseFlakeRate * 100).toFixed(1);
+      const actionBadge = d.diagnosisOnly
+        ? '<span class="pill badge-warn">Diagnosis Only · No Code PR</span>'
+        : '<span class="pill badge-pass">Repair Eligible (Source/Setup)</span>';
+      return `
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">Rerun Statistics</span>
+          <span class="pill badge-neutral">${safeText(d.classification)}</span>
+          ${actionBadge}
+          <span class="mini-pill">suite: <code>${safeText(d.suiteFile)}</code></span>
+          <span class="mini-pill">root cause: <code>${safeText(d.rootCauseLocation)}</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">Base Reruns (TZ=UTC)</span><strong>${rs.baseFailures}/${rs.baseRuns} failed (${safeText(basePct)}%)</strong> · 95% Wilson CI [${(rs.baseWilsonCi95[0] * 100).toFixed(1)}%, ${(rs.baseWilsonCi95[1] * 100).toFixed(1)}%]</div>
+          <div><span class="kv-k">Statistical Rule</span><code>${safeText(rs.statisticalRule.ruleName)}</code> — ${safeText(rs.statisticalRule.description)}</div>
+          <div><span class="kv-k">Signals</span><span>shared state: ${safeText(rs.diagnosis.sharedStateSignals.join(', ') || 'none')} · timers: ${safeText(rs.diagnosis.timerSignals.join(', ') || 'none')}</span></div>
+          <div><span class="kv-k">Order / TZ</span><span>${safeText(rs.diagnosis.orderDependenceDetail)} · ${safeText(rs.diagnosis.environmentDependenceDetail)}</span></div>
+          <div><span class="kv-k">Diagnosis</span><span>${safeText(rs.diagnosis.summary)}</span></div>
+        </div>
+      </div>`;
+    })
+    .join('');
+
+  return `
+  <section class="panel" aria-label="Lane B Flaky Test Diagnoses">
+    <div class="section-head">
+      <div>
+        <h2>Lane B — Flaky Test Diagnoses &amp; Rerun Statistics (${diagnoses.length})</h2>
+        <div class="subline">Evidence kind: <code>rerun_statistics</code> (never shown as behavioral replay). Existing test files are never edited; test-file root causes publish diagnosis-only for human review with no code PR.</div>
+      </div>
+    </div>
+    ${items}
+  </section>`;
 }
 
 function renderRejectedMetaLine(entry: RejectedAttemptEntry): string {
@@ -599,11 +885,17 @@ function renderClientScript(mode: 'live' | 'static'): string {
     const cards = Array.from(document.querySelectorAll('.candidate-card'));
     for (const btn of filterBtns) {
       btn.addEventListener('click', function () {
-        const target = btn.getAttribute('data-filter') || 'all';
+        const targetBucket = btn.getAttribute('data-filter');
+        const targetKind = btn.getAttribute('data-filter-kind');
         for (const b of filterBtns) b.classList.toggle('is-active', b === btn);
         for (const c of cards) {
           const bucket = c.getAttribute('data-bucket') || '';
-          c.hidden = target !== 'all' && bucket !== target;
+          const kind = c.getAttribute('data-evidence-kind') || '';
+          if (targetKind) {
+            c.hidden = kind !== targetKind;
+          } else {
+            c.hidden = targetBucket !== 'all' && bucket !== targetBucket;
+          }
         }
       });
     }
@@ -675,17 +967,29 @@ function renderClientScript(mode: 'live' | 'static'): string {
             return;
           }
           replayBtn.disabled = true;
-          showStatus(actionsEl, 'Running live differential replay on frozen evidence bundle...', false);
+          const cardKind = actionsEl.getAttribute('data-evidence-kind') || 'behavioral_replay';
+          showStatus(
+            actionsEl,
+            cardKind === 'behavioral_replay'
+              ? 'Running live behavioral replay on frozen evidence bundle...'
+              : 'Running frozen static re-check and public tests...',
+            false,
+          );
           try {
             const data = await postAction('/api/morning/replay/' + encodeURIComponent(key), {});
             const r = data.replay;
-            const summary =
-              'Replay ' + r.replayId +
-              ' complete · verdict: ' + r.differentialVerdict +
-              ' · receipt valid: ' + String(data.receiptVerification.valid) +
-              ' · base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
-              ' · head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
-              ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL');
+            const isBeh = (r.evidenceKind || 'behavioral_replay') === 'behavioral_replay';
+            const summary = isBeh
+              ? 'Behavioral replay ' + r.replayId +
+                ' complete · verdict: ' + r.differentialVerdict +
+                ' · receipt valid: ' + String(data.receiptVerification.valid) +
+                ' · base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
+                ' · head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
+                ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL')
+              : 'Static re-check ' + r.replayId +
+                ' complete · flagged construct ' + (r.head.independentEvidencePassed ? 'removed' : 'still present') +
+                ' · receipt valid: ' + String(data.receiptVerification.valid) +
+                ' · public tests: ' + (r.head.publicTestsPassed ? 'PASS' : 'FAIL');
             showStatus(actionsEl, summary, r.differentialVerdict !== 'fixed');
           } catch (err) {
             showStatus(actionsEl, 'Replay failed: ' + (err instanceof Error ? err.message : String(err)), true);
@@ -1002,10 +1306,17 @@ export function renderMorningReportHtml(
         <button type="button" class="filter-btn js-filter-btn" data-filter="action_needed">Action Needed (${counts.readyForApproval})</button>
         <button type="button" class="filter-btn js-filter-btn" data-filter="review_or_blocked">Review / Blocked (${counts.needsReviewOrBlocked})</button>
         <button type="button" class="filter-btn js-filter-btn" data-filter="decided">Decided (${decidedCount})</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="behavioral_replay">Behavioral Replay (${counts.behavioralReplayCandidates})</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="static_recheck">Static Re-check (${counts.staticRecheckCandidates})</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="rerun_statistics">Rerun Statistics (${counts.rerunStatisticsCandidates})</button>
       </nav>
     </header>
 
+    ${(data.drift?.needsHuman.length ?? 0) > 0 ? renderDriftSection(data.drift) : ''}
+
     ${renderShiftSummarySection(data.shiftSummary)}
+
+    ${renderTimeAccountingSection(data.timeAccounting, data.watchFlaky)}
 
     <section aria-label="Decision Queue">
       <div class="section-head">
@@ -1016,6 +1327,10 @@ export function renderMorningReportHtml(
       </div>
       ${queueCardsHtml}
     </section>
+
+    ${(data.drift?.needsHuman.length ?? 0) > 0 ? '' : renderDriftSection(data.drift)}
+
+    ${renderFlakyDiagnosesSection(data.flakyDiagnoses)}
 
     ${renderRejectedSection(data.rejectedAttempts)}
   </div>

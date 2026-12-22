@@ -1,0 +1,1051 @@
+import { execFileSync, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { resolveExecutable } from './executable-resolver.js';
+import { listOpenGitHubPrs, type OpenGitHubPrInfo } from './github-publisher.js';
+import { redactSecrets } from './isolation.js';
+import { NightwatchLedgerStore } from './ledger-store.js';
+import { OmegaCheckpointEngine } from './omega-checkpoints.js';
+import { parseWindowsTasklistPids } from './preflight.js';
+import type {
+  ActiveWorkerLeaseRecord,
+  PrCandidateRecord,
+  ShiftRunRecord,
+  SpendReservation,
+} from './types.js';
+import { terminateProcessTree } from './win-process-tree.js';
+
+export interface ProcessTreeNode {
+  readonly pid: number;
+  readonly parentPid: number | null;
+  readonly name: string;
+}
+
+export interface OmegaRunSnapshotItem {
+  readonly omegaRunId: string;
+  readonly nightwatchRunId: string;
+  readonly status: string;
+  readonly lastCompletedStage: string | null;
+  readonly checkpointReasons: readonly string[];
+}
+
+export interface RecoverySnapshot {
+  readonly capturedAt: string;
+  readonly phase: 'pre_kill' | 'post_kill' | 'post_recovery';
+  readonly stateDir: string;
+  readonly controllerPid: number | null;
+  readonly shiftRun: ShiftRunRecord | null;
+  readonly omegaRuns: readonly OmegaRunSnapshotItem[];
+  readonly spendReservations: readonly SpendReservation[];
+  readonly unsettledReservations: readonly SpendReservation[];
+  readonly activeWorkerLeases: readonly ActiveWorkerLeaseRecord[];
+  readonly ledgerPrCandidates: readonly PrCandidateRecord[];
+  readonly openGitHubPrs: readonly OpenGitHubPrInfo[];
+  readonly liveProcessTree: readonly ProcessTreeNode[];
+  readonly liveTirionPids: readonly number[];
+}
+
+export interface RecoveryInvariantResult {
+  readonly name: string;
+  readonly passed: boolean;
+  readonly detail: string;
+}
+
+export interface RecoveryKillCycleResult {
+  readonly cycleIndex: number;
+  readonly plannedDelayMs: number;
+  readonly actualElapsedMs: number;
+  readonly killedPid: number | null;
+  readonly killMethod: string;
+  readonly passed: boolean;
+  readonly invariants: readonly RecoveryInvariantResult[];
+  readonly preKill: RecoverySnapshot;
+  readonly postKill: RecoverySnapshot;
+  readonly postRecovery: RecoverySnapshot;
+}
+
+export interface RecoveryProofVerification {
+  readonly verifiedAt: string;
+  readonly passed: boolean;
+  readonly mode: 'automated_taskkill' | 'manual_reboot';
+  readonly killDelayMs: number | null;
+  readonly killedPid: number | null;
+  readonly killMethod: string | null;
+  readonly plannedKills?: number;
+  readonly executedKills?: number;
+  readonly plannedKillDelaysMs?: readonly number[];
+  readonly killWindowMin?: { readonly min: number; readonly max: number } | null;
+  readonly cycles?: readonly RecoveryKillCycleResult[];
+  readonly invariants: readonly RecoveryInvariantResult[];
+  readonly preKill: RecoverySnapshot;
+  readonly postKill: RecoverySnapshot | null;
+  readonly postRecovery: RecoverySnapshot;
+}
+
+function getSystem32Exe(name: string): string {
+  const systemRoot = process.env.SystemRoot ?? process.env.WINDIR ?? 'C:\\Windows';
+  return path.join(systemRoot, 'System32', name);
+}
+
+/**
+ * Cryptographically unbiased random kill delay inside [minDelayMs, maxDelayMs].
+ */
+export function pickRandomKillDelayMs(minDelayMs: number, maxDelayMs: number): number {
+  const min = Math.max(0, Math.floor(minDelayMs));
+  const max = Math.max(min, Math.floor(maxDelayMs));
+  if (min === max) return min;
+  return crypto.randomInt(min, max + 1);
+}
+
+export function resolveKillWindowOptions(options: {
+  readonly minKillDelayMin?: number;
+  readonly maxKillDelayMin?: number;
+  readonly minKillDelaySec?: number;
+  readonly maxKillDelaySec?: number;
+  readonly kills?: number;
+}): {
+  readonly minDelayMs: number;
+  readonly maxDelayMs: number;
+  readonly unitMode: 'minutes' | 'seconds';
+  readonly kills: number;
+  readonly killWindowMin: { readonly min: number; readonly max: number } | null;
+} {
+  const kills = options.kills ?? 1;
+  if (!Number.isInteger(kills) || kills < 1 || kills > 10) {
+    throw new Error(`Invalid --kills value ${String(options.kills)} (expected integer 1..10).`);
+  }
+
+  const hasMinFlags =
+    options.minKillDelayMin !== undefined || options.maxKillDelayMin !== undefined;
+  const hasSecFlags =
+    options.minKillDelaySec !== undefined || options.maxKillDelaySec !== undefined;
+
+  if (hasMinFlags && hasSecFlags) {
+    throw new Error(
+      'Cannot combine minute kill-delay flags (--min/max-kill-delay-min) with second flags (--min/max-kill-delay-sec).',
+    );
+  }
+
+  if (hasMinFlags) {
+    const minMin = options.minKillDelayMin ?? 30;
+    const maxMin = options.maxKillDelayMin ?? Math.max(minMin, 240);
+    if (!Number.isFinite(minMin) || !Number.isFinite(maxMin) || minMin <= 0 || maxMin < minMin) {
+      throw new Error(
+        `Invalid minute kill window [${String(minMin)}, ${String(maxMin)}] (expected 0 < min <= max).`,
+      );
+    }
+    return {
+      minDelayMs: Math.round(minMin * 60_000),
+      maxDelayMs: Math.round(maxMin * 60_000),
+      unitMode: 'minutes',
+      kills,
+      killWindowMin: { min: minMin, max: maxMin },
+    };
+  }
+
+  const minSec = options.minKillDelaySec ?? 5;
+  const maxSec = options.maxKillDelaySec ?? Math.max(minSec, 20);
+  if (!Number.isFinite(minSec) || !Number.isFinite(maxSec) || minSec <= 0 || maxSec < minSec) {
+    throw new Error(
+      `Invalid second kill window [${String(minSec)}, ${String(maxSec)}] (expected 0 < min <= max).`,
+    );
+  }
+  return {
+    minDelayMs: Math.max(1_000, Math.round(minSec * 1_000)),
+    maxDelayMs: Math.max(1_000, Math.round(maxSec * 1_000)),
+    unitMode: 'seconds',
+    kills,
+    killWindowMin: null,
+  };
+}
+
+/**
+ * Generates `kills` separate cryptographically random kill times (sorted ascending)
+ * across `[minDelayMs, maxDelayMs]` using disjoint stratified sub-windows so multi-kill
+ * schedules remain well separated across a long shift.
+ */
+export function planKillScheduleMs(params: {
+  readonly minDelayMs: number;
+  readonly maxDelayMs: number;
+  readonly kills: number;
+}): number[] {
+  const min = Math.max(0, Math.floor(params.minDelayMs));
+  const max = Math.max(min, Math.floor(params.maxDelayMs));
+  const kills = Math.max(1, Math.floor(params.kills));
+
+  if (kills === 1) {
+    return [pickRandomKillDelayMs(min, max)];
+  }
+  if (max === min) {
+    return Array.from({ length: kills }, () => min);
+  }
+
+  const span = max - min;
+  const bucketSize = Math.floor(span / kills);
+  const margin = bucketSize >= 20 ? Math.min(Math.floor(bucketSize * 0.1), 5 * 60_000) : 0;
+  const delays: number[] = [];
+
+  for (let i = 0; i < kills; i++) {
+    const rawLo = min + i * bucketSize;
+    const rawHi = i === kills - 1 ? max : min + (i + 1) * bucketSize - 1;
+    let lo = i === 0 ? rawLo : Math.min(rawHi, rawLo + Math.floor(margin / 2));
+    const hi = i === kills - 1 ? rawHi : Math.max(lo, rawHi - Math.ceil(margin / 2));
+    if (i > 0 && lo <= delays[i - 1]! && delays[i - 1]! < hi) {
+      lo = delays[i - 1]! + 1;
+    }
+    delays.push(pickRandomKillDelayMs(lo, hi));
+  }
+  return delays;
+}
+
+/**
+ * Lists live Windows descendant processes rooted at `rootPid` using CIM (read-only).
+ */
+export function inspectLiveProcessTree(rootPid: number | null): ProcessTreeNode[] {
+  if (!rootPid || rootPid <= 0 || process.platform !== 'win32') {
+    return [];
+  }
+  try {
+    const psExe = path.join(
+      process.env.SystemRoot ?? process.env.WINDIR ?? 'C:\\Windows',
+      'System32',
+      'WindowsPowerShell',
+      'v1.0',
+      'powershell.exe',
+    );
+    const script =
+      'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Json -Compress';
+    const raw = execFileSync(psExe, ['-NoProfile', '-NonInteractive', '-Command', script], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 15_000,
+      maxBuffer: 8 * 1024 * 1024,
+    }).trim();
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    const rows = Array.isArray(parsed) ? parsed : [parsed];
+    const all: ProcessTreeNode[] = rows
+      .filter((r): r is Record<string, unknown> => Boolean(r && typeof r === 'object'))
+      .map((r) => ({
+        pid: Number(r.ProcessId),
+        parentPid: typeof r.ParentProcessId === 'number' ? r.ParentProcessId : null,
+        name: String(r.Name ?? 'unknown'),
+      }))
+      .filter((n) => Number.isInteger(n.pid) && n.pid > 0);
+
+    const byParent = new Map<number, ProcessTreeNode[]>();
+    const byPid = new Map<number, ProcessTreeNode>();
+    for (const n of all) {
+      byPid.set(n.pid, n);
+      if (n.parentPid !== null) {
+        const list = byParent.get(n.parentPid) ?? [];
+        list.push(n);
+        byParent.set(n.parentPid, list);
+      }
+    }
+
+    const root = byPid.get(rootPid);
+    if (!root) return [];
+    const visited = new Set<number>([root.pid]);
+    const queue: ProcessTreeNode[] = [root];
+    const tree: ProcessTreeNode[] = [];
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      tree.push(curr);
+      for (const child of byParent.get(curr.pid) ?? []) {
+        if (!visited.has(child.pid)) {
+          visited.add(child.pid);
+          queue.push(child);
+        }
+      }
+    }
+    return tree;
+  } catch {
+    return [];
+  }
+}
+
+export function listLiveTirionPids(): number[] {
+  if (process.platform === 'win32') {
+    try {
+      const out = execFileSync(
+        getSystem32Exe('tasklist.exe'),
+        ['/FI', 'IMAGENAME eq tirion.exe', '/FO', 'CSV', '/NH'],
+        { encoding: 'utf8', windowsHide: true, timeout: 10_000 },
+      );
+      return parseWindowsTasklistPids(out);
+    } catch {
+      return [];
+    }
+  }
+  try {
+    const out = execFileSync('/usr/bin/pgrep', ['-x', 'tirion'], {
+      encoding: 'utf8',
+      timeout: 5_000,
+    }).trim();
+    return out
+      .split(/\r?\n/)
+      .map((s) => Number.parseInt(s.trim(), 10))
+      .filter((n) => Number.isInteger(n) && n > 0);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Captures a full read-only snapshot of Nightwatch state (Omega runs, spend reservations,
+ * worker leases, ledger PRs, optional GitHub open PRs, and live process tree).
+ */
+export async function captureRecoverySnapshot(params: {
+  readonly stateDir: string;
+  readonly phase: 'pre_kill' | 'post_kill' | 'post_recovery';
+  readonly controllerPid?: number | null;
+  readonly githubPublishRepo?: string;
+  readonly openPrsLoader?: (repo: string) => OpenGitHubPrInfo[];
+  readonly processTreeInspector?: (pid: number | null) => ProcessTreeNode[];
+  readonly liveTirionInspector?: () => number[];
+}): Promise<RecoverySnapshot> {
+  const stateDir = path.resolve(params.stateDir);
+  const ledgerPath = path.join(stateDir, 'nightwatch-ledger.sqlite');
+  const omegaPath = path.join(stateDir, 'omega-durable-runs.sqlite');
+
+  let shiftRun: ShiftRunRecord | null = null;
+  let spendReservations: SpendReservation[] = [];
+  let activeWorkerLeases: ActiveWorkerLeaseRecord[] = [];
+  let ledgerPrCandidates: PrCandidateRecord[] = [];
+
+  if (fs.existsSync(ledgerPath)) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      let ledger: NightwatchLedgerStore | null = null;
+      try {
+        ledger = new NightwatchLedgerStore(ledgerPath);
+        shiftRun = ledger.getLatestShiftRun() ?? null;
+        spendReservations = ledger.listAllSpendReservations();
+        activeWorkerLeases = ledger.listUnreleasedWorkerLeases();
+        ledgerPrCandidates = ledger.listPrCandidates();
+        break;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.toLowerCase().includes('locked') || attempt === 3) {
+          throw err;
+        }
+        await sleepMs(150 * (attempt + 1));
+      } finally {
+        ledger?.close();
+      }
+    }
+  }
+
+  const omegaRuns: OmegaRunSnapshotItem[] = [];
+  if (fs.existsSync(omegaPath)) {
+    const omega = await OmegaCheckpointEngine.open(stateDir);
+    try {
+      const records = await omega.listRuns();
+      for (const rec of records) {
+        const st = omega.extractState(rec);
+        omegaRuns.push({
+          omegaRunId: rec.id,
+          nightwatchRunId: st.nightwatchRunId,
+          status: rec.status,
+          lastCompletedStage: st.lastCompletedStage,
+          checkpointReasons: rec.checkpoints.map((c) => c.reason),
+        });
+      }
+    } finally {
+      omega.close();
+    }
+  }
+
+  let openGitHubPrs: OpenGitHubPrInfo[] = [];
+  if (params.githubPublishRepo) {
+    try {
+      openGitHubPrs = params.openPrsLoader
+        ? [...params.openPrsLoader(params.githubPublishRepo)]
+        : listOpenGitHubPrs({ repoFullName: params.githubPublishRepo });
+    } catch {
+      openGitHubPrs = [];
+    }
+  }
+
+  const inspectTree = params.processTreeInspector ?? inspectLiveProcessTree;
+  const inspectTirion = params.liveTirionInspector ?? listLiveTirionPids;
+
+  return {
+    capturedAt: new Date().toISOString(),
+    phase: params.phase,
+    stateDir,
+    controllerPid: params.controllerPid ?? null,
+    shiftRun,
+    omegaRuns,
+    spendReservations,
+    unsettledReservations: spendReservations.filter((r) => r.status === 'reserved'),
+    activeWorkerLeases,
+    ledgerPrCandidates,
+    openGitHubPrs,
+    liveProcessTree: inspectTree(params.controllerPid ?? null),
+    liveTirionPids: inspectTirion(),
+  };
+}
+
+function checkNoDuplicatePrs(post: RecoverySnapshot): RecoveryInvariantResult {
+  const seenLedgerBranches = new Set<string>();
+  const dupLedgerBranches: string[] = [];
+  const seenFindingBase = new Set<string>();
+  const dupFindingBase: string[] = [];
+
+  for (const pr of post.ledgerPrCandidates) {
+    if (seenLedgerBranches.has(pr.branchName)) {
+      dupLedgerBranches.push(pr.branchName);
+    }
+    seenLedgerBranches.add(pr.branchName);
+    const fbKey = `${pr.findingId}::${pr.baseCommit}`;
+    if (seenFindingBase.has(fbKey)) {
+      dupFindingBase.push(fbKey);
+    }
+    seenFindingBase.add(fbKey);
+  }
+
+  const seenGhBranches = new Set<string>();
+  const dupGhBranches: string[] = [];
+  for (const pr of post.openGitHubPrs) {
+    if (seenGhBranches.has(pr.headRefName)) {
+      dupGhBranches.push(pr.headRefName);
+    }
+    seenGhBranches.add(pr.headRefName);
+  }
+
+  const passed =
+    dupLedgerBranches.length === 0 &&
+    dupFindingBase.length === 0 &&
+    dupGhBranches.length === 0;
+
+  return {
+    name: 'no_duplicate_prs',
+    passed,
+    detail: passed
+      ? `0 duplicate PRs (${post.ledgerPrCandidates.length} unique ledger candidates, ${post.openGitHubPrs.length} open GitHub PRs checked).`
+      : `Duplicate PRs detected: ledgerBranches=[${dupLedgerBranches.join(', ')}], findingBase=[${dupFindingBase.join(', ')}], githubBranches=[${dupGhBranches.join(', ')}].`,
+  };
+}
+
+function checkNoDoubleChargedReservations(
+  pre: RecoverySnapshot,
+  post: RecoverySnapshot,
+): RecoveryInvariantResult {
+  const seenAttempts = new Set<string>();
+  const dupAttempts: string[] = [];
+  for (const res of post.spendReservations) {
+    const key = `${res.runId}#${res.attemptIndex}`;
+    if (seenAttempts.has(key)) {
+      dupAttempts.push(key);
+    }
+    seenAttempts.add(key);
+  }
+
+  const postById = new Map(post.spendReservations.map((r) => [r.reservationId, r]));
+  const missingPreIds: string[] = [];
+  for (const preUnsettled of pre.unsettledReservations) {
+    if (!postById.has(preUnsettled.reservationId)) {
+      missingPreIds.push(preUnsettled.reservationId);
+    }
+  }
+
+  const settledUsd = post.spendReservations.reduce((sum, r) => sum + (r.settledUsd ?? 0), 0);
+  const unsettledUsd = post.spendReservations
+    .filter((r) => r.status === 'reserved')
+    .reduce((sum, r) => sum + r.reservedUsd, 0);
+  const committedUsd = Number((settledUsd + unsettledUsd).toFixed(6));
+  const cap = post.shiftRun?.budgetCapUsd ?? null;
+  const withinCap = cap === null || committedUsd <= cap + 1e-6;
+
+  const passed = dupAttempts.length === 0 && missingPreIds.length === 0 && withinCap;
+  return {
+    name: 'no_double_charged_reservations',
+    passed,
+    detail: passed
+      ? `All ${post.spendReservations.length} spend reservations unique; ${pre.unsettledReservations.length} pre-kill unsettled reservation(s) preserved; committed $${committedUsd.toFixed(4)}${cap === null ? '' : ` <= $${cap.toFixed(2)} cap`}.`
+      : `Spend invariant failed: dupAttempts=[${dupAttempts.join(', ')}], missingPreIds=[${missingPreIds.join(', ')}], committed=$${committedUsd.toFixed(4)} vs cap=$${cap ?? 'n/a'}.`,
+  };
+}
+
+function checkNoOrphans(
+  preKill: RecoverySnapshot,
+  postKill: RecoverySnapshot | null,
+  postRecovery: RecoverySnapshot,
+  allowActiveNextWorker = false,
+): RecoveryInvariantResult {
+  const postKillTirion = postKill?.liveTirionPids.length ?? 0;
+  if (allowActiveNextWorker) {
+    const preLeasePids = new Set(preKill.activeWorkerLeases.map((l) => l.pid));
+    const staleRemaining = postRecovery.activeWorkerLeases.filter((l) => preLeasePids.has(l.pid));
+    const passed = postKillTirion === 0 && staleRemaining.length === 0;
+    return {
+      name: 'no_orphan_processes',
+      passed,
+      detail: passed
+        ? '0 surviving Tirion processes after kill; all pre-kill worker leases released on resume (shift remains active for next scheduled kill).'
+        : `Orphan check failed on intermediate resume: postKillTirion=${postKillTirion}, stalePreKillLeasesRemaining=${staleRemaining.length}.`,
+    };
+  }
+  const postRecTirion = postRecovery.liveTirionPids.length;
+  const openLeases = postRecovery.activeWorkerLeases.length;
+  const passed = postKillTirion === 0 && postRecTirion === 0 && openLeases === 0;
+  return {
+    name: 'no_orphan_processes',
+    passed,
+    detail: passed
+      ? '0 surviving Tirion processes after kill and after recovery; 0 unreleased worker leases.'
+      : `Orphan check failed: postKillTirion=${postKillTirion}, postRecoveryTirion=${postRecTirion}, openWorkerLeases=${openLeases}.`,
+  };
+}
+
+function checkShiftDeadlinePreserved(
+  pre: RecoverySnapshot,
+  post: RecoverySnapshot,
+): RecoveryInvariantResult {
+  if (!pre.shiftRun || !post.shiftRun) {
+    return {
+      name: 'shift_deadline_preserved',
+      passed: false,
+      detail: 'Missing shift_runs record in pre-kill or post-recovery snapshot.',
+    };
+  }
+  const sameShift = pre.shiftRun.shiftId === post.shiftRun.shiftId;
+  const sameStart = pre.shiftRun.startedAt === post.shiftRun.startedAt;
+  const sameDeadline = pre.shiftRun.deadlineAt === post.shiftRun.deadlineAt;
+  const resumed = post.shiftRun.resumeCount > pre.shiftRun.resumeCount;
+  const passed = sameShift && sameStart && sameDeadline && resumed;
+  return {
+    name: 'shift_deadline_preserved',
+    passed,
+    detail: passed
+      ? `Shift ${post.shiftRun.shiftId} resumed (${pre.shiftRun.resumeCount} -> ${post.shiftRun.resumeCount}) keeping startedAt=${post.shiftRun.startedAt} and deadlineAt=${post.shiftRun.deadlineAt}.`
+      : `Shift deadline/identity mismatch: pre=(${pre.shiftRun.shiftId}, deadline=${pre.shiftRun.deadlineAt}, resumes=${pre.shiftRun.resumeCount}) vs post=(${post.shiftRun.shiftId}, deadline=${post.shiftRun.deadlineAt}, resumes=${post.shiftRun.resumeCount}).`,
+  };
+}
+
+function checkInterruptedRunRecovered(
+  pre: RecoverySnapshot,
+  post: RecoverySnapshot,
+  allowActiveNextWorker = false,
+): RecoveryInvariantResult {
+  const preRunning = pre.omegaRuns.filter((r) => r.status === 'running' || r.status === 'queued');
+  const preIds = new Set(preRunning.map((r) => r.nightwatchRunId));
+  const recoveredRuns = post.omegaRuns.filter((r) =>
+    r.checkpointReasons.some((reason) => reason.startsWith('recovered_stale:')),
+  );
+  const stillStuckRunning = allowActiveNextWorker
+    ? post.omegaRuns.filter((r) => r.status === 'running' && preIds.has(r.nightwatchRunId))
+    : post.omegaRuns.filter((r) => r.status === 'running');
+
+  if (preRunning.length === 0) {
+    const passed = stillStuckRunning.length === 0;
+    return {
+      name: 'interrupted_run_recovered',
+      passed,
+      detail: passed
+        ? `No Omega run was mid-flight at kill time (shift was between tasks); shift resumed cleanly with 0 stuck running Omega runs.`
+        : `Post-recovery still has ${stillStuckRunning.length} Omega run(s) stuck in 'running'.`,
+    };
+  }
+
+  const recoveredPreIds = recoveredRuns
+    .filter((r) => preIds.has(r.nightwatchRunId))
+    .map((r) => r.nightwatchRunId);
+  const passed = recoveredPreIds.length > 0 && stillStuckRunning.length === 0;
+  return {
+    name: 'interrupted_run_recovered',
+    passed,
+    detail: passed
+      ? `Recovered ${recoveredPreIds.length} interrupted Omega run(s) via recovered_stale checkpoint: ${recoveredPreIds.join(', ')}.`
+      : `Interrupted Omega run(s) [${Array.from(preIds).join(', ')}] not cleanly recovered (recovered=[${recoveredPreIds.join(', ')}], stuckRunning=${stillStuckRunning.length}).`,
+  };
+}
+
+/**
+ * Verifies all 5 pull-the-plug recovery proof invariants against pre-kill, optional post-kill,
+ * and post-recovery snapshots.
+ */
+export function verifyPostRecoveryInvariants(params: {
+  readonly mode: 'automated_taskkill' | 'manual_reboot';
+  readonly preKill: RecoverySnapshot;
+  readonly postKill: RecoverySnapshot | null;
+  readonly postRecovery: RecoverySnapshot;
+  readonly killDelayMs?: number | null;
+  readonly killedPid?: number | null;
+  readonly killMethod?: string | null;
+  readonly allowActiveNextWorker?: boolean;
+}): RecoveryProofVerification {
+  const allowActive = params.allowActiveNextWorker === true;
+  const invariants: RecoveryInvariantResult[] = [
+    checkNoDuplicatePrs(params.postRecovery),
+    checkNoDoubleChargedReservations(params.preKill, params.postRecovery),
+    checkNoOrphans(params.preKill, params.postKill, params.postRecovery, allowActive),
+    checkShiftDeadlinePreserved(params.preKill, params.postRecovery),
+    checkInterruptedRunRecovered(params.preKill, params.postRecovery, allowActive),
+  ];
+
+  return {
+    verifiedAt: new Date().toISOString(),
+    passed: invariants.every((inv) => inv.passed),
+    mode: params.mode,
+    killDelayMs: params.killDelayMs ?? null,
+    killedPid: params.killedPid ?? null,
+    killMethod: params.killMethod ?? null,
+    invariants,
+    preKill: params.preKill,
+    postKill: params.postKill,
+    postRecovery: params.postRecovery,
+  };
+}
+
+function formatDelayLabel(ms: number | null): string {
+  if (ms === null) return 'n/a (manual)';
+  if (ms >= 60_000) {
+    return `${(ms / 60_000).toFixed(2)} min (${(ms / 1000).toFixed(1)}s)`;
+  }
+  return `${(ms / 1000).toFixed(2)}s`;
+}
+
+export function renderRecoveryProofMarkdown(proof: RecoveryProofVerification): string {
+  const lines: string[] = [
+    `# Pull-the-Plug Recovery Proof Report`,
+    '',
+    `- **Verified At:** ${proof.verifiedAt}`,
+    `- **Mode:** \`${proof.mode}\``,
+    `- **Overall Verdict:** **${proof.passed ? 'PASS' : 'FAIL'}**`,
+    `- **Shift ID:** \`${proof.postRecovery.shiftRun?.shiftId ?? proof.preKill.shiftRun?.shiftId ?? 'unknown'}\``,
+    `- **Killed Controller PID:** ${proof.killedPid ?? 'n/a'} (${proof.killMethod ?? 'manual'})`,
+    `- **Randomized Kill Delay:** ${formatDelayLabel(proof.killDelayMs)}`,
+  ];
+
+  if (proof.plannedKills !== undefined && proof.plannedKills > 1) {
+    const winLabel = proof.killWindowMin
+      ? `[${proof.killWindowMin.min}m, ${proof.killWindowMin.max}m]`
+      : 'seconds-mode';
+    lines.push(
+      `- **Kill Schedule:** ${proof.executedKills ?? 0}/${proof.plannedKills} executed across window ${winLabel} (planned: ${(proof.plannedKillDelaysMs ?? []).map((d) => formatDelayLabel(d)).join(', ')})`,
+    );
+  }
+
+  lines.push(
+    '',
+    '## Invariant Checks',
+    '',
+    '| Invariant | Result | Detail |',
+    '| --- | --- | --- |',
+  );
+
+  for (const inv of proof.invariants) {
+    lines.push(`| \`${inv.name}\` | **${inv.passed ? 'PASS' : 'FAIL'}** | ${redactSecrets(inv.detail)} |`);
+  }
+
+  if (proof.cycles && proof.cycles.length > 1) {
+    lines.push('', '## Multi-Kill Cycle Breakdown', '');
+    for (const cycle of proof.cycles) {
+      lines.push(
+        `### Kill Cycle #${cycle.cycleIndex} — **${cycle.passed ? 'PASS' : 'FAIL'}** (PID ${cycle.killedPid ?? 'n/a'}, ${cycle.killMethod}, planned ${formatDelayLabel(cycle.plannedDelayMs)}, elapsed ${formatDelayLabel(cycle.actualElapsedMs)})`,
+        '',
+        '| Invariant | Result | Detail |',
+        '| --- | --- | --- |',
+      );
+      for (const inv of cycle.invariants) {
+        lines.push(`| \`${inv.name}\` | **${inv.passed ? 'PASS' : 'FAIL'}** | ${redactSecrets(inv.detail)} |`);
+      }
+      lines.push('');
+    }
+  }
+
+  lines.push(
+    '',
+    '## Snapshot Timeline',
+    '',
+    `- **Pre-Kill (${proof.preKill.capturedAt}):** shift status=\`${proof.preKill.shiftRun?.status ?? 'none'}\`, Omega runs=${proof.preKill.omegaRuns.length} (running=${proof.preKill.omegaRuns.filter((r) => r.status === 'running').length}), unsettled reservations=${proof.preKill.unsettledReservations.length}, active worker leases=${proof.preKill.activeWorkerLeases.length}, live process tree=${proof.preKill.liveProcessTree.length} process(es).`,
+  );
+  if (proof.postKill) {
+    lines.push(
+      `- **Post-Kill (${proof.postKill.capturedAt}):** surviving Tirion PIDs=${proof.postKill.liveTirionPids.length}, Omega running=${proof.postKill.omegaRuns.filter((r) => r.status === 'running').length}, unsettled reservations=${proof.postKill.unsettledReservations.length}.`,
+    );
+  }
+  lines.push(
+    `- **Post-Recovery (${proof.postRecovery.capturedAt}):** shift status=\`${proof.postRecovery.shiftRun?.status ?? 'none'}\`, resumeCount=${proof.postRecovery.shiftRun?.resumeCount ?? 0}, ledger PR candidates=${proof.postRecovery.ledgerPrCandidates.length}, reservations=${proof.postRecovery.spendReservations.length}, surviving Tirion PIDs=${proof.postRecovery.liveTirionPids.length}, open worker leases=${proof.postRecovery.activeWorkerLeases.length}.`,
+  );
+
+  return `${lines.join('\n')}\n`;
+}
+
+export interface AutomatedRecoveryProofOptions {
+  readonly cliEntryPath: string;
+  readonly stateDir: string;
+  readonly shiftCliArgs: readonly string[];
+  readonly githubPublishRepo?: string;
+  readonly minKillDelaySec?: number;
+  readonly maxKillDelaySec?: number;
+  readonly minKillDelayMin?: number;
+  readonly maxKillDelayMin?: number;
+  readonly kills?: number;
+  readonly waitForActiveWorkerTimeoutSec?: number;
+  readonly restartDelayMs?: number;
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+interface TrackedShiftChild {
+  readonly child: ReturnType<typeof spawn>;
+  readonly pid: number | null;
+  exited: boolean;
+  readonly exitPromise: Promise<void>;
+}
+
+function spawnTrackedShiftChild(
+  cliEntryPath: string,
+  shiftCliArgs: readonly string[],
+  stateDir: string,
+  runNumber: number,
+): TrackedShiftChild {
+  const stdoutLogPath = path.join(stateDir, `raw-run-${runNumber}.stdout.log`);
+  const stderrLogPath = path.join(stateDir, `raw-run-${runNumber}.stderr.log`);
+  const outStream = fs.createWriteStream(stdoutLogPath, { flags: 'a' });
+  const errStream = fs.createWriteStream(stderrLogPath, { flags: 'a' });
+  const child = spawn(process.execPath, [cliEntryPath, 'shift', ...shiftCliArgs], {
+    cwd: path.resolve(path.dirname(cliEntryPath), '..'),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  child.stdout?.pipe(outStream);
+  child.stderr?.pipe(errStream);
+  const pid = child.pid ?? null;
+  if (pid !== null) {
+    fs.writeFileSync(path.join(stateDir, `run-${runNumber}.pid`), `${pid}\n`, 'utf8');
+  }
+
+  const tracked: TrackedShiftChild = {
+    child,
+    pid,
+    exited: false,
+    exitPromise: Promise.resolve(),
+  };
+  (tracked as { exitPromise: Promise<void> }).exitPromise = new Promise<void>((resolve) => {
+    child.once('close', () => {
+      tracked.exited = true;
+      outStream.end();
+      errStream.end();
+      resolve();
+    });
+  });
+  return tracked;
+}
+
+async function waitForInFlightOrDelay(params: {
+  readonly run: TrackedShiftChild;
+  readonly stateDir: string;
+  readonly githubPublishRepo?: string;
+  readonly unitMode: 'minutes' | 'seconds';
+  readonly proofStartMs: number;
+  readonly targetOffsetMs: number;
+  readonly relativeDelayMs: number;
+  readonly waitTimeoutMs: number;
+  readonly knownUnsettledReservationIds?: ReadonlySet<string>;
+}): Promise<void> {
+  if (params.unitMode === 'minutes') {
+    const targetWallMs = params.proofStartMs + params.targetOffsetMs;
+    while (Date.now() < targetWallMs && !params.run.exited) {
+      await sleepMs(Math.min(1_000, Math.max(100, targetWallMs - Date.now())));
+    }
+    return;
+  }
+
+  const knownUnsettled = params.knownUnsettledReservationIds ?? new Set<string>();
+  const waitDeadline = Date.now() + params.waitTimeoutMs;
+  let activeObserved = false;
+  while (Date.now() < waitDeadline && !params.run.exited) {
+    const snap = await captureRecoverySnapshot({
+      stateDir: params.stateDir,
+      phase: 'pre_kill',
+      controllerPid: params.run.pid,
+      githubPublishRepo: params.githubPublishRepo,
+    });
+    const hasNewUnsettled = snap.unsettledReservations.some(
+      (r) => !knownUnsettled.has(r.reservationId),
+    );
+    const hasInFlight =
+      hasNewUnsettled ||
+      snap.activeWorkerLeases.length > 0 ||
+      snap.omegaRuns.some((r) => r.status === 'running');
+    if (hasInFlight) {
+      activeObserved = true;
+      break;
+    }
+    await sleepMs(1_000);
+  }
+
+  if (activeObserved && !params.run.exited) {
+    const delayDeadline = Date.now() + params.relativeDelayMs;
+    while (Date.now() < delayDeadline && !params.run.exited) {
+      await sleepMs(250);
+    }
+  }
+}
+
+async function waitForIntermediateRecovery(params: {
+  readonly run: TrackedShiftChild;
+  readonly preKill: RecoverySnapshot;
+  readonly stateDir: string;
+  readonly githubPublishRepo?: string;
+  readonly timeoutMs: number;
+}): Promise<RecoverySnapshot> {
+  const preResumeCount = params.preKill.shiftRun?.resumeCount ?? 0;
+  const preRunningIds = new Set(
+    params.preKill.omegaRuns
+      .filter((r) => r.status === 'running' || r.status === 'queued')
+      .map((r) => r.nightwatchRunId),
+  );
+  const preLeasePids = new Set(params.preKill.activeWorkerLeases.map((l) => l.pid));
+  const deadline = Date.now() + params.timeoutMs;
+
+  while (Date.now() < deadline && !params.run.exited) {
+    const snap = await captureRecoverySnapshot({
+      stateDir: params.stateDir,
+      phase: 'post_recovery',
+      controllerPid: params.run.pid,
+      githubPublishRepo: params.githubPublishRepo,
+    });
+    const resumed = (snap.shiftRun?.resumeCount ?? 0) > preResumeCount;
+    const leasesCleared = snap.activeWorkerLeases.every((l) => !preLeasePids.has(l.pid));
+    const preRunsRecovered =
+      preRunningIds.size === 0 ||
+      snap.omegaRuns.some(
+        (r) =>
+          preRunningIds.has(r.nightwatchRunId) &&
+          r.status !== 'running' &&
+          r.checkpointReasons.some((c) => c.startsWith('recovered_stale:')),
+      );
+    if (resumed && leasesCleared && preRunsRecovered) {
+      return snap;
+    }
+    await sleepMs(1_000);
+  }
+
+  return captureRecoverySnapshot({
+    stateDir: params.stateDir,
+    phase: 'post_recovery',
+    controllerPid: params.run.pid,
+    githubPublishRepo: params.githubPublishRepo,
+  });
+}
+
+function writeSnapshotJson(filePath: string, snapshot: RecoverySnapshot): void {
+  fs.writeFileSync(
+    filePath,
+    `${redactSecrets(JSON.stringify(snapshot, null, 2))}\n`,
+    'utf8',
+  );
+}
+
+/**
+ * Runs a real end-to-end automated pull-the-plug recovery proof supporting 1 or more
+ * randomized kills across a seconds- or minutes-based shift window:
+ * 1. Launches `shift` with the provided CLI args.
+ * 2. For each scheduled kill (1..`kills`), waits until the scheduled random time (or active worker + delay),
+ *    snapshots state + process tree, kills the process tree (`taskkill /T /F`), captures post-kill snapshot,
+ *    restarts the exact same `shift` command, and verifies all 5 recovery invariants.
+ * 3. Writes JSON + Markdown reports inside `stateDir`.
+ */
+export async function runAutomatedRecoveryProof(
+  options: AutomatedRecoveryProofOptions,
+): Promise<RecoveryProofVerification> {
+  const stateDir = path.resolve(options.stateDir);
+  fs.mkdirSync(stateDir, { recursive: true });
+
+  const resolved = resolveKillWindowOptions(options);
+  const plannedKillDelaysMs = planKillScheduleMs({
+    minDelayMs: resolved.minDelayMs,
+    maxDelayMs: resolved.maxDelayMs,
+    kills: resolved.kills,
+  });
+  const waitTimeoutMs = Math.max(30_000, (options.waitForActiveWorkerTimeoutSec ?? 180) * 1000);
+  const restartDelayMs = options.restartDelayMs ?? 3_000;
+  const proofStartMs = Date.now();
+
+  let runNumber = 1;
+  let currentRun = spawnTrackedShiftChild(
+    options.cliEntryPath,
+    options.shiftCliArgs,
+    stateDir,
+    runNumber,
+  );
+
+  const cycles: RecoveryKillCycleResult[] = [];
+  const priorUnsettledIds = new Set<string>();
+
+  for (let i = 0; i < plannedKillDelaysMs.length; i++) {
+    if (currentRun.exited) break;
+
+    const plannedDelayMs = plannedKillDelaysMs[i]!;
+    const prevDelayMs = i === 0 ? 0 : plannedKillDelaysMs[i - 1]!;
+    const relativeDelayMs =
+      i === 0 ? plannedDelayMs : Math.max(1_000, plannedDelayMs - prevDelayMs);
+
+    await waitForInFlightOrDelay({
+      run: currentRun,
+      stateDir,
+      githubPublishRepo: options.githubPublishRepo,
+      unitMode: resolved.unitMode,
+      proofStartMs,
+      targetOffsetMs: plannedDelayMs,
+      relativeDelayMs,
+      waitTimeoutMs,
+      knownUnsettledReservationIds: priorUnsettledIds,
+    });
+
+    if (currentRun.exited && i > 0) break;
+
+    const preKill = await captureRecoverySnapshot({
+      stateDir,
+      phase: 'pre_kill',
+      controllerPid: currentRun.pid,
+      githubPublishRepo: options.githubPublishRepo,
+    });
+    for (const r of preKill.unsettledReservations) {
+      priorUnsettledIds.add(r.reservationId);
+    }
+    writeSnapshotJson(path.join(stateDir, `pre-kill-${i + 1}-snapshot.json`), preKill);
+    if (i === 0) {
+      writeSnapshotJson(path.join(stateDir, 'pre-kill-snapshot.json'), preKill);
+    }
+
+    const actualElapsedMs = Date.now() - proofStartMs;
+    let killMethod = 'already-exited';
+    if (currentRun.pid !== null && !currentRun.exited) {
+      const killRes = await terminateProcessTree(currentRun.pid, {
+        reason: `recovery-proof-ungraceful-kill-${i + 1}`,
+      });
+      killMethod = killRes.method;
+    }
+
+    await sleepMs(2_500);
+
+    const postKill = await captureRecoverySnapshot({
+      stateDir,
+      phase: 'post_kill',
+      controllerPid: currentRun.pid,
+      githubPublishRepo: options.githubPublishRepo,
+    });
+    writeSnapshotJson(path.join(stateDir, `post-kill-${i + 1}-snapshot.json`), postKill);
+    if (i === 0) {
+      writeSnapshotJson(path.join(stateDir, 'post-kill-snapshot.json'), postKill);
+    }
+
+    await sleepMs(restartDelayMs);
+
+    runNumber += 1;
+    const resumedRun = spawnTrackedShiftChild(
+      options.cliEntryPath,
+      options.shiftCliArgs,
+      stateDir,
+      runNumber,
+    );
+
+    const isFinalKill = i === plannedKillDelaysMs.length - 1;
+    let postRecovery: RecoverySnapshot;
+    if (isFinalKill) {
+      await resumedRun.exitPromise;
+      await sleepMs(1_000);
+      postRecovery = await captureRecoverySnapshot({
+        stateDir,
+        phase: 'post_recovery',
+        controllerPid: resumedRun.pid,
+        githubPublishRepo: options.githubPublishRepo,
+      });
+    } else {
+      postRecovery = await waitForIntermediateRecovery({
+        run: resumedRun,
+        preKill,
+        stateDir,
+        githubPublishRepo: options.githubPublishRepo,
+        timeoutMs: Math.max(waitTimeoutMs, 600_000),
+      });
+      writeSnapshotJson(path.join(stateDir, `post-recovery-${i + 1}-snapshot.json`), postRecovery);
+    }
+
+    const cycleVerification = verifyPostRecoveryInvariants({
+      mode: 'automated_taskkill',
+      preKill,
+      postKill,
+      postRecovery,
+      killDelayMs: plannedDelayMs,
+      killedPid: currentRun.pid,
+      killMethod,
+      allowActiveNextWorker: !isFinalKill && !resumedRun.exited,
+    });
+
+    cycles.push({
+      cycleIndex: i + 1,
+      plannedDelayMs,
+      actualElapsedMs,
+      killedPid: currentRun.pid,
+      killMethod,
+      passed: cycleVerification.passed,
+      invariants: cycleVerification.invariants,
+      preKill,
+      postKill,
+      postRecovery,
+    });
+
+    currentRun = resumedRun;
+  }
+
+  if (!currentRun.exited) {
+    await currentRun.exitPromise;
+    await sleepMs(1_000);
+  }
+
+  const finalCycle = cycles[cycles.length - 1];
+  const fallbackSnap = finalCycle
+    ? finalCycle.postRecovery
+    : await captureRecoverySnapshot({
+        stateDir,
+        phase: 'post_recovery',
+        controllerPid: currentRun.pid,
+        githubPublishRepo: options.githubPublishRepo,
+      });
+
+  const verification: RecoveryProofVerification = {
+    verifiedAt: new Date().toISOString(),
+    passed: cycles.length > 0 && cycles.every((c) => c.passed),
+    mode: 'automated_taskkill',
+    killDelayMs: finalCycle?.plannedDelayMs ?? plannedKillDelaysMs[0] ?? null,
+    killedPid: finalCycle?.killedPid ?? null,
+    killMethod: finalCycle?.killMethod ?? 'already-exited',
+    plannedKills: resolved.kills,
+    executedKills: cycles.length,
+    plannedKillDelaysMs,
+    killWindowMin: resolved.killWindowMin,
+    cycles,
+    invariants: finalCycle?.invariants ?? [],
+    preKill: finalCycle?.preKill ?? fallbackSnap,
+    postKill: finalCycle?.postKill ?? null,
+    postRecovery: finalCycle?.postRecovery ?? fallbackSnap,
+  };
+
+  fs.writeFileSync(
+    path.join(stateDir, 'recovery-proof-report.json'),
+    `${redactSecrets(JSON.stringify(verification, null, 2))}\n`,
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(stateDir, 'recovery-proof-report.md'),
+    renderRecoveryProofMarkdown(verification),
+    'utf8',
+  );
+
+  // Verify resolveExecutable('taskkill') is exercised on Windows
+  if (process.platform === 'win32') {
+    resolveExecutable('taskkill');
+  }
+
+  return verification;
+}

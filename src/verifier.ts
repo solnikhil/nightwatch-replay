@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifyFrozenEvidenceIntegrity } from './evidence-freezer.js';
+import { inferLegacyEvidenceKind, verifyFrozenEvidenceIntegrity } from './evidence-freezer.js';
 import {
   assertEvidenceOutsideWorktree,
   buildIsolatedWorkerEnv,
@@ -16,6 +16,7 @@ import {
   type LiveV8CoverageEvidence,
   type ProtectedTestAudit,
   type ReplayCheckResult,
+  type RerunStatisticsEvidence,
 } from './types.js';
 import { ProcessTreeRegistry, terminateProcessTree } from './win-process-tree.js';
 import {
@@ -444,10 +445,17 @@ export async function runDifferentialReplay(params: {
       executedAt: now,
     });
 
+    const evidenceKind = inferLegacyEvidenceKind({
+      evidenceKind: params.evidence.evidenceKind,
+      findingId: params.evidence.findingId,
+      ruleId: params.evidence.minimization?.ruleId ?? null,
+    });
+
     return {
       replayId,
       runId: params.runId,
       verifierVersion: VERIFIER_VERSION,
+      evidenceKind,
       baseCommit: params.baseCommit,
       headCommit: params.headCommit,
       evidenceSha256: params.evidence.evidenceSha256,
@@ -484,52 +492,136 @@ export async function runDifferentialReplay(params: {
   });
 
   let differentialVerdict: DifferentialReplayResult['differentialVerdict'];
-  // A worker crash, import error or timeout is never evidence of a reproduced defect.
   const expectedFindingId = params.evidence.findingId;
-  const matchesEvidence = (raw: string, baseline: boolean): boolean => {
+  const preliminaryKind = inferLegacyEvidenceKind({
+    evidenceKind: params.evidence.evidenceKind,
+    findingId: params.evidence.findingId,
+    ruleId: params.evidence.minimization?.ruleId ?? null,
+    replayOutput: base.independentEvidenceOutput,
+  });
+
+  let updatedRerunStats: RerunStatisticsEvidence | undefined = params.evidence.rerunStatistics;
+
+  if (preliminaryKind === 'rerun_statistics') {
+    let headRuns = 0;
+    let headFailures = -1;
     try {
-      const data = JSON.parse(raw) as {
+      const parsed = JSON.parse(head.independentEvidenceOutput) as {
         findingId?: string;
-        total?: number;
-        passed?: number;
-        failed?: number;
-        results?: Array<{ name: string; kind?: 'defect' | 'regression'; passed: boolean; error?: string }>;
+        evidenceKind?: string;
+        runs?: number;
+        failures?: number;
       };
-      if (data.findingId !== expectedFindingId) return false;
-      if (typeof data.total !== 'number' || data.total < 1) return false;
-      if (!Array.isArray(data.results) || data.results.length !== data.total) return false;
-      const results = data.results;
-      const defectCases = results.filter((r, i) =>
-        r.kind !== undefined ? r.kind === 'defect' : i < results.length - 1
-      );
-      const regressionCases = results.filter((r, i) =>
-        r.kind !== undefined ? r.kind === 'regression' : i === results.length - 1
-      );
-      if (baseline) {
-        return defectCases.length >= 1 &&
-          defectCases.every((r) => r.passed === false && typeof r.error === 'string' && r.error.length > 0) &&
-          regressionCases.every((r) => r.passed === true);
-      } else {
-        return data.failed === 0 && data.passed === data.total &&
-          results.every((r) => r.passed === true);
+      if (
+        parsed.findingId === expectedFindingId &&
+        parsed.evidenceKind === 'rerun_statistics' &&
+        typeof parsed.runs === 'number' &&
+        typeof parsed.failures === 'number'
+      ) {
+        headRuns = parsed.runs;
+        headFailures = parsed.failures;
       }
-    } catch { return false; }
-  };
-  if (!base.publicTestsPassed || base.independentEvidenceExitCode !== 1 ||
-      !matchesEvidence(base.independentEvidenceOutput, true)) {
-    differentialVerdict = 'not_reproduced_on_base';
-  } else if (!head.independentEvidencePassed || !matchesEvidence(head.independentEvidenceOutput, false)) {
-    differentialVerdict = 'unfixed';
-  } else if (!head.publicTestsPassed || !head.additiveTestsPassed) {
-    differentialVerdict = 'regressed';
+    } catch {
+      headFailures = -1;
+    }
+
+    if (updatedRerunStats && headRuns > 0 && headFailures >= 0) {
+      const candidateFlakeRate = Number((headFailures / headRuns).toFixed(4));
+      const zeroFailureUpperBound95 =
+        headFailures === 0 ? Number((1 - Math.pow(0.05, 1 / headRuns)).toFixed(4)) : null;
+      const pValueUnderBaseRate =
+        headFailures === 0 && updatedRerunStats.baseFlakeRate > 0
+          ? Number(Math.pow(1 - updatedRerunStats.baseFlakeRate, headRuns).toFixed(6))
+          : null;
+      updatedRerunStats = {
+        ...updatedRerunStats,
+        candidateRuns: headRuns,
+        candidateFailures: headFailures,
+        candidateFlakeRate,
+        zeroFailureUpperBound95,
+        pValueUnderBaseRate,
+        confidenceReduction:
+          pValueUnderBaseRate === null ? null : Number((1 - pValueUnderBaseRate).toFixed(6)),
+        diagnosisOnly: false,
+      };
+    }
+
+    if (!updatedRerunStats || updatedRerunStats.baseFailures < 1) {
+      differentialVerdict = 'not_reproduced_on_base';
+    } else if (!head.independentEvidencePassed || headRuns < 1 || headFailures !== 0) {
+      differentialVerdict = 'unfixed';
+    } else if (!head.publicTestsPassed || !head.additiveTestsPassed) {
+      differentialVerdict = 'regressed';
+    } else {
+      differentialVerdict = 'fixed';
+    }
   } else {
-    differentialVerdict = 'fixed';
+    // A worker crash, import error or timeout is never evidence of a reproduced defect.
+    const matchesEvidence = (raw: string, baseline: boolean): boolean => {
+      try {
+        const data = JSON.parse(raw) as {
+          findingId?: string;
+          total?: number;
+          passed?: number;
+          failed?: number;
+          results?: Array<{ name: string; kind?: 'defect' | 'regression'; passed: boolean; error?: string }>;
+        };
+        if (data.findingId !== expectedFindingId) return false;
+        if (typeof data.total !== 'number' || data.total < 1) return false;
+        if (!Array.isArray(data.results) || data.results.length !== data.total) return false;
+        const results = data.results;
+        const defectCases = results.filter((r, i) =>
+          r.kind !== undefined ? r.kind === 'defect' : i < results.length - 1,
+        );
+        const regressionCases = results.filter((r, i) =>
+          r.kind !== undefined ? r.kind === 'regression' : i === results.length - 1,
+        );
+        if (baseline) {
+          return (
+            defectCases.length >= 1 &&
+            defectCases.every((r) => r.passed === false && typeof r.error === 'string' && r.error.length > 0) &&
+            regressionCases.every((r) => r.passed === true)
+          );
+        }
+        return (
+          data.failed === 0 &&
+          data.passed === data.total &&
+          results.every((r) => r.passed === true)
+        );
+      } catch {
+        return false;
+      }
+    };
+    if (
+      !base.publicTestsPassed ||
+      base.independentEvidenceExitCode !== 1 ||
+      !matchesEvidence(base.independentEvidenceOutput, true)
+    ) {
+      differentialVerdict = 'not_reproduced_on_base';
+    } else if (!head.independentEvidencePassed || !matchesEvidence(head.independentEvidenceOutput, false)) {
+      differentialVerdict = 'unfixed';
+    } else if (!head.publicTestsPassed || !head.additiveTestsPassed) {
+      differentialVerdict = 'regressed';
+    } else {
+      differentialVerdict = 'fixed';
+    }
   }
+
+  const evidenceKind =
+    preliminaryKind === 'rerun_statistics'
+      ? 'rerun_statistics'
+      : inferLegacyEvidenceKind({
+          evidenceKind: params.evidence.evidenceKind,
+          findingId: params.evidence.findingId,
+          ruleId: params.evidence.minimization?.ruleId ?? null,
+          replayOutput: base.independentEvidenceOutput,
+        });
 
   return {
     replayId,
     runId: params.runId,
     verifierVersion: VERIFIER_VERSION,
+    evidenceKind,
     baseCommit: params.baseCommit,
     headCommit: params.headCommit,
     evidenceSha256: params.evidence.evidenceSha256,
@@ -537,6 +629,11 @@ export async function runDifferentialReplay(params: {
     head,
     differentialVerdict,
     protectedTestsAudit: params.protectedTestsAudit,
+    ...(params.evidence.workLane ? { workLane: params.evidence.workLane } : {}),
+    ...(params.evidence.additiveTestProvenance
+      ? { additiveTestProvenance: params.evidence.additiveTestProvenance }
+      : {}),
+    ...(updatedRerunStats ? { rerunStatistics: updatedRerunStats } : {}),
     executedAt: new Date().toISOString(),
   };
 }

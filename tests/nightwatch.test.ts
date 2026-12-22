@@ -417,7 +417,7 @@ describe('Real Umami read-only analysis, differential replay, receipt & 9AM repo
     const receipt = summary.receipt!;
     expect(receipt.baseCommit).toBe(analysis.baseCommit);
     expect(receipt.headCommit).not.toBe(receipt.baseCommit);
-    expect(receipt.verifierVersion).toBe('nightwatch-replay/0.1.0');
+    expect(receipt.verifierVersion).toBe('nightwatch-replay/0.3.0');
 
     const receiptCheck = verifyCommitBoundReceipt(
       receipt,

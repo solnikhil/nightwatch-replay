@@ -3,15 +3,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type {
+  ActiveWorkerLeaseRecord,
   CommitBoundReceipt,
   DifferentialReplayResult,
+  DriftCursorRecord,
+  DriftOutcomeRecord,
+  FlakyDiagnosisRecord,
   FrozenEvidenceBundle,
   HumanDecisionAction,
   HumanDecisionAuditRecord,
   PrCandidateRecord,
   RepairAttemptRecord,
+  ShiftEventRecord,
+  ShiftHeartbeatRecord,
+  ShiftPhase,
+  ShiftRunRecord,
+  ShiftStatus,
   SonarGateResult,
   SpendReservation,
+  TaskStateRecord,
+  TaskStateStatus,
 } from './types.js';
 
 export class BudgetExceededError extends Error {
@@ -36,6 +47,8 @@ export interface ReserveAttemptInput {
   readonly reserveUsd: number;
   readonly maxBudgetUsd: number;
   readonly maxAttempts: number;
+  /** Optional hard shift-wide spend cap enforced atomically across all runs in this ledger. */
+  readonly shiftBudgetCapUsd?: number;
 }
 
 export interface PrStageInput {
@@ -65,14 +78,26 @@ export class NightwatchLedgerStore {
   private readonly db: DatabaseSync;
   readonly dbPath: string;
 
-  constructor(dbPath: string) {
+  /**
+   * `readOnly` opens an existing ledger without creating directories, changing pragmas or
+   * migrating the schema, so earlier state directories are never written to.
+   */
+  constructor(dbPath: string, options?: { readOnly?: boolean }) {
     this.dbPath = path.resolve(dbPath);
+    if (options?.readOnly) {
+      if (!fs.existsSync(this.dbPath)) throw new Error(`Ledger not found: ${this.dbPath}`);
+      this.db = new DatabaseSync(this.dbPath, { readOnly: true });
+      this.db.exec('PRAGMA busy_timeout = 5000;');
+      return;
+    }
     fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
     this.db = new DatabaseSync(this.dbPath);
+    // Set busy_timeout FIRST so concurrent readers/writers (e.g. recovery-proof polling)
+    // wait cleanly instead of failing immediately with SQLITE_BUSY during WAL initialization.
+    this.db.exec('PRAGMA busy_timeout = 5000;');
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       PRAGMA synchronous = NORMAL;
-      PRAGMA busy_timeout = 5000;
       PRAGMA foreign_keys = ON;
     `);
     this.initSchema();
@@ -185,6 +210,129 @@ export class NightwatchLedgerStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_human_decisions_run ON human_decisions(run_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS shift_runs (
+        shift_id TEXT PRIMARY KEY,
+        repo_root TEXT NOT NULL,
+        state_dir TEXT NOT NULL,
+        status TEXT NOT NULL,
+        stop_reason TEXT,
+        started_at TEXT NOT NULL,
+        deadline_at TEXT NOT NULL,
+        ended_at TEXT,
+        duration_ms INTEGER NOT NULL,
+        budget_cap_usd REAL NOT NULL,
+        per_session_cap_usd REAL NOT NULL,
+        pacing_waits_count INTEGER NOT NULL DEFAULT 0,
+        total_pacing_wait_ms INTEGER NOT NULL DEFAULT 0,
+        provider_cap_count INTEGER NOT NULL DEFAULT 0,
+        last_provider_cap_reason TEXT,
+        last_provider_cap_at TEXT,
+        tasks_attempted INTEGER NOT NULL DEFAULT 0,
+        tasks_verified INTEGER NOT NULL DEFAULT 0,
+        tasks_rejected INTEGER NOT NULL DEFAULT 0,
+        tasks_reused_pr INTEGER NOT NULL DEFAULT 0,
+        resume_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS shift_heartbeats (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        shift_id TEXT NOT NULL,
+        pid INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        phase TEXT NOT NULL,
+        active_run_id TEXT,
+        active_finding_id TEXT,
+        committed_usd REAL NOT NULL,
+        remaining_usd REAL NOT NULL,
+        paced_allowance_usd REAL NOT NULL,
+        next_launch_at TEXT,
+        detail TEXT,
+        heartbeat_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_shift_heartbeats_shift ON shift_heartbeats(shift_id, heartbeat_at DESC);
+
+      CREATE TABLE IF NOT EXISTS task_states (
+        finding_key TEXT PRIMARY KEY,
+        finding_id TEXT NOT NULL,
+        rule_id TEXT NOT NULL,
+        file TEXT NOT NULL,
+        symbol TEXT NOT NULL,
+        status TEXT NOT NULL,
+        failure_count INTEGER NOT NULL DEFAULT 0,
+        consecutive_failures INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        last_failure_category TEXT,
+        next_eligible_at TEXT,
+        quarantined_at TEXT,
+        quarantine_reason TEXT,
+        last_run_id TEXT,
+        pr_number INTEGER,
+        pr_url TEXT,
+        branch_name TEXT,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_task_states_status ON task_states(status, updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS active_worker_leases (
+        lease_id TEXT PRIMARY KEY,
+        pid INTEGER NOT NULL,
+        run_id TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        released_at TEXT
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_worker_leases_open ON active_worker_leases(released_at, pid);
+
+      CREATE TABLE IF NOT EXISTS shift_events (
+        event_id TEXT PRIMARY KEY,
+        shift_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        run_id TEXT,
+        finding_id TEXT,
+        detail TEXT NOT NULL,
+        metadata_json TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_shift_events_shift ON shift_events(shift_id, created_at ASC);
+
+      CREATE TABLE IF NOT EXISTS flaky_diagnoses (
+        diagnosis_id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        suite_file TEXT NOT NULL,
+        base_commit TEXT NOT NULL,
+        classification TEXT NOT NULL,
+        root_cause_location TEXT NOT NULL,
+        repair_eligible INTEGER NOT NULL DEFAULT 0,
+        diagnosis_only INTEGER NOT NULL DEFAULT 1,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_flaky_diagnoses_suite ON flaky_diagnoses(suite_file, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS drift_outcomes (
+        pr_id TEXT NOT NULL,
+        pr_head TEXT NOT NULL,
+        upstream_commit TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        evidence_kind TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        checked_at TEXT NOT NULL,
+        UNIQUE (pr_id, pr_head, upstream_commit)
+      );
+
+      CREATE TABLE IF NOT EXISTS drift_cursors (
+        pr_id TEXT NOT NULL,
+        pr_head TEXT NOT NULL,
+        last_commit TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (pr_id, pr_head)
+      );
     `);
     // Migrate existing tables — safely add missing columns
     const existingCols = (
@@ -324,6 +472,33 @@ export class NightwatchLedgerStore {
       const available = input.maxBudgetUsd - committed;
       if (input.reserveUsd > available + 1e-9) {
         throw new BudgetExceededError(input.runId, input.reserveUsd, Math.max(0, available));
+      }
+
+      if (
+        typeof input.shiftBudgetCapUsd === 'number' &&
+        Number.isFinite(input.shiftBudgetCapUsd)
+      ) {
+        const shiftTotals = this.db
+          .prepare(
+            `SELECT
+               COALESCE(SUM(CASE WHEN status = 'reserved' THEN reserved_usd ELSE 0 END), 0) AS active_reserved,
+               COALESCE(SUM(CASE WHEN status IN ('settled', 'failed') THEN COALESCE(settled_usd, reserved_usd) ELSE 0 END), 0) AS total_settled
+             FROM spend_reservations`,
+          )
+          .get() as {
+          active_reserved: number;
+          total_settled: number;
+        };
+        const shiftCommitted = shiftTotals.active_reserved + shiftTotals.total_settled;
+        const shiftAvailable = input.shiftBudgetCapUsd - shiftCommitted;
+        if (input.reserveUsd > shiftAvailable + 1e-9) {
+          throw new BudgetExceededError(
+            input.runId,
+            input.reserveUsd,
+            Math.max(0, shiftAvailable),
+            `Shift budget cap ($${input.shiftBudgetCapUsd.toFixed(2)}) exceeded: requested reservation $${input.reserveUsd.toFixed(4)} exceeds remaining shift budget $${Math.max(0, shiftAvailable).toFixed(4)} (committed $${shiftCommitted.toFixed(4)}).`,
+          );
+        }
       }
 
       const now = new Date().toISOString();
@@ -931,6 +1106,475 @@ export class NightwatchLedgerStore {
       actor: r.actor,
       createdAt: r.created_at,
     }));
+  }
+
+  getTotalCommittedSpendSummary(): {
+    readonly totalReservedUsd: number;
+    readonly totalSettledUsd: number;
+    readonly activeUnsettledUsd: number;
+    readonly committedUsd: number;
+    readonly reservationCount: number;
+    readonly unsettledReservationCount: number;
+  } {
+    const row = this.db
+      .prepare(
+        `SELECT
+           COALESCE(SUM(reserved_usd), 0) AS total_reserved,
+           COALESCE(SUM(CASE WHEN status IN ('settled', 'failed') THEN COALESCE(settled_usd, reserved_usd) ELSE 0 END), 0) AS total_settled,
+           COALESCE(SUM(CASE WHEN status = 'reserved' THEN reserved_usd ELSE 0 END), 0) AS active_unsettled,
+           COUNT(*) AS reservation_count,
+           COALESCE(SUM(CASE WHEN status = 'reserved' THEN 1 ELSE 0 END), 0) AS unsettled_count
+         FROM spend_reservations`,
+      )
+      .get() as {
+      total_reserved: number;
+      total_settled: number;
+      active_unsettled: number;
+      reservation_count: number;
+      unsettled_count: number;
+    };
+
+    const committedUsd = Number((row.total_settled + row.active_unsettled).toFixed(6));
+    return {
+      totalReservedUsd: Number(row.total_reserved.toFixed(6)),
+      totalSettledUsd: Number(row.total_settled.toFixed(6)),
+      activeUnsettledUsd: Number(row.active_unsettled.toFixed(6)),
+      committedUsd,
+      reservationCount: row.reservation_count,
+      unsettledReservationCount: row.unsettled_count,
+    };
+  }
+
+  // --- Shift Runs, Heartbeats, Quarantine, Worker Leases & Events ---
+
+  upsertShiftRun(record: ShiftRunRecord): void {
+    this.withImmediateTx(() => {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO shift_runs
+           (shift_id, repo_root, state_dir, status, stop_reason, started_at, deadline_at, ended_at,
+            duration_ms, budget_cap_usd, per_session_cap_usd, pacing_waits_count, total_pacing_wait_ms,
+            provider_cap_count, last_provider_cap_reason, last_provider_cap_at, tasks_attempted,
+            tasks_verified, tasks_rejected, tasks_reused_pr, resume_count, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          record.shiftId,
+          record.repoRoot,
+          record.stateDir,
+          record.status,
+          record.stopReason,
+          record.startedAt,
+          record.deadlineAt,
+          record.endedAt,
+          record.durationMs,
+          record.budgetCapUsd,
+          record.perSessionCapUsd,
+          record.pacingWaitsCount,
+          record.totalPacingWaitMs,
+          record.providerCapCount,
+          record.lastProviderCapReason,
+          record.lastProviderCapAt,
+          record.tasksAttempted,
+          record.tasksVerified,
+          record.tasksRejected,
+          record.tasksReusedPr,
+          record.resumeCount,
+          record.updatedAt,
+        );
+    });
+  }
+
+  private mapShiftRunRow(r: Record<string, unknown>): ShiftRunRecord {
+    return {
+      shiftId: String(r.shift_id),
+      repoRoot: String(r.repo_root),
+      stateDir: String(r.state_dir),
+      status: String(r.status) as ShiftStatus,
+      stopReason: r.stop_reason === null ? null : String(r.stop_reason),
+      startedAt: String(r.started_at),
+      deadlineAt: String(r.deadline_at),
+      endedAt: r.ended_at === null ? null : String(r.ended_at),
+      durationMs: Number(r.duration_ms),
+      budgetCapUsd: Number(r.budget_cap_usd),
+      perSessionCapUsd: Number(r.per_session_cap_usd),
+      pacingWaitsCount: Number(r.pacing_waits_count),
+      totalPacingWaitMs: Number(r.total_pacing_wait_ms),
+      providerCapCount: Number(r.provider_cap_count),
+      lastProviderCapReason:
+        r.last_provider_cap_reason === null ? null : String(r.last_provider_cap_reason),
+      lastProviderCapAt: r.last_provider_cap_at === null ? null : String(r.last_provider_cap_at),
+      tasksAttempted: Number(r.tasks_attempted),
+      tasksVerified: Number(r.tasks_verified),
+      tasksRejected: Number(r.tasks_rejected),
+      tasksReusedPr: Number(r.tasks_reused_pr),
+      resumeCount: Number(r.resume_count),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  getShiftRun(shiftId: string): ShiftRunRecord | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM shift_runs WHERE shift_id = ?')
+      .get(shiftId) as Record<string, unknown> | undefined;
+    return row ? this.mapShiftRunRow(row) : undefined;
+  }
+
+  getLatestShiftRun(): ShiftRunRecord | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM shift_runs ORDER BY started_at DESC LIMIT 1')
+      .get() as Record<string, unknown> | undefined;
+    return row ? this.mapShiftRunRow(row) : undefined;
+  }
+
+  getActiveShiftRun(): ShiftRunRecord | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM shift_runs
+         WHERE status IN ('running', 'interrupted')
+         ORDER BY started_at DESC LIMIT 1`,
+      )
+      .get() as Record<string, unknown> | undefined;
+    return row ? this.mapShiftRunRow(row) : undefined;
+  }
+
+  recordShiftHeartbeat(hb: ShiftHeartbeatRecord): void {
+    this.withImmediateTx(() => {
+      this.db
+        .prepare(
+          `INSERT INTO shift_heartbeats
+           (shift_id, pid, status, phase, active_run_id, active_finding_id, committed_usd,
+            remaining_usd, paced_allowance_usd, next_launch_at, detail, heartbeat_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          hb.shiftId,
+          hb.pid,
+          hb.status,
+          hb.phase,
+          hb.activeRunId,
+          hb.activeFindingId,
+          hb.committedUsd,
+          hb.remainingUsd,
+          hb.pacedAllowanceUsd,
+          hb.nextLaunchAt,
+          hb.detail,
+          hb.heartbeatAt,
+        );
+    });
+  }
+
+  getLatestShiftHeartbeat(shiftId?: string): ShiftHeartbeatRecord | undefined {
+    const stmt = shiftId
+      ? this.db.prepare(
+          'SELECT * FROM shift_heartbeats WHERE shift_id = ? ORDER BY id DESC LIMIT 1',
+        )
+      : this.db.prepare('SELECT * FROM shift_heartbeats ORDER BY id DESC LIMIT 1');
+    const row = (shiftId ? stmt.get(shiftId) : stmt.get()) as Record<string, unknown> | undefined;
+    if (!row) return undefined;
+    return {
+      shiftId: String(row.shift_id),
+      pid: Number(row.pid),
+      status: String(row.status) as ShiftStatus,
+      phase: String(row.phase) as ShiftPhase,
+      activeRunId: row.active_run_id === null ? null : String(row.active_run_id),
+      activeFindingId: row.active_finding_id === null ? null : String(row.active_finding_id),
+      committedUsd: Number(row.committed_usd),
+      remainingUsd: Number(row.remaining_usd),
+      pacedAllowanceUsd: Number(row.paced_allowance_usd),
+      nextLaunchAt: row.next_launch_at === null ? null : String(row.next_launch_at),
+      detail: row.detail === null ? null : String(row.detail),
+      heartbeatAt: String(row.heartbeat_at),
+    };
+  }
+
+  listShiftHeartbeats(shiftId: string, limit = 100): ShiftHeartbeatRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM shift_heartbeats WHERE shift_id = ? ORDER BY id DESC LIMIT ?')
+      .all(shiftId, limit) as Record<string, unknown>[];
+    return rows.map((row) => ({
+      shiftId: String(row.shift_id),
+      pid: Number(row.pid),
+      status: String(row.status) as ShiftStatus,
+      phase: String(row.phase) as ShiftPhase,
+      activeRunId: row.active_run_id === null ? null : String(row.active_run_id),
+      activeFindingId: row.active_finding_id === null ? null : String(row.active_finding_id),
+      committedUsd: Number(row.committed_usd),
+      remainingUsd: Number(row.remaining_usd),
+      pacedAllowanceUsd: Number(row.paced_allowance_usd),
+      nextLaunchAt: row.next_launch_at === null ? null : String(row.next_launch_at),
+      detail: row.detail === null ? null : String(row.detail),
+      heartbeatAt: String(row.heartbeat_at),
+    }));
+  }
+
+  upsertTaskState(record: TaskStateRecord): void {
+    this.withImmediateTx(() => {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO task_states
+           (finding_key, finding_id, rule_id, file, symbol, status, failure_count, consecutive_failures,
+            last_error, last_failure_category, next_eligible_at, quarantined_at, quarantine_reason,
+            last_run_id, pr_number, pr_url, branch_name, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          record.findingKey,
+          record.findingId,
+          record.ruleId,
+          record.file,
+          record.symbol,
+          record.status,
+          record.failureCount,
+          record.consecutiveFailures,
+          record.lastError,
+          record.lastFailureCategory,
+          record.nextEligibleAt,
+          record.quarantinedAt,
+          record.quarantineReason,
+          record.lastRunId,
+          record.prNumber,
+          record.prUrl,
+          record.branchName,
+          record.updatedAt,
+        );
+    });
+  }
+
+  private mapTaskStateRow(r: Record<string, unknown>): TaskStateRecord {
+    return {
+      findingKey: String(r.finding_key),
+      findingId: String(r.finding_id),
+      ruleId: String(r.rule_id),
+      file: String(r.file),
+      symbol: String(r.symbol),
+      status: String(r.status) as TaskStateStatus,
+      failureCount: Number(r.failure_count),
+      consecutiveFailures: Number(r.consecutive_failures),
+      lastError: r.last_error === null ? null : String(r.last_error),
+      lastFailureCategory:
+        r.last_failure_category === null ? null : String(r.last_failure_category),
+      nextEligibleAt: r.next_eligible_at === null ? null : String(r.next_eligible_at),
+      quarantinedAt: r.quarantined_at === null ? null : String(r.quarantined_at),
+      quarantineReason: r.quarantine_reason === null ? null : String(r.quarantine_reason),
+      lastRunId: r.last_run_id === null ? null : String(r.last_run_id),
+      prNumber: r.pr_number === null ? null : Number(r.pr_number),
+      prUrl: r.pr_url === null ? null : String(r.pr_url),
+      branchName: r.branch_name === null ? null : String(r.branch_name),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  getTaskState(findingKey: string): TaskStateRecord | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM task_states WHERE finding_key = ?')
+      .get(findingKey) as Record<string, unknown> | undefined;
+    return row ? this.mapTaskStateRow(row) : undefined;
+  }
+
+  listTaskStates(): TaskStateRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM task_states ORDER BY updated_at DESC')
+      .all() as Record<string, unknown>[];
+    return rows.map((r) => this.mapTaskStateRow(r));
+  }
+
+  recordWorkerLease(pid: number, runId: string): ActiveWorkerLeaseRecord {
+    return this.withImmediateTx(() => {
+      const leaseId = `lease_${crypto.randomUUID().replaceAll('-', '').slice(0, 14)}`;
+      const startedAt = new Date().toISOString();
+      this.db
+        .prepare(
+          `INSERT INTO active_worker_leases (lease_id, pid, run_id, started_at, released_at)
+           VALUES (?, ?, ?, ?, NULL)`,
+        )
+        .run(leaseId, pid, runId, startedAt);
+      return { leaseId, pid, runId, startedAt, releasedAt: null };
+    });
+  }
+
+  releaseWorkerLeaseByPid(pid: number): number {
+    return this.withImmediateTx(() => {
+      const now = new Date().toISOString();
+      const info = this.db
+        .prepare('UPDATE active_worker_leases SET released_at = ? WHERE pid = ? AND released_at IS NULL')
+        .run(now, pid);
+      return Number(info.changes);
+    });
+  }
+
+  listUnreleasedWorkerLeases(): ActiveWorkerLeaseRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM active_worker_leases WHERE released_at IS NULL ORDER BY started_at ASC')
+      .all() as Record<string, unknown>[];
+    return rows.map((r) => ({
+      leaseId: String(r.lease_id),
+      pid: Number(r.pid),
+      runId: String(r.run_id),
+      startedAt: String(r.started_at),
+      releasedAt: null,
+    }));
+  }
+
+  recordShiftEvent(input: {
+    readonly shiftId: string;
+    readonly eventType: string;
+    readonly runId?: string | null;
+    readonly findingId?: string | null;
+    readonly detail: string;
+    readonly metadata?: Record<string, unknown> | null;
+  }): ShiftEventRecord {
+    return this.withImmediateTx(() => {
+      const eventId = `ev_${crypto.randomUUID().replaceAll('-', '').slice(0, 14)}`;
+      const createdAt = new Date().toISOString();
+      const metadataJson = input.metadata ? JSON.stringify(input.metadata) : null;
+      this.db
+        .prepare(
+          `INSERT INTO shift_events
+           (event_id, shift_id, event_type, run_id, finding_id, detail, metadata_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          eventId,
+          input.shiftId,
+          input.eventType,
+          input.runId ?? null,
+          input.findingId ?? null,
+          input.detail,
+          metadataJson,
+          createdAt,
+        );
+      return {
+        eventId,
+        shiftId: input.shiftId,
+        eventType: input.eventType,
+        runId: input.runId ?? null,
+        findingId: input.findingId ?? null,
+        detail: input.detail,
+        metadataJson,
+        createdAt,
+      };
+    });
+  }
+
+  listShiftEvents(shiftId?: string): ShiftEventRecord[] {
+    const stmt = shiftId
+      ? this.db.prepare('SELECT * FROM shift_events WHERE shift_id = ? ORDER BY created_at ASC')
+      : this.db.prepare('SELECT * FROM shift_events ORDER BY created_at ASC');
+    const rows = (shiftId ? stmt.all(shiftId) : stmt.all()) as Record<string, unknown>[];
+    return rows.map((r) => ({
+      eventId: String(r.event_id),
+      shiftId: String(r.shift_id),
+      eventType: String(r.event_type),
+      runId: r.run_id === null ? null : String(r.run_id),
+      findingId: r.finding_id === null ? null : String(r.finding_id),
+      detail: String(r.detail),
+      metadataJson: r.metadata_json === null ? null : String(r.metadata_json),
+      createdAt: String(r.created_at),
+    }));
+  }
+
+  saveFlakyDiagnosis(record: FlakyDiagnosisRecord): void {
+    this.withImmediateTx(() => {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO flaky_diagnoses
+           (diagnosis_id, run_id, suite_file, base_commit, classification, root_cause_location, repair_eligible, diagnosis_only, payload_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          record.diagnosisId,
+          record.runId,
+          record.suiteFile,
+          record.baseCommit,
+          record.classification,
+          record.rootCauseLocation,
+          record.repairEligible ? 1 : 0,
+          record.diagnosisOnly ? 1 : 0,
+          JSON.stringify(record),
+          record.createdAt,
+        );
+    });
+  }
+
+  listFlakyDiagnoses(): FlakyDiagnosisRecord[] {
+    const rows = this.db
+      .prepare('SELECT payload_json FROM flaky_diagnoses ORDER BY created_at DESC')
+      .all() as { payload_json: string }[];
+    return rows.map((r) => JSON.parse(r.payload_json) as FlakyDiagnosisRecord);
+  }
+
+  // --- Drift lane ---
+
+  /**
+   * Atomically records a drift outcome and advances the per-PR cursor. Idempotent on
+   * (pr, pr head, upstream commit): an existing row is returned unchanged.
+   */
+  recordDriftOutcome(record: DriftOutcomeRecord): { record: DriftOutcomeRecord; inserted: boolean } {
+    if (record.claimsBehavioralReplay && record.evidenceKind !== 'behavioral_replay') {
+      throw new Error(
+        `Drift record for evidence kind ${record.evidenceKind} must not claim behavioral replay.`,
+      );
+    }
+    return this.withImmediateTx(() => {
+      const res = this.db
+        .prepare(
+          `INSERT OR IGNORE INTO drift_outcomes
+           (pr_id, pr_head, upstream_commit, outcome, evidence_kind, payload_json, checked_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          record.prId,
+          record.prHead,
+          record.upstreamCommit,
+          record.outcome,
+          record.evidenceKind,
+          JSON.stringify(record),
+          record.checkedAt,
+        );
+      this.db
+        .prepare(
+          `INSERT INTO drift_cursors (pr_id, pr_head, last_commit, updated_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(pr_id, pr_head) DO UPDATE SET last_commit = excluded.last_commit, updated_at = excluded.updated_at`,
+        )
+        .run(record.prId, record.prHead, record.upstreamCommit, record.checkedAt);
+      const existing = this.getDriftOutcome(record.prId, record.prHead, record.upstreamCommit);
+      return { record: existing ?? record, inserted: Number(res.changes) > 0 };
+    });
+  }
+
+  getDriftOutcome(prId: string, prHead: string, upstreamCommit: string): DriftOutcomeRecord | null {
+    const row = this.db
+      .prepare(
+        'SELECT payload_json FROM drift_outcomes WHERE pr_id = ? AND pr_head = ? AND upstream_commit = ?',
+      )
+      .get(prId, prHead, upstreamCommit) as { payload_json: string } | undefined;
+    return row ? (JSON.parse(row.payload_json) as DriftOutcomeRecord) : null;
+  }
+
+  listDriftOutcomes(prId?: string): DriftOutcomeRecord[] {
+    const rows = (
+      prId === undefined
+        ? this.db.prepare('SELECT payload_json FROM drift_outcomes ORDER BY rowid ASC').all()
+        : this.db
+            .prepare('SELECT payload_json FROM drift_outcomes WHERE pr_id = ? ORDER BY rowid ASC')
+            .all(prId)
+    ) as { payload_json: string }[];
+    return rows.map((r) => JSON.parse(r.payload_json) as DriftOutcomeRecord);
+  }
+
+  getDriftCursor(prId: string, prHead: string): DriftCursorRecord | null {
+    const row = this.db
+      .prepare('SELECT * FROM drift_cursors WHERE pr_id = ? AND pr_head = ?')
+      .get(prId, prHead) as Record<string, unknown> | undefined;
+    return row
+      ? {
+          prId: String(row.pr_id),
+          prHead: String(row.pr_head),
+          lastCommit: String(row.last_commit),
+          updatedAt: String(row.updated_at),
+        }
+      : null;
   }
 
   close(): void {

@@ -1,0 +1,2196 @@
+{
+  "trialId": "trial-20261222-1h",
+  "exportedAt": "2026-12-21T23:00:25.118Z",
+  "shiftRuns": [
+    {
+      "shift_id": "shift_20261221215915_dfc65d",
+      "repo_root": "<redacted-local-umami-reference>",
+      "state_dir": "<redacted-local-state-dir>",
+      "status": "completed",
+      "stop_reason": "Only 10s left in shift window (below minimum launch window 60s).",
+      "started_at": "2026-12-21T21:59:15.554Z",
+      "deadline_at": "2026-12-21T22:59:15.554Z",
+      "ended_at": "2026-12-21T22:59:06.015Z",
+      "duration_ms": 3600000,
+      "budget_cap_usd": 3,
+      "per_session_cap_usd": 0.35,
+      "pacing_waits_count": 0,
+      "total_pacing_wait_ms": 0,
+      "provider_cap_count": 0,
+      "last_provider_cap_reason": null,
+      "last_provider_cap_at": null,
+      "tasks_attempted": 21,
+      "tasks_verified": 16,
+      "tasks_rejected": 5,
+      "tasks_reused_pr": 1,
+      "resume_count": 1,
+      "updated_at": "2026-12-21T22:59:06.015Z"
+    }
+  ],
+  "heartbeats": {
+    "totalCount": 257,
+    "first": {
+      "id": 1,
+      "shift_id": "shift_20261221215915_dfc65d",
+      "pid": 6920,
+      "status": "running",
+      "phase": "starting",
+      "active_run_id": null,
+      "active_finding_id": null,
+      "committed_usd": 0,
+      "remaining_usd": 3,
+      "paced_allowance_usd": 0.350011,
+      "next_launch_at": "2026-12-21T21:59:15.568Z",
+      "detail": "Shift started",
+      "heartbeat_at": "2026-12-21T21:59:15.569Z"
+    },
+    "last": {
+      "id": 257,
+      "shift_id": "shift_20261221215915_dfc65d",
+      "pid": 14768,
+      "status": "completed",
+      "phase": "completed",
+      "active_run_id": null,
+      "active_finding_id": null,
+      "committed_usd": 1.433533,
+      "remaining_usd": 1.566467,
+      "paced_allowance_usd": 3,
+      "next_launch_at": null,
+      "detail": "Only 10s left in shift window (below minimum launch window 60s).",
+      "heartbeat_at": "2026-12-21T22:59:09.646Z"
+    }
+  },
+  "counts": {
+    "taskStatesTotal": 20,
+    "completed": 16,
+    "quarantined": 3,
+    "reusedExistingPr": 1,
+    "prPublications": 16,
+    "commitReceipts": 16,
+    "repairAttemptsRecorded": 21,
+    "openWorkerLeasesAfterFinish": 0,
+    "totalWorkerLeasesRecorded": 157
+  },
+  "taskStates": [
+    {
+      "finding_key": "typescript:S7767::src/lib/format.ts::parseTime::5",
+      "finding_id": "sonar_typescript_s7767__src_lib_format_ts__parsetime__",
+      "rule_id": "typescript:S7767",
+      "file": "src/lib/format.ts",
+      "symbol": "parseTime",
+      "status": "reused_existing_pr",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s7767-format-parsetime-bf6b5650",
+      "pr_number": 1,
+      "pr_url": "https://github.com/solnikhil/umami/pull/1",
+      "branch_name": "nightwatch/umami-sonar-s7767-m2",
+      "updated_at": "2026-12-21T21:59:18.480Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/lib/api-url.ts::trimTrailingSlash::9",
+      "finding_id": "sonar_typescript_s8786__src_lib_api_url_ts__trimtraili",
+      "rule_id": "typescript:S8786",
+      "file": "src/lib/api-url.ts",
+      "symbol": "trimTrailingSlash",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+      "pr_number": 2,
+      "pr_url": "https://github.com/solnikhil/umami/pull/2",
+      "branch_name": "nightwatch/crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+      "updated_at": "2026-12-21T22:01:49.885Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/lib/charts.ts::renderDateLabels::17",
+      "finding_id": "sonar_typescript_s8786__src_lib_charts_ts__renderdatel",
+      "rule_id": "typescript:S8786",
+      "file": "src/lib/charts.ts",
+      "symbol": "renderDateLabels",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-charts-renderdatelabels-428a8f5a",
+      "pr_number": 3,
+      "pr_url": "https://github.com/solnikhil/umami/pull/3",
+      "branch_name": "nightwatch/crew-s8786-charts-renderdatelabels-428a8f5a",
+      "updated_at": "2026-12-21T22:05:29.821Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/lib/match-configured-path.ts::normalizeBasePath::14",
+      "finding_id": "sonar_typescript_s8786__src_lib_match_configured_path_",
+      "rule_id": "typescript:S8786",
+      "file": "src/lib/match-configured-path.ts",
+      "symbol": "normalizeBasePath",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-match-configured-pat-normalizebasepath-a1308c20",
+      "pr_number": 4,
+      "pr_url": "https://github.com/solnikhil/umami/pull/4",
+      "branch_name": "nightwatch/crew-s8786-match-configured-pat-normalizebasepath-a1308c20",
+      "updated_at": "2026-12-21T22:08:06.501Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/lib/params.ts::filtersObjectToArray::79",
+      "finding_id": "sonar_typescript_s8786__src_lib_params_ts__filtersobje",
+      "rule_id": "typescript:S8786",
+      "file": "src/lib/params.ts",
+      "symbol": "filtersObjectToArray",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-params-filtersobjecttoarray-f016ed8f",
+      "pr_number": 5,
+      "pr_url": "https://github.com/solnikhil/umami/pull/5",
+      "branch_name": "nightwatch/crew-s8786-params-filtersobjecttoarray-f016ed8f",
+      "updated_at": "2026-12-21T22:10:56.329Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/lib/share.ts::excludeShareFilterParam::17",
+      "finding_id": "sonar_typescript_s8786__src_lib_share_ts__excludeshare",
+      "rule_id": "typescript:S8786",
+      "file": "src/lib/share.ts",
+      "symbol": "excludeShareFilterParam",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-share-excludesharefilterpa-74947e63",
+      "pr_number": 6,
+      "pr_url": "https://github.com/solnikhil/umami/pull/6",
+      "branch_name": "nightwatch/crew-s8786-share-excludesharefilterpa-74947e63",
+      "updated_at": "2026-12-21T22:16:25.424Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/lib/params.ts::parsePropertyFilters::155",
+      "finding_id": "sonar_typescript_s8786__src_lib_params_ts__parseproper",
+      "rule_id": "typescript:S8786",
+      "file": "src/lib/params.ts",
+      "symbol": "parsePropertyFilters",
+      "status": "completed",
+      "failure_count": 1,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-params-parsepropertyfilters-14c3acf5",
+      "pr_number": 7,
+      "pr_url": "https://github.com/solnikhil/umami/pull/7",
+      "branch_name": "nightwatch/crew-s8786-params-parsepropertyfilters-14c3acf5",
+      "updated_at": "2026-12-21T22:18:54.963Z"
+    },
+    {
+      "finding_key": "typescript:S7773::src/lib/colors.ts::hex2RGB::30",
+      "finding_id": "sonar_typescript_s7773__src_lib_colors_ts__hex2rgb__30",
+      "rule_id": "typescript:S7773",
+      "file": "src/lib/colors.ts",
+      "symbol": "hex2RGB",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s7773-colors-hex2rgb-88428db1",
+      "pr_number": 8,
+      "pr_url": "https://github.com/solnikhil/umami/pull/8",
+      "branch_name": "nightwatch/crew-s7773-colors-hex2rgb-88428db1",
+      "updated_at": "2026-12-21T22:21:31.325Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/app/mcp/route.ts::<module>::29",
+      "finding_id": "sonar_typescript_s8786__src_app_mcp_route_ts___module_",
+      "rule_id": "typescript:S8786",
+      "file": "src/app/mcp/route.ts",
+      "symbol": "<module>",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-route-mod-2d890dfa",
+      "pr_number": 9,
+      "pr_url": "https://github.com/solnikhil/umami/pull/9",
+      "branch_name": "nightwatch/crew-s8786-route-mod-2d890dfa",
+      "updated_at": "2026-12-21T22:25:36.391Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/lib/prisma.ts::parseFilters::311",
+      "finding_id": "sonar_typescript_s8786__src_lib_prisma_ts__parsefilter",
+      "rule_id": "typescript:S8786",
+      "file": "src/lib/prisma.ts",
+      "symbol": "parseFilters",
+      "status": "quarantined",
+      "failure_count": 1,
+      "consecutive_failures": 1,
+      "last_error": "replay verdict: not_reproduced_on_base",
+      "last_failure_category": "not_reproduced_on_base",
+      "next_eligible_at": null,
+      "quarantined_at": "2026-12-21T22:27:40.989Z",
+      "quarantine_reason": "replay verdict: not_reproduced_on_base",
+      "last_run_id": "crew-s8786-prisma-parsefilters-6a569025",
+      "pr_number": null,
+      "pr_url": null,
+      "branch_name": "nightwatch/crew-s8786-prisma-parsefilters-6a569025",
+      "updated_at": "2026-12-21T22:27:40.989Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/lib/request.ts::parseRequest::46",
+      "finding_id": "sonar_typescript_s8786__src_lib_request_ts__parsereque",
+      "rule_id": "typescript:S8786",
+      "file": "src/lib/request.ts",
+      "symbol": "parseRequest",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-request-parserequest-c214f74f",
+      "pr_number": 10,
+      "pr_url": "https://github.com/solnikhil/umami/pull/10",
+      "branch_name": "nightwatch/crew-s8786-request-parserequest-c214f74f",
+      "updated_at": "2026-12-21T22:32:09.334Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/lib/request.ts::getRequestFilters::118",
+      "finding_id": "sonar_typescript_s8786__src_lib_request_ts__getrequest",
+      "rule_id": "typescript:S8786",
+      "file": "src/lib/request.ts",
+      "symbol": "getRequestFilters",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-request-getrequestfilters-05746917",
+      "pr_number": 11,
+      "pr_url": "https://github.com/solnikhil/umami/pull/11",
+      "branch_name": "nightwatch/crew-s8786-request-getrequestfilters-05746917",
+      "updated_at": "2026-12-21T22:36:00.416Z"
+    },
+    {
+      "finding_key": "typescript:S8786::packages/api-client/src/http.ts::trimSlashes::11",
+      "finding_id": "sonar_typescript_s8786__packages_api_client_src_http_t",
+      "rule_id": "typescript:S8786",
+      "file": "packages/api-client/src/http.ts",
+      "symbol": "trimSlashes",
+      "status": "quarantined",
+      "failure_count": 1,
+      "consecutive_failures": 1,
+      "last_error": "replay verdict: not_reproduced_on_base",
+      "last_failure_category": "not_reproduced_on_base",
+      "next_eligible_at": null,
+      "quarantined_at": "2026-12-21T22:37:31.446Z",
+      "quarantine_reason": "replay verdict: not_reproduced_on_base",
+      "last_run_id": "crew-s8786-http-trimslashes-460234d5",
+      "pr_number": null,
+      "pr_url": null,
+      "branch_name": "nightwatch/crew-s8786-http-trimslashes-460234d5",
+      "updated_at": "2026-12-21T22:37:31.446Z"
+    },
+    {
+      "finding_key": "typescript:S8786::packages/api-client/src/http.ts::buildPath::23",
+      "finding_id": "sonar_typescript_s8786__packages_api_client_src_http_t",
+      "rule_id": "typescript:S8786",
+      "file": "packages/api-client/src/http.ts",
+      "symbol": "buildPath",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-http-buildpath-f7b1b364",
+      "pr_number": 12,
+      "pr_url": "https://github.com/solnikhil/umami/pull/12",
+      "branch_name": "nightwatch/crew-s8786-http-buildpath-f7b1b364",
+      "updated_at": "2026-12-21T22:40:47.107Z"
+    },
+    {
+      "finding_key": "typescript:S8786::packages/mcp/src/stdio.ts::trimSlashes::15",
+      "finding_id": "sonar_typescript_s8786__packages_mcp_src_stdio_ts__tri",
+      "rule_id": "typescript:S8786",
+      "file": "packages/mcp/src/stdio.ts",
+      "symbol": "trimSlashes",
+      "status": "quarantined",
+      "failure_count": 1,
+      "consecutive_failures": 1,
+      "last_error": "replay verdict: not_reproduced_on_base",
+      "last_failure_category": "not_reproduced_on_base",
+      "next_eligible_at": null,
+      "quarantined_at": "2026-12-21T22:41:58.300Z",
+      "quarantine_reason": "replay verdict: not_reproduced_on_base",
+      "last_run_id": "crew-s8786-stdio-trimslashes-c7dadd5e",
+      "pr_number": null,
+      "pr_url": null,
+      "branch_name": "nightwatch/crew-s8786-stdio-trimslashes-c7dadd5e",
+      "updated_at": "2026-12-21T22:41:58.300Z"
+    },
+    {
+      "finding_key": "typescript:S7773::src/lib/data.ts::getStringValue::46",
+      "finding_id": "sonar_typescript_s7773__src_lib_data_ts__getstringvalu",
+      "rule_id": "typescript:S7773",
+      "file": "src/lib/data.ts",
+      "symbol": "getStringValue",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s7773-data-getstringvalue-8ef463d6",
+      "pr_number": 13,
+      "pr_url": "https://github.com/solnikhil/umami/pull/13",
+      "branch_name": "nightwatch/crew-s7773-data-getstringvalue-8ef463d6",
+      "updated_at": "2026-12-21T22:46:07.424Z"
+    },
+    {
+      "finding_key": "typescript:S8786::src/components/hooks/useFilters.ts::useFilters::65",
+      "finding_id": "sonar_typescript_s8786__src_components_hooks_usefilter",
+      "rule_id": "typescript:S8786",
+      "file": "src/components/hooks/useFilters.ts",
+      "symbol": "useFilters",
+      "status": "completed",
+      "failure_count": 1,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s8786-usefilters-usefilters-09c1dbbf",
+      "pr_number": 14,
+      "pr_url": "https://github.com/solnikhil/umami/pull/14",
+      "branch_name": "nightwatch/crew-s8786-usefilters-usefilters-09c1dbbf",
+      "updated_at": "2026-12-21T22:49:14.209Z"
+    },
+    {
+      "finding_key": "typescript:S7773::src/lib/clickhouse.ts::getPropertyFilterQuery::333",
+      "finding_id": "sonar_typescript_s7773__src_lib_clickhouse_ts__getprop",
+      "rule_id": "typescript:S7773",
+      "file": "src/lib/clickhouse.ts",
+      "symbol": "getPropertyFilterQuery",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c",
+      "pr_number": 15,
+      "pr_url": "https://github.com/solnikhil/umami/pull/15",
+      "branch_name": "nightwatch/crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c",
+      "updated_at": "2026-12-21T22:52:32.649Z"
+    },
+    {
+      "finding_key": "typescript:S7773::src/lib/clickhouse.ts::getEventPropertyFilterQuery::454",
+      "finding_id": "sonar_typescript_s7773__src_lib_clickhouse_ts__geteven",
+      "rule_id": "typescript:S7773",
+      "file": "src/lib/clickhouse.ts",
+      "symbol": "getEventPropertyFilterQuery",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b",
+      "pr_number": 16,
+      "pr_url": "https://github.com/solnikhil/umami/pull/16",
+      "branch_name": "nightwatch/crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b",
+      "updated_at": "2026-12-21T22:55:40.818Z"
+    },
+    {
+      "finding_key": "typescript:S7773::src/lib/clickhouse.ts::getSessionPropertyFilterQuery::577",
+      "finding_id": "sonar_typescript_s7773__src_lib_clickhouse_ts__getsess",
+      "rule_id": "typescript:S7773",
+      "file": "src/lib/clickhouse.ts",
+      "symbol": "getSessionPropertyFilterQuery",
+      "status": "completed",
+      "failure_count": 0,
+      "consecutive_failures": 0,
+      "last_error": null,
+      "last_failure_category": null,
+      "next_eligible_at": null,
+      "quarantined_at": null,
+      "quarantine_reason": null,
+      "last_run_id": "crew-s7773-clickhouse-getsessionpropertyfi-7139c21b",
+      "pr_number": 17,
+      "pr_url": "https://github.com/solnikhil/umami/pull/17",
+      "branch_name": "nightwatch/crew-s7773-clickhouse-getsessionpropertyfi-7139c21b",
+      "updated_at": "2026-12-21T22:59:06.012Z"
+    }
+  ],
+  "prPublications": [
+    {
+      "idempotency_key": "c18ef58163b90839263ad65303328c80019e8f63b23aa7328e04eb96237860a4",
+      "run_id": "crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+      "finding_id": "sonar_typescript_s8786__src_lib_api_url_ts__trimtraili",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "bc0e5c3d5a6712937bb7e262ec5add2bfb9052e3",
+      "branch_name": "nightwatch/crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(api-url): resolve typescript:S8786 in trimTrailingSlash",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 2,
+      "pr_url": "https://github.com/solnikhil/umami/pull/2",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:01:04.423Z"
+    },
+    {
+      "idempotency_key": "911421be1ab29e3a2e7d87d783139c623452356a981f8041d248584f715042ac",
+      "run_id": "crew-s8786-charts-renderdatelabels-428a8f5a",
+      "finding_id": "sonar_typescript_s8786__src_lib_charts_ts__renderdatel",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "6b3b24863c224b265327b4ff44140b85995d2bac",
+      "branch_name": "nightwatch/crew-s8786-charts-renderdatelabels-428a8f5a",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(charts): resolve typescript:S8786 in renderDateLabels",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 3,
+      "pr_url": "https://github.com/solnikhil/umami/pull/3",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:04:42.824Z"
+    },
+    {
+      "idempotency_key": "758ef275f6d67132656dbfa4eda5fee1e7d9245c34a3f4e0a6d44d4ebd9b77b0",
+      "run_id": "crew-s8786-match-configured-pat-normalizebasepath-a1308c20",
+      "finding_id": "sonar_typescript_s8786__src_lib_match_configured_path_",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "1de043d9ec4bff2c5cc37b127d504367152c735a",
+      "branch_name": "nightwatch/crew-s8786-match-configured-pat-normalizebasepath-a1308c20",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(match-configured-path): resolve typescript:S8786 in normalizeBasePath",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 4,
+      "pr_url": "https://github.com/solnikhil/umami/pull/4",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:07:21.421Z"
+    },
+    {
+      "idempotency_key": "9bde0feed0a779767d83ba3a567029db4e91481371dd1036e1c91969da4d60bc",
+      "run_id": "crew-s8786-params-filtersobjecttoarray-f016ed8f",
+      "finding_id": "sonar_typescript_s8786__src_lib_params_ts__filtersobje",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "f1d139eb0373960bb4c3d06cd0353a398339b83c",
+      "branch_name": "nightwatch/crew-s8786-params-filtersobjecttoarray-f016ed8f",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(params): resolve typescript:S8786 in filtersObjectToArray",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 5,
+      "pr_url": "https://github.com/solnikhil/umami/pull/5",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:09:50.171Z"
+    },
+    {
+      "idempotency_key": "5fe3a1c257933ab1e2b40c0c5eb0525ba0281234c2f0f6137f8c2f99dd113cf6",
+      "run_id": "crew-s8786-share-excludesharefilterpa-74947e63",
+      "finding_id": "sonar_typescript_s8786__src_lib_share_ts__excludeshare",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "ff8187ae0bb35d024dc7028641f52ed155f00606",
+      "branch_name": "nightwatch/crew-s8786-share-excludesharefilterpa-74947e63",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(share): resolve typescript:S8786 in excludeShareFilterParam",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 6,
+      "pr_url": "https://github.com/solnikhil/umami/pull/6",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:15:38.434Z"
+    },
+    {
+      "idempotency_key": "38717a9d8302f1eba0aa5bbbced413aa136ba71e7603fa2bbe45c6333eb58556",
+      "run_id": "crew-s8786-params-parsepropertyfilters-14c3acf5",
+      "finding_id": "sonar_typescript_s8786__src_lib_params_ts__parseproper",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "d28bfa3d418710c31e7e7fde30f5640bebf10ea1",
+      "branch_name": "nightwatch/crew-s8786-params-parsepropertyfilters-14c3acf5",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(params): resolve typescript:S8786 in parsePropertyFilters",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 7,
+      "pr_url": "https://github.com/solnikhil/umami/pull/7",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:18:09.233Z"
+    },
+    {
+      "idempotency_key": "8428cce8170ac16332dd868bf10cd391c02eca301f4dda87316c7d48f5c0349c",
+      "run_id": "crew-s7773-colors-hex2rgb-88428db1",
+      "finding_id": "sonar_typescript_s7773__src_lib_colors_ts__hex2rgb__30",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "93a5652c783fff2839b0dced444eea29fc8e5c31",
+      "branch_name": "nightwatch/crew-s7773-colors-hex2rgb-88428db1",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(colors): resolve typescript:S7773 in hex2RGB",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 8,
+      "pr_url": "https://github.com/solnikhil/umami/pull/8",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:20:27.128Z"
+    },
+    {
+      "idempotency_key": "3bc1eab2549dd140c86b4946cc2ed26cddc75533700fc3899e2e45375ab101b9",
+      "run_id": "crew-s8786-route-mod-2d890dfa",
+      "finding_id": "sonar_typescript_s8786__src_app_mcp_route_ts___module_",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "2bdecc72707fc887fff40f6e901abef1ea3f2aeb",
+      "branch_name": "nightwatch/crew-s8786-route-mod-2d890dfa",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(route): resolve typescript:S8786 in <module>",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 9,
+      "pr_url": "https://github.com/solnikhil/umami/pull/9",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:24:49.293Z"
+    },
+    {
+      "idempotency_key": "6c48fac05ad200d3e53fa7a9b35642e96730f2112c2b8c259be44e284a6cbed0",
+      "run_id": "crew-s8786-request-parserequest-c214f74f",
+      "finding_id": "sonar_typescript_s8786__src_lib_request_ts__parsereque",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "fdc4129ff501a5dc0a11eb5b72243922264d0931",
+      "branch_name": "nightwatch/crew-s8786-request-parserequest-c214f74f",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(request): resolve typescript:S8786 in parseRequest",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 10,
+      "pr_url": "https://github.com/solnikhil/umami/pull/10",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:31:23.843Z"
+    },
+    {
+      "idempotency_key": "a77ea57e55fd4013957d421fb681a9c9875ca91fbdc94b56d86735262a8e39f6",
+      "run_id": "crew-s8786-request-getrequestfilters-05746917",
+      "finding_id": "sonar_typescript_s8786__src_lib_request_ts__getrequest",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "744105f9ae3fb731524155008c28e2e525dfcc97",
+      "branch_name": "nightwatch/crew-s8786-request-getrequestfilters-05746917",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(request): resolve typescript:S8786 in getRequestFilters",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 11,
+      "pr_url": "https://github.com/solnikhil/umami/pull/11",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:35:15.041Z"
+    },
+    {
+      "idempotency_key": "b0eac3491e3425dd193f371888d865796a93961dc9ba430c5874da875ce73616",
+      "run_id": "crew-s8786-http-buildpath-f7b1b364",
+      "finding_id": "sonar_typescript_s8786__packages_api_client_src_http_t",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "0518a4ffa5c8844962358ad86dd92bd3897e617a",
+      "branch_name": "nightwatch/crew-s8786-http-buildpath-f7b1b364",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(http): resolve typescript:S8786 in buildPath",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 12,
+      "pr_url": "https://github.com/solnikhil/umami/pull/12",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:40:01.442Z"
+    },
+    {
+      "idempotency_key": "76907e3ce767c29849d1d3435585bd675bd5b0abe7af7569c8430fb7a1d873d5",
+      "run_id": "crew-s7773-data-getstringvalue-8ef463d6",
+      "finding_id": "sonar_typescript_s7773__src_lib_data_ts__getstringvalu",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "d5a688a97d4af8f7870c3a08e591875b602bfa08",
+      "branch_name": "nightwatch/crew-s7773-data-getstringvalue-8ef463d6",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(data): resolve typescript:S7773 in getStringValue",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 13,
+      "pr_url": "https://github.com/solnikhil/umami/pull/13",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:45:03.269Z"
+    },
+    {
+      "idempotency_key": "59b7ad5ac6ec7b5cab51ccbbf0630e70323399f3f8434ba8e971f15b3360ca6c",
+      "run_id": "crew-s8786-usefilters-usefilters-09c1dbbf",
+      "finding_id": "sonar_typescript_s8786__src_components_hooks_usefilter",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "95164d1bd4a3de893e8324025122d1165f56020d",
+      "branch_name": "nightwatch/crew-s8786-usefilters-usefilters-09c1dbbf",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(useFilters): resolve typescript:S8786 in useFilters",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 14,
+      "pr_url": "https://github.com/solnikhil/umami/pull/14",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:48:28.235Z"
+    },
+    {
+      "idempotency_key": "c4f7f0a0054871914ab777a6a6f420c0afaa2b0c9f11871c74234b36ab5a2159",
+      "run_id": "crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c",
+      "finding_id": "sonar_typescript_s7773__src_lib_clickhouse_ts__getprop",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "8fc8dd3f0facf4581bc07d37a825005eb14eca84",
+      "branch_name": "nightwatch/crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(clickhouse): resolve typescript:S7773 in getPropertyFilterQuery",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 15,
+      "pr_url": "https://github.com/solnikhil/umami/pull/15",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:51:27.920Z"
+    },
+    {
+      "idempotency_key": "c8c40334086a79167a0ae3c3221d1c6874b8dd3455b5a4e1009916aaf5f35598",
+      "run_id": "crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b",
+      "finding_id": "sonar_typescript_s7773__src_lib_clickhouse_ts__geteven",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "546e9216848bb97a33ba3591a10043eb47264d2f",
+      "branch_name": "nightwatch/crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(clickhouse): resolve typescript:S7773 in getEventPropertyFilterQuery",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 16,
+      "pr_url": "https://github.com/solnikhil/umami/pull/16",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:54:55.468Z"
+    },
+    {
+      "idempotency_key": "ea20c6a1b74aa972957344147dd936e36c3227ace0e7bdd719c43e332cd56bdc",
+      "run_id": "crew-s7773-clickhouse-getsessionpropertyfi-7139c21b",
+      "finding_id": "sonar_typescript_s7773__src_lib_clickhouse_ts__getsess",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "bd1c650e87408d741f3b621696162792a8dca7b7",
+      "branch_name": "nightwatch/crew-s7773-clickhouse-getsessionpropertyfi-7139c21b",
+      "pr_state": "draft",
+      "sonar_status": "passed",
+      "title": "[Nightwatch] fix(clickhouse): resolve typescript:S7773 in getSessionPropertyFilterQuery",
+      "publish_mode": "github_draft_pr",
+      "pr_number": 17,
+      "pr_url": "https://github.com/solnikhil/umami/pull/17",
+      "repo_full_name": "solnikhil/umami",
+      "reconciled": 0,
+      "created_at": "2026-12-21T22:57:59.486Z"
+    }
+  ],
+  "commitReceipts": [
+    {
+      "receipt_id": "rcpt_149dc0d871f24a43",
+      "run_id": "crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "bc0e5c3d5a6712937bb7e262ec5add2bfb9052e3",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "5109a00c5c5cbe23c151c011b56f2146d16b5b4b45b98b0c64b307936a3e18ba",
+      "issued_at": "2026-12-21T22:01:49.744Z"
+    },
+    {
+      "receipt_id": "rcpt_eb7cfb86dec10c88",
+      "run_id": "crew-s8786-charts-renderdatelabels-428a8f5a",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "6b3b24863c224b265327b4ff44140b85995d2bac",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "428aac06415e2adc49288e23686adc5d4fd1a182386684bde827efc56413538f",
+      "issued_at": "2026-12-21T22:05:29.731Z"
+    },
+    {
+      "receipt_id": "rcpt_b1f5d9d5ee8ecc53",
+      "run_id": "crew-s8786-match-configured-pat-normalizebasepath-a1308c20",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "1de043d9ec4bff2c5cc37b127d504367152c735a",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "d2b93551fc9cd3a278c92cd535c1c35b967560d67b732c0095f4257f62b984bd",
+      "issued_at": "2026-12-21T22:08:06.400Z"
+    },
+    {
+      "receipt_id": "rcpt_97f29d5e395d9dda",
+      "run_id": "crew-s8786-params-filtersobjecttoarray-f016ed8f",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "f1d139eb0373960bb4c3d06cd0353a398339b83c",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "b07a30c9505927acc67ff970790d51d326ae82a43b92182f72fd04559efc7208",
+      "issued_at": "2026-12-21T22:10:56.219Z"
+    },
+    {
+      "receipt_id": "rcpt_dff829698966aa76",
+      "run_id": "crew-s8786-share-excludesharefilterpa-74947e63",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "ff8187ae0bb35d024dc7028641f52ed155f00606",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "39084dd64e36e7851359e7e6933cd013349cb8a4a5990a11825b7c82d7090515",
+      "issued_at": "2026-12-21T22:16:25.298Z"
+    },
+    {
+      "receipt_id": "rcpt_67943e00c1926da6",
+      "run_id": "crew-s8786-params-parsepropertyfilters-14c3acf5",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "d28bfa3d418710c31e7e7fde30f5640bebf10ea1",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "1e9f21ed6332f8de9648b8a19daa4a2020e93ab0067ffe34f210ad89d6652358",
+      "issued_at": "2026-12-21T22:18:54.873Z"
+    },
+    {
+      "receipt_id": "rcpt_bdd10910ed5ef074",
+      "run_id": "crew-s7773-colors-hex2rgb-88428db1",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "93a5652c783fff2839b0dced444eea29fc8e5c31",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "629d1bfb817644c4ffdc4bcbb29752619e82406d95e390a81886af34507c1edc",
+      "issued_at": "2026-12-21T22:21:31.208Z"
+    },
+    {
+      "receipt_id": "rcpt_fc02a0f618c52718",
+      "run_id": "crew-s8786-route-mod-2d890dfa",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "2bdecc72707fc887fff40f6e901abef1ea3f2aeb",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "5d921f7d325f7921f7cbf97b6118d1e2f488eba767bcd2198cad4ac7051cdc79",
+      "issued_at": "2026-12-21T22:25:36.283Z"
+    },
+    {
+      "receipt_id": "rcpt_8819422b1f3155a9",
+      "run_id": "crew-s8786-request-parserequest-c214f74f",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "fdc4129ff501a5dc0a11eb5b72243922264d0931",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "2adbddc3638b0bae68352aba08dcf213f0a80c719a3d6fd21b6bea8e81c49165",
+      "issued_at": "2026-12-21T22:32:09.221Z"
+    },
+    {
+      "receipt_id": "rcpt_833bf13455be305f",
+      "run_id": "crew-s8786-request-getrequestfilters-05746917",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "744105f9ae3fb731524155008c28e2e525dfcc97",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "29a9d726052876377af0056b38b5a8c0595dfbfdde9da23e0b18f6fe2a6b8b58",
+      "issued_at": "2026-12-21T22:36:00.305Z"
+    },
+    {
+      "receipt_id": "rcpt_08fdce7b5b7f750d",
+      "run_id": "crew-s8786-http-buildpath-f7b1b364",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "0518a4ffa5c8844962358ad86dd92bd3897e617a",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "58498546d784de9897986ccff1f851d3f26bb6f7cd660cf9f790ce6c15c78fdb",
+      "issued_at": "2026-12-21T22:40:46.996Z"
+    },
+    {
+      "receipt_id": "rcpt_c557455f81c19506",
+      "run_id": "crew-s7773-data-getstringvalue-8ef463d6",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "d5a688a97d4af8f7870c3a08e591875b602bfa08",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "204299a8c32a6bf0b56b71511e1bc144cb27a59ffd8c05f56028fbb0483921a0",
+      "issued_at": "2026-12-21T22:46:07.308Z"
+    },
+    {
+      "receipt_id": "rcpt_7d1bcfe5b6869763",
+      "run_id": "crew-s8786-usefilters-usefilters-09c1dbbf",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "95164d1bd4a3de893e8324025122d1165f56020d",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "f2c740491a1ceedcf8ba614924eeffb2958ab1013f315f53e850ee34a9a920c3",
+      "issued_at": "2026-12-21T22:49:14.088Z"
+    },
+    {
+      "receipt_id": "rcpt_d83a72c22b2b0dc9",
+      "run_id": "crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "8fc8dd3f0facf4581bc07d37a825005eb14eca84",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "bf7548bd97dde064f4a013f6a58e4750836860c7ffb283a93aa8bdf71ba7f257",
+      "issued_at": "2026-12-21T22:52:32.517Z"
+    },
+    {
+      "receipt_id": "rcpt_ad8a640e8a9c8d47",
+      "run_id": "crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "546e9216848bb97a33ba3591a10043eb47264d2f",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "980baddd4dcf65d677552386f1b17c3e1178e88ca2940b1f5ccffa8059169e01",
+      "issued_at": "2026-12-21T22:55:40.723Z"
+    },
+    {
+      "receipt_id": "rcpt_3f8513207f188eaf",
+      "run_id": "crew-s7773-clickhouse-getsessionpropertyfi-7139c21b",
+      "base_commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "head_commit": "bd1c650e87408d741f3b621696162792a8dca7b7",
+      "verifier_version": "nightwatch-replay/0.1.0",
+      "receipt_digest": "e03ae5ce2e130ed6a5fe74b9afaa3bba388b9f6d316ff8428ecac533fd5f153e",
+      "issued_at": "2026-12-21T22:59:05.905Z"
+    }
+  ],
+  "omegaRuns": [
+    {
+      "omegaRunId": "durable_run_87f4ce0a-38a2-47a7-a8d9-c4c16c34e8ab",
+      "nightwatchRunId": "crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T21:59:18.906Z",
+      "endedAt": "2026-12-21T22:01:49.864Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T21:59:29.952Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T21:59:30.931Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T21:59:35.001Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:00:26.265Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:00:56.481Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:01:04.427Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:01:49.722Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:01:49.770Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:01:49.823Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:01:49.857Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_0eefc823-41b5-47a1-9c53-ca137f899fac",
+      "nightwatchRunId": "crew-s8786-charts-renderdatelabels-428a8f5a",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:01:50.345Z",
+      "endedAt": "2026-12-21T22:05:29.803Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:02:10.905Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:02:11.886Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:02:15.512Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:03:43.222Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:04:31.517Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:04:42.831Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:05:29.704Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:05:29.740Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:05:29.768Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:05:29.798Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_59fbbe80-b530-4028-8237-424a39e092a3",
+      "nightwatchRunId": "crew-s8786-match-configured-pat-normalizebasepath-a1308c20",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:05:30.262Z",
+      "endedAt": "2026-12-21T22:08:06.478Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:05:41.655Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:05:42.681Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:05:46.404Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:06:41.504Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:07:11.512Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:07:21.425Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:08:06.369Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:08:06.412Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:08:06.453Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:08:06.474Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_dd647dec-a4cd-485f-947b-11cda714a17c",
+      "nightwatchRunId": "crew-s8786-params-filtersobjecttoarray-f016ed8f",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:08:06.950Z",
+      "endedAt": "2026-12-21T22:10:56.315Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:08:18.351Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:08:19.385Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:08:23.032Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:09:12.230Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:09:42.327Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:09:50.174Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:10:56.185Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:10:56.239Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:10:56.286Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:10:56.309Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_2e396bdc-4bb2-40ca-982a-428b1c75c975",
+      "nightwatchRunId": "crew-s8786-params-parsepropertyfilters-14c3acf5",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:16:28.428Z",
+      "endedAt": "2026-12-21T22:18:54.949Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:11:08.168Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:11:09.162Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:11:12.875Z"
+        },
+        {
+          "reason": "run:failed",
+          "status": "failed",
+          "createdAt": "2026-12-21T22:12:58.056Z"
+        },
+        {
+          "reason": "requeued:controller_pid_14768_c2e449",
+          "status": "queued",
+          "createdAt": "2026-12-21T22:16:28.378Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:17:31.896Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:18:01.620Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:18:09.241Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:18:54.850Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:18:54.881Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:18:54.923Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:18:54.944Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_f43d83da-b291-49bd-818b-2c8b2177c3aa",
+      "nightwatchRunId": "crew-s8786-share-excludesharefilterpa-74947e63",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:14:16.423Z",
+      "endedAt": "2026-12-21T22:16:25.411Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:13:09.467Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:13:10.427Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:13:14.189Z"
+        },
+        {
+          "reason": "recovered_stale:controller_pid_14768_5e3300",
+          "status": "queued",
+          "createdAt": "2026-12-21T22:14:16.415Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:15:00.284Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:15:30.476Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:15:38.445Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:16:25.276Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:16:25.319Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:16:25.372Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:16:25.405Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_5b6b986a-0151-4830-be6a-60f08229fb39",
+      "nightwatchRunId": "crew-s7773-colors-hex2rgb-88428db1",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:18:55.475Z",
+      "endedAt": "2026-12-21T22:21:31.312Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:19:07.004Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:19:07.986Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:19:11.626Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:19:48.622Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:20:19.246Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:20:27.132Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:21:31.179Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:21:31.224Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:21:31.275Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:21:31.307Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_83e633e6-d841-4830-aeff-53a4fb6fea9e",
+      "nightwatchRunId": "crew-s8786-route-mod-2d890dfa",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:21:31.948Z",
+      "endedAt": "2026-12-21T22:25:36.373Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:21:47.869Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:21:48.885Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:21:52.588Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:22:53.208Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:24:41.527Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:24:49.297Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:25:36.257Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:25:36.292Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:25:36.333Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:25:36.365Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_b2370c3a-f954-4865-91ce-cda40d90fe6a",
+      "nightwatchRunId": "crew-s8786-prisma-parsefilters-6a569025",
+      "status": "failed",
+      "startedAt": "2026-12-21T22:25:36.959Z",
+      "endedAt": "2026-12-21T22:27:40.966Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:25:48.300Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:25:49.393Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:25:53.070Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:27:07.059Z"
+        },
+        {
+          "reason": "run:failed",
+          "status": "failed",
+          "createdAt": "2026-12-21T22:27:40.958Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_43ac0c8e-a845-4c2b-8652-72a9ea3e492b",
+      "nightwatchRunId": "crew-s8786-request-parserequest-c214f74f",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:27:41.631Z",
+      "endedAt": "2026-12-21T22:32:09.312Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:28:02.995Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:28:04.086Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:28:07.803Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:29:27.132Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:31:15.763Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:31:23.847Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:32:09.187Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:32:09.237Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:32:09.281Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:32:09.306Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_59d81e1d-8b7f-4c06-94da-91d9cb15b3e3",
+      "nightwatchRunId": "crew-s8786-request-getrequestfilters-05746917",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:32:09.949Z",
+      "endedAt": "2026-12-21T22:36:00.401Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:32:31.087Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:32:32.106Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:32:35.848Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:33:34.141Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:35:07.210Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:35:15.045Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:36:00.283Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:36:00.315Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:36:00.358Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:36:00.392Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_60427d76-37c7-4296-882f-7ef51134caae",
+      "nightwatchRunId": "crew-s8786-http-trimslashes-460234d5",
+      "status": "failed",
+      "startedAt": "2026-12-21T22:36:00.992Z",
+      "endedAt": "2026-12-21T22:37:31.433Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:36:05.634Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:36:06.616Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:36:10.329Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:37:13.958Z"
+        },
+        {
+          "reason": "run:failed",
+          "status": "failed",
+          "createdAt": "2026-12-21T22:37:31.428Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_2741603a-dcb5-40cf-94a8-345b9cbf0d29",
+      "nightwatchRunId": "crew-s8786-http-buildpath-f7b1b364",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:37:31.977Z",
+      "endedAt": "2026-12-21T22:40:47.092Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:37:36.846Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:37:37.858Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:37:41.536Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:38:41.225Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:39:53.553Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:40:01.448Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:40:46.973Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:40:47.002Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:40:47.049Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:40:47.082Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_3cf92f92-778e-49bd-91b1-56b7e5256752",
+      "nightwatchRunId": "crew-s8786-stdio-trimslashes-c7dadd5e",
+      "status": "failed",
+      "startedAt": "2026-12-21T22:40:47.661Z",
+      "endedAt": "2026-12-21T22:41:58.287Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:40:52.483Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:40:53.538Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:40:57.231Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:41:40.971Z"
+        },
+        {
+          "reason": "run:failed",
+          "status": "failed",
+          "createdAt": "2026-12-21T22:41:58.281Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_b51e01c1-70c4-4778-ab2c-b9cd09340fb1",
+      "nightwatchRunId": "crew-s8786-usefilters-usefilters-09c1dbbf",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:46:07.955Z",
+      "endedAt": "2026-12-21T22:49:14.186Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:42:10.061Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:42:11.102Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:42:14.800Z"
+        },
+        {
+          "reason": "run:failed",
+          "status": "failed",
+          "createdAt": "2026-12-21T22:43:26.639Z"
+        },
+        {
+          "reason": "requeued:controller_pid_14768_ee9494",
+          "status": "queued",
+          "createdAt": "2026-12-21T22:46:07.939Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:47:14.828Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:48:20.557Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:48:28.239Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:49:14.054Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:49:14.101Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:49:14.143Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:49:14.180Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_5a58af61-07c6-4379-b159-45238c04cd60",
+      "nightwatchRunId": "crew-s7773-data-getstringvalue-8ef463d6",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:43:27.218Z",
+      "endedAt": "2026-12-21T22:46:07.413Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:43:38.235Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:43:39.197Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:43:42.956Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:44:25.055Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:44:55.474Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:45:03.272Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:46:07.283Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:46:07.321Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:46:07.366Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:46:07.401Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_8d1155d5-85c3-4033-86f5-99a08be37607",
+      "nightwatchRunId": "crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:49:14.772Z",
+      "endedAt": "2026-12-21T22:52:32.624Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:49:30.840Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:49:31.843Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:49:35.540Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:50:28.205Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:51:19.661Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:51:27.924Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:52:32.500Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:52:32.526Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:52:32.579Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:52:32.617Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_b05c1d7d-afbd-4673-a4be-ec7061befa88",
+      "nightwatchRunId": "crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:52:33.290Z",
+      "endedAt": "2026-12-21T22:55:40.796Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:52:48.933Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:52:49.984Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:52:53.718Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:53:55.564Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:54:47.819Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:54:55.473Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:55:40.705Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:55:40.730Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:55:40.768Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:55:40.791Z"
+        }
+      ]
+    },
+    {
+      "omegaRunId": "durable_run_55435c24-aa51-485e-9c3b-2d53cbb0e3fa",
+      "nightwatchRunId": "crew-s7773-clickhouse-getsessionpropertyfi-7139c21b",
+      "status": "succeeded",
+      "startedAt": "2026-12-21T22:55:41.390Z",
+      "endedAt": "2026-12-21T22:59:05.989Z",
+      "checkpoints": [
+        {
+          "reason": "stage:analyzed",
+          "status": "running",
+          "createdAt": "2026-12-21T22:55:57.070Z"
+        },
+        {
+          "reason": "stage:evidence_frozen",
+          "status": "running",
+          "createdAt": "2026-12-21T22:55:58.118Z"
+        },
+        {
+          "reason": "stage:worktree_prepared",
+          "status": "running",
+          "createdAt": "2026-12-21T22:56:01.900Z"
+        },
+        {
+          "reason": "stage:repaired",
+          "status": "running",
+          "createdAt": "2026-12-21T22:56:58.479Z"
+        },
+        {
+          "reason": "stage:verified",
+          "status": "running",
+          "createdAt": "2026-12-21T22:57:50.394Z"
+        },
+        {
+          "reason": "stage:pr_staged",
+          "status": "running",
+          "createdAt": "2026-12-21T22:57:59.490Z"
+        },
+        {
+          "reason": "stage:sonar_evaluated",
+          "status": "running",
+          "createdAt": "2026-12-21T22:59:05.875Z"
+        },
+        {
+          "reason": "stage:receipt_bound",
+          "status": "running",
+          "createdAt": "2026-12-21T22:59:05.913Z"
+        },
+        {
+          "reason": "stage:report_rendered",
+          "status": "running",
+          "createdAt": "2026-12-21T22:59:05.965Z"
+        },
+        {
+          "reason": "run:completed",
+          "status": "succeeded",
+          "createdAt": "2026-12-21T22:59:05.984Z"
+        }
+      ]
+    }
+  ],
+  "shiftEvents": [
+    {
+      "event_id": "ev_7e30fd9156bd44",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "shift_started",
+      "run_id": null,
+      "finding_id": null,
+      "detail": "Started shift shift_20261221215915_dfc65d for 3600s with $3.00 cap ($0.35/session)",
+      "created_at": "2026-12-21T21:59:15.566Z"
+    },
+    {
+      "event_id": "ev_d06b9016b00f40",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "pr_reused_existing",
+      "run_id": null,
+      "finding_id": "sonar_typescript_s7767__src_lib_format_ts__parsetime__",
+      "detail": "Reused existing open PR #1 (nightwatch/umami-sonar-s7767-m2, match=finding_id) without modifying or duplicating it.",
+      "created_at": "2026-12-21T21:59:18.483Z"
+    },
+    {
+      "event_id": "ev_672ed055e51d45",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s8786-api-url-trimtrailingslash-ab6d22a6",
+      "finding_id": "sonar_typescript_s8786__src_lib_api_url_ts__trimtraili",
+      "detail": "Verified fix (bc0e5c3d5a67), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/2",
+      "created_at": "2026-12-21T22:01:49.887Z"
+    },
+    {
+      "event_id": "ev_3075e49715c741",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s8786-charts-renderdatelabels-428a8f5a",
+      "finding_id": "sonar_typescript_s8786__src_lib_charts_ts__renderdatel",
+      "detail": "Verified fix (6b3b24863c22), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/3",
+      "created_at": "2026-12-21T22:05:29.823Z"
+    },
+    {
+      "event_id": "ev_83aa94b628e04d",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s8786-match-configured-pat-normalizebasepath-a1308c20",
+      "finding_id": "sonar_typescript_s8786__src_lib_match_configured_path_",
+      "detail": "Verified fix (1de043d9ec4b), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/4",
+      "created_at": "2026-12-21T22:08:06.503Z"
+    },
+    {
+      "event_id": "ev_1f8da9a1eccc4d",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s8786-params-filtersobjecttoarray-f016ed8f",
+      "finding_id": "sonar_typescript_s8786__src_lib_params_ts__filtersobje",
+      "detail": "Verified fix (f1d139eb0373), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/5",
+      "created_at": "2026-12-21T22:10:56.331Z"
+    },
+    {
+      "event_id": "ev_51179bfd538f4e",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_backoff",
+      "run_id": "crew-s8786-params-parsepropertyfilters-14c3acf5",
+      "finding_id": "sonar_typescript_s8786__src_lib_params_ts__parseproper",
+      "detail": "Failure 1/2 (repair_failed); backing off 15s",
+      "created_at": "2026-12-21T22:12:58.076Z"
+    },
+    {
+      "event_id": "ev_a08168b339bc40",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "shift_resumed",
+      "run_id": null,
+      "finding_id": null,
+      "detail": "Resumed shift shift_20261221215915_dfc65d (resume #1) with deadline 2026-12-21T22:59:15.554Z",
+      "created_at": "2026-12-21T22:14:15.489Z"
+    },
+    {
+      "event_id": "ev_2d509609f63b49",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "omega_run_resume_start",
+      "run_id": "crew-s8786-share-excludesharefilterpa-74947e63",
+      "finding_id": "sonar_typescript_s8786__src_lib_share_ts__excludeshare",
+      "detail": "Resuming interrupted Omega run crew-s8786-share-excludesharefilterpa-74947e63 (lastCompletedStage=worktree_prepared, repairDone=false)",
+      "created_at": "2026-12-21T22:14:16.364Z"
+    },
+    {
+      "event_id": "ev_9554d7afc5b643",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s8786-params-parsepropertyfilters-14c3acf5",
+      "finding_id": "sonar_typescript_s8786__src_lib_params_ts__parseproper",
+      "detail": "Verified fix (d28bfa3d4187), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/7",
+      "created_at": "2026-12-21T22:18:54.965Z"
+    },
+    {
+      "event_id": "ev_b1b0ee5895c54b",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s7773-colors-hex2rgb-88428db1",
+      "finding_id": "sonar_typescript_s7773__src_lib_colors_ts__hex2rgb__30",
+      "detail": "Verified fix (93a5652c783f), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/8",
+      "created_at": "2026-12-21T22:21:31.327Z"
+    },
+    {
+      "event_id": "ev_af30f49cf7254f",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s8786-route-mod-2d890dfa",
+      "finding_id": "sonar_typescript_s8786__src_app_mcp_route_ts___module_",
+      "detail": "Verified fix (2bdecc72707f), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/9",
+      "created_at": "2026-12-21T22:25:36.394Z"
+    },
+    {
+      "event_id": "ev_63045337ca2a46",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_quarantined",
+      "run_id": "crew-s8786-prisma-parsefilters-6a569025",
+      "finding_id": "sonar_typescript_s8786__src_lib_prisma_ts__parsefilter",
+      "detail": "Quarantined after 1 failure(s) (not_reproduced_on_base): replay verdict: not_reproduced_on_base",
+      "created_at": "2026-12-21T22:27:40.991Z"
+    },
+    {
+      "event_id": "ev_f13f3f19b25348",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s8786-request-parserequest-c214f74f",
+      "finding_id": "sonar_typescript_s8786__src_lib_request_ts__parsereque",
+      "detail": "Verified fix (fdc4129ff501), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/10",
+      "created_at": "2026-12-21T22:32:09.336Z"
+    },
+    {
+      "event_id": "ev_dc95147b090942",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s8786-request-getrequestfilters-05746917",
+      "finding_id": "sonar_typescript_s8786__src_lib_request_ts__getrequest",
+      "detail": "Verified fix (744105f9ae3f), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/11",
+      "created_at": "2026-12-21T22:36:00.418Z"
+    },
+    {
+      "event_id": "ev_6e548613459c43",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_quarantined",
+      "run_id": "crew-s8786-http-trimslashes-460234d5",
+      "finding_id": "sonar_typescript_s8786__packages_api_client_src_http_t",
+      "detail": "Quarantined after 1 failure(s) (not_reproduced_on_base): replay verdict: not_reproduced_on_base",
+      "created_at": "2026-12-21T22:37:31.448Z"
+    },
+    {
+      "event_id": "ev_da04a862880845",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s8786-http-buildpath-f7b1b364",
+      "finding_id": "sonar_typescript_s8786__packages_api_client_src_http_t",
+      "detail": "Verified fix (0518a4ffa5c8), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/12",
+      "created_at": "2026-12-21T22:40:47.109Z"
+    },
+    {
+      "event_id": "ev_b90a4c92990e49",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_quarantined",
+      "run_id": "crew-s8786-stdio-trimslashes-c7dadd5e",
+      "finding_id": "sonar_typescript_s8786__packages_mcp_src_stdio_ts__tri",
+      "detail": "Quarantined after 1 failure(s) (not_reproduced_on_base): replay verdict: not_reproduced_on_base",
+      "created_at": "2026-12-21T22:41:58.303Z"
+    },
+    {
+      "event_id": "ev_f14bf2c1cc4f45",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_backoff",
+      "run_id": "crew-s8786-usefilters-usefilters-09c1dbbf",
+      "finding_id": "sonar_typescript_s8786__src_components_hooks_usefilter",
+      "detail": "Failure 1/2 (repair_failed); backing off 15s",
+      "created_at": "2026-12-21T22:43:26.666Z"
+    },
+    {
+      "event_id": "ev_8c5f768056074e",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s7773-data-getstringvalue-8ef463d6",
+      "finding_id": "sonar_typescript_s7773__src_lib_data_ts__getstringvalu",
+      "detail": "Verified fix (d5a688a97d4a), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/13",
+      "created_at": "2026-12-21T22:46:07.426Z"
+    },
+    {
+      "event_id": "ev_1b224ebf281b44",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s8786-usefilters-usefilters-09c1dbbf",
+      "finding_id": "sonar_typescript_s8786__src_components_hooks_usefilter",
+      "detail": "Verified fix (95164d1bd4a3), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/14",
+      "created_at": "2026-12-21T22:49:14.211Z"
+    },
+    {
+      "event_id": "ev_37e9ace0a3274e",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s7773-clickhouse-getpropertyfilterque-e9c38f2c",
+      "finding_id": "sonar_typescript_s7773__src_lib_clickhouse_ts__getprop",
+      "detail": "Verified fix (8fc8dd3f0fac), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/15",
+      "created_at": "2026-12-21T22:52:32.651Z"
+    },
+    {
+      "event_id": "ev_9f05df08dd6540",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s7773-clickhouse-geteventpropertyfilt-4851ca5b",
+      "finding_id": "sonar_typescript_s7773__src_lib_clickhouse_ts__geteven",
+      "detail": "Verified fix (546e9216848b), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/16",
+      "created_at": "2026-12-21T22:55:40.821Z"
+    },
+    {
+      "event_id": "ev_2b7a80c11feb43",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "task_succeeded",
+      "run_id": "crew-s7773-clickhouse-getsessionpropertyfi-7139c21b",
+      "finding_id": "sonar_typescript_s7773__src_lib_clickhouse_ts__getsess",
+      "detail": "Verified fix (bd1c650e8740), Sonar=passed, PR=https://github.com/solnikhil/umami/pull/17",
+      "created_at": "2026-12-21T22:59:06.013Z"
+    },
+    {
+      "event_id": "ev_b6816ecec3cf41",
+      "shift_id": "shift_20261221215915_dfc65d",
+      "event_type": "shift_finished",
+      "run_id": null,
+      "finding_id": null,
+      "detail": "Shift ended (completed): Only 10s left in shift window (below minimum launch window 60s).",
+      "created_at": "2026-12-21T22:59:09.648Z"
+    }
+  ]
+}

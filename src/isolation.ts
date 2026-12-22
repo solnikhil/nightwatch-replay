@@ -292,3 +292,50 @@ export function redactSecrets(text: string): string {
   }
   return cleaned;
 }
+
+const TIMING_ASSERTION_PATTERNS: readonly { readonly label: string; readonly pattern: RegExp }[] = [
+  { label: 'performance_now', pattern: /\bperformance\s*\.\s*now\s*\(/ },
+  { label: 'performance_mark_or_measure', pattern: /\bperformance\s*\.\s*(?:mark|measure)\s*\(/ },
+  { label: 'perf_hooks_import', pattern: /from\s+['"](?:node:)?perf_hooks['"]/ },
+  { label: 'process_hrtime', pattern: /\bprocess\s*\.\s*hrtime(?:\s*\.\s*bigint)?\s*\(/ },
+  { label: 'date_now', pattern: /\bDate\s*\.\s*now\s*\(/ },
+  { label: 'new_date_gettime', pattern: /\bnew\s+Date\s*\(\s*\)\s*\.\s*(?:getTime|valueOf)\s*\(/ },
+  { label: 'console_time', pattern: /\bconsole\s*\.\s*time(?:End|Log)?\s*\(/ },
+];
+
+export interface TimingAssertionCheckResult {
+  readonly ok: boolean;
+  readonly timingAssertionsDetected: boolean;
+  readonly matches: readonly string[];
+  readonly reason: string | null;
+}
+
+/**
+ * Verifies a PR additive test file is deterministic and contains NO wall-clock
+ * or `performance.now()` timing assertions. Timing checks belong in frozen
+ * controller evidence only and are never committed into PR diffs.
+ */
+export function validatePrAdditiveTestNoTimingAssertions(
+  testSource: string,
+): TimingAssertionCheckResult {
+  const matches: string[] = [];
+  for (const rule of TIMING_ASSERTION_PATTERNS) {
+    if (rule.pattern.test(testSource)) {
+      matches.push(rule.label);
+    }
+  }
+  if (matches.length > 0) {
+    return {
+      ok: false,
+      timingAssertionsDetected: true,
+      matches,
+      reason: `PR additive test contains forbidden timing/wall-clock assertion(s): ${matches.join(', ')}. Timing checks must stay in frozen controller evidence only.`,
+    };
+  }
+  return {
+    ok: true,
+    timingAssertionsDetected: false,
+    matches: [],
+    reason: null,
+  };
+}

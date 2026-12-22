@@ -1,0 +1,56 @@
+{
+  "executedAt": "2026-12-22T03:59:49.634Z",
+  "mode": "zero_spend_local_fixture_smoke",
+  "tirionSpendUsd": 0,
+  "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+  "checks": {
+    "findingSpecificPathGone": {
+      "s2871CoverageTemplateResult": null,
+      "s8786CoverageHelperTemplateResult": null,
+      "passed": true
+    },
+    "s2871HonestDowngrade": {
+      "findingId": "sonar_lanea_typescript_s2871__src_openapi_coverage_ts__a",
+      "file": "src/openapi/coverage.ts",
+      "symbol": "analyzeContractCoverage",
+      "status": "succeeded",
+      "evidenceKind": "static_recheck",
+      "verdict": "fixed",
+      "isFixtureRepair": true,
+      "additiveTestFilesCommitted": [],
+      "downgradeReason": "Downgraded to static_recheck: typescript:S2871 flags an ordering/formatting preference; no recorded independent source (consumer, docs, or UI contract) states the intended behavior.",
+      "passed": true
+    },
+    "developerAgentRefusedOnGithub": {
+      "refused": true,
+      "errorMessage": "Refusing developer_agent_authored additive test in --publish github shift (fail-closed policy)."
+    },
+    "templateGeneratedNoTimingInPr": {
+      "authoringMethod": "template_generated",
+      "templateId": "s8786_exported_string_fn_timing",
+      "templateVersion": "1.0.0",
+      "commitToPr": false,
+      "additiveTestFilesCommitted": [],
+      "evidenceKind": "behavioral_replay",
+      "prBodyMentionsOmitted": true,
+      "morningHtmlRendersTemplate": true,
+      "passed": true
+    },
+    "tirionAuthoredProvenanceRender": {
+      "authoringMethod": "tirion_authored",
+      "authoringSessionId": "smoke_stub_session_001",
+      "authoringCostUsd": 0.042,
+      "commitToPr": true,
+      "prBodyRendersSessionAndCost": true,
+      "morningHtmlRendersSessionAndCost": true,
+      "passed": true
+    },
+    "timingPrTestGuard": {
+      "rejected": true,
+      "matches": [
+        "performance_now"
+      ],
+      "reason": "PR additive test contains forbidden timing/wall-clock assertion(s): performance_now. Timing checks must stay in frozen controller evidence only."
+    }
+  }
+}

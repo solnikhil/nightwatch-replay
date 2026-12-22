@@ -1,6 +1,235 @@
-export const VERIFIER_VERSION = 'nightwatch-replay/0.1.0' as const;
+export const VERIFIER_VERSION = 'nightwatch-replay/0.3.0' as const;
+
+export type EvidenceKind = 'behavioral_replay' | 'static_recheck' | 'rerun_statistics';
+
+export type WorkLane = 'sonar_public_test' | 'lane_a_additive_test' | 'lane_b_flaky_test';
+
+export type AdditiveTestExpectedBehaviorSource =
+  | 'documented_contract'
+  | 'consumer_contract'
+  | 'type_contract'
+  | 'sonar_rule_semantics'
+  | 'base_non_defect_behavior';
+
+export interface IndependentBehaviorSourceRef {
+  readonly kind: 'documented_contract' | 'consumer_contract';
+  readonly reference: string;
+  readonly statement: string;
+}
+
+export type AdditiveTestAuthoringMethod =
+  | 'template_generated'
+  | 'tirion_authored'
+  | 'human_authored'
+  | 'developer_agent_authored';
+
+export type BaseDefectFailureKind =
+  | 'assertion'
+  | 'import_error'
+  | 'timeout'
+  | 'environment_error'
+  | 'no_failure'
+  | 'other_error';
+
+export interface AdditiveTestValidationResult {
+  readonly passed: boolean;
+  readonly negativeControlPassed: boolean;
+  readonly negativeControlDetail: string;
+  readonly baseDefectFailed: boolean;
+  readonly baseDefectFailureKind: BaseDefectFailureKind;
+  readonly baseDefectDetail: string;
+  readonly sourceTextReadDetected: boolean;
+  readonly sourceTextReadMatches: readonly string[];
+  readonly coverageConfirmed: boolean;
+  readonly coverageLineHits: number | null;
+  readonly coverageDetail: string;
+  readonly rejectionReason: string | null;
+  readonly validatedAt: string;
+}
+
+export interface AdditiveTestProvenance {
+  readonly lane: 'lane_a_additive_test';
+  readonly authoringMethod: AdditiveTestAuthoringMethod;
+  readonly templateId?: string | null;
+  readonly templateVersion?: string | null;
+  readonly authorName?: string | null;
+  readonly authoringSessionId: string | null;
+  readonly authoringCostUsd: number;
+  readonly expectedBehaviorSources: readonly AdditiveTestExpectedBehaviorSource[];
+  readonly expectedBehaviorRationale: string;
+  readonly independentBehaviorSource?: IndependentBehaviorSourceRef | null;
+  readonly expectedBehaviorSufficient?: boolean;
+  readonly commitToPr: boolean;
+  readonly prTestOmittedReason?: string | null;
+  readonly targetFile: string;
+  readonly targetSymbol: string;
+  readonly flaggedLines: readonly number[];
+  readonly proposedPrTestPath: string;
+  readonly frozenTestPath: string;
+  readonly frozenTestSha256: string;
+  readonly testLineCount: number;
+  readonly validation: AdditiveTestValidationResult;
+  readonly authoredAt: string;
+}
+
+export type FlakyClassification =
+  | 'flaky'
+  | 'consistently_passing'
+  | 'consistently_failing'
+  | 'inconclusive';
+
+export type FlakyRootCauseLocation =
+  | 'source_code'
+  | 'test_setup'
+  | 'existing_test_file'
+  | 'external_environment'
+  | 'unknown';
+
+export interface FlakyStatisticalRule {
+  readonly ruleName: string;
+  readonly description: string;
+  readonly minFailures: number;
+  readonly minPasses: number;
+  readonly confidenceLevel: number;
+}
+
+export interface FlakyRerunTrial {
+  readonly runIndex: number;
+  readonly tz: string;
+  readonly shuffleSeed: number | null;
+  readonly passed: boolean;
+  readonly exitCode: number;
+  readonly durationMs: number;
+  readonly failingTests: readonly string[];
+  readonly failingAssertions: readonly string[];
+  readonly errorExcerpt: string | null;
+}
+
+export interface FlakyTzVariantResult {
+  readonly tz: string;
+  readonly passed: boolean;
+  readonly exitCode: number;
+  readonly durationMs: number;
+  readonly failingTests: readonly string[];
+  readonly failingAssertions: readonly string[];
+}
+
+export interface FlakyDetectionResult {
+  readonly suiteFile: string;
+  readonly repoRoot: string;
+  readonly baseCommit: string;
+  readonly tz: string;
+  readonly tzVariantsChecked: readonly string[];
+  readonly runs: number;
+  readonly passedRuns: number;
+  readonly failedRuns: number;
+  readonly flakeRate: number;
+  readonly wilsonCi95: readonly [number, number];
+  readonly classification: FlakyClassification;
+  readonly statisticalRule: FlakyStatisticalRule;
+  readonly failingTestNames: readonly string[];
+  readonly failingAssertions: readonly string[];
+  readonly meanDurationMs: number;
+  readonly minDurationMs: number;
+  readonly maxDurationMs: number;
+  readonly trials: readonly FlakyRerunTrial[];
+  readonly tzVariantResults: readonly FlakyTzVariantResult[];
+  readonly detectedAt: string;
+}
+
+export interface FlakyDiagnosisResult {
+  readonly suiteFile: string;
+  readonly classification: FlakyClassification;
+  readonly rootCauseLocation: FlakyRootCauseLocation;
+  readonly repairEligible: boolean;
+  readonly targetSourceFiles: readonly string[];
+  readonly failingAssertions: readonly string[];
+  readonly sharedStateSignals: readonly string[];
+  readonly timerSignals: readonly string[];
+  readonly orderDependenceChecked: boolean;
+  readonly orderDependenceObserved: boolean;
+  readonly orderDependenceDetail: string;
+  readonly environmentDependenceDetail: string;
+  readonly summary: string;
+  readonly recommendedAction: 'tirion_repair' | 'diagnosis_only_human_review' | 'no_action';
+  readonly diagnosedAt: string;
+}
+
+export interface RerunStatisticsEvidence {
+  readonly evidenceKind: 'rerun_statistics';
+  readonly suiteFile: string;
+  readonly baseRuns: number;
+  readonly baseFailures: number;
+  readonly baseFlakeRate: number;
+  readonly baseWilsonCi95: readonly [number, number];
+  readonly candidateRuns: number;
+  readonly candidateFailures: number;
+  readonly candidateFlakeRate: number | null;
+  readonly confidenceLevel: number;
+  readonly zeroFailureUpperBound95: number | null;
+  readonly pValueUnderBaseRate: number | null;
+  readonly confidenceReduction: number | null;
+  readonly diagnosisOnly: boolean;
+  readonly diagnosis: FlakyDiagnosisResult;
+  readonly statisticalRule: FlakyStatisticalRule;
+}
+
+export interface FlakyDiagnosisRecord {
+  readonly diagnosisId: string;
+  readonly runId: string;
+  readonly suiteFile: string;
+  readonly baseCommit: string;
+  readonly classification: FlakyClassification;
+  readonly rootCauseLocation: FlakyRootCauseLocation;
+  readonly repairEligible: boolean;
+  readonly diagnosisOnly: boolean;
+  readonly evidenceKind: 'rerun_statistics';
+  readonly rerunStatistics: RerunStatisticsEvidence;
+  readonly diagnosisMarkdownPath: string | null;
+  readonly createdAt: string;
+}
+
+export type MinimizationStatus = 'minimized' | 'not_applicable';
+
+export type S8786ProbeMode = 'target_function' | 'extracted_regex';
+
+export interface S8786SizeMeasurement {
+  readonly inputLength: number;
+  readonly medianMs: number;
+  readonly runsMs: readonly number[];
+  readonly threw?: boolean;
+}
+
+export interface S8786GrowthResult {
+  readonly probeMode: S8786ProbeMode;
+  readonly targetLabel: string;
+  readonly regexLiteral: string;
+  readonly inputTemplate: string;
+  readonly ladderKind: 'exponential' | 'polynomial';
+  readonly measurements: readonly S8786SizeMeasurement[];
+  readonly growthRatios: readonly number[];
+  readonly medianGrowthRatio: number;
+  readonly superLinear: boolean;
+  readonly timedOut: boolean;
+  readonly reason: string;
+}
+
+export interface S8786DifferentialBenchmark {
+  readonly reproduced: boolean;
+  readonly evidenceKind: EvidenceKind;
+  readonly probeMode: S8786ProbeMode;
+  readonly targetLabel: string;
+  readonly regexLiteral: string;
+  readonly inputTemplate: string;
+  readonly base: S8786GrowthResult;
+  readonly candidate: S8786GrowthResult | null;
+  readonly candidateRegexRemoved: boolean;
+  readonly summary: string;
+}
 
 export type FindingSource = 'sonarcloud' | 'local_static';
+
+export type PublishTargetMode = 'local' | 'github';
 
 export type PipelineStage =
   | 'analyzed'
@@ -77,6 +306,10 @@ export interface StaticFinding {
   readonly sonarType?: string;
   readonly sonarSeverity?: string;
   readonly targetTestFile?: string;
+  readonly workLane?: WorkLane;
+  readonly additiveTestProvenance?: AdditiveTestProvenance;
+  readonly flakyDetection?: FlakyDetectionResult;
+  readonly flakyDiagnosis?: FlakyDiagnosisResult;
 }
 
 export interface SonarRawIssue {
@@ -155,6 +388,7 @@ export interface SonarScoutReport {
   readonly rankedIssues?: readonly SonarRankedIssue[];
   readonly rejected: SonarScoutRejectionCounts;
   readonly eligibleCandidates: readonly SonarScoutCandidate[];
+  readonly laneACandidates?: readonly SonarScoutCandidate[];
   readonly selectedCandidate: SonarScoutCandidate;
 }
 
@@ -170,6 +404,7 @@ export interface SonarFullRankingReport {
   readonly skipReasonBreakdown: Readonly<Record<string, number>>;
   readonly rejected: SonarScoutRejectionCounts;
   readonly eligibleCandidates: readonly SonarScoutCandidate[];
+  readonly laneACandidates?: readonly SonarScoutCandidate[];
   readonly selectedCandidate: SonarScoutCandidate | null;
   readonly rankedIssues: readonly SonarRankedIssue[];
 }
@@ -183,11 +418,16 @@ export interface MinimizationStep {
 }
 
 export interface MinimizationProvenance {
+  readonly status?: MinimizationStatus;
+  readonly notApplicableReason?: string | null;
   readonly strategy:
     | 'binary_search_numeric_boundary'
-    | 'binary_search_string_length'
+    | 's8786_superlinear_growth'
     | 'ddmin_array'
-    | 'binary_search_span_ms';
+    | 'binary_search_span_ms'
+    | 'not_applicable';
+  readonly probeMode?: S8786ProbeMode | null;
+  readonly s8786Growth?: S8786GrowthResult | null;
   readonly findingId: string;
   readonly ruleId: string;
   readonly targetFile: string;
@@ -235,6 +475,7 @@ export interface FrozenEvidenceBundle {
   readonly bundleId: string;
   readonly runId: string;
   readonly findingId: string;
+  readonly evidenceKind?: EvidenceKind;
   readonly repoRoot: string;
   readonly baseCommit: string;
   readonly evidenceDir: string;
@@ -248,8 +489,11 @@ export interface FrozenEvidenceBundle {
     readonly bytes: number;
   }[];
   readonly frozenAt: string;
+  readonly workLane?: WorkLane;
   readonly minimizationJsonPath?: string;
   readonly minimization?: MinimizationProvenance;
+  readonly additiveTestProvenance?: AdditiveTestProvenance;
+  readonly rerunStatistics?: RerunStatisticsEvidence;
 }
 
 export interface ProtectedTestSnapshot {
@@ -341,6 +585,7 @@ export interface DifferentialReplayResult {
   readonly replayId: string;
   readonly runId: string;
   readonly verifierVersion: string;
+  readonly evidenceKind?: EvidenceKind;
   readonly baseCommit: string;
   readonly headCommit: string;
   readonly evidenceSha256: string;
@@ -348,6 +593,9 @@ export interface DifferentialReplayResult {
   readonly head: ReplayCheckResult;
   readonly differentialVerdict: 'fixed' | 'unfixed' | 'not_reproduced_on_base' | 'regressed' | 'integrity_failed';
   readonly protectedTestsAudit: ProtectedTestAudit;
+  readonly workLane?: WorkLane;
+  readonly additiveTestProvenance?: AdditiveTestProvenance;
+  readonly rerunStatistics?: RerunStatisticsEvidence;
   readonly executedAt: string;
 }
 
@@ -393,6 +641,7 @@ export interface CommitBoundReceipt {
   readonly receiptId: string;
   readonly schemaVersion: 1;
   readonly verifierVersion: string;
+  readonly evidenceKind?: EvidenceKind;
   readonly runId: string;
   readonly omegaRunId: string;
   readonly omegaProofReceiptId: string;
@@ -422,6 +671,11 @@ export interface CommitBoundReceipt {
     readonly maxAttempts: number;
   };
   readonly issuedAt: string;
+  readonly workLane?: WorkLane;
+  readonly additiveTestProvenance?: AdditiveTestProvenance;
+  readonly rerunStatistics?: RerunStatisticsEvidence;
+  readonly diagnosisOnly?: boolean;
+  readonly isFixtureRepair?: boolean;
   readonly receiptDigest: string;
 }
 
@@ -445,18 +699,166 @@ export interface PipelineConfig {
   readonly stageDelayMs?: Partial<Record<PipelineStage, number>>;
   /** Optional custom repair driver for deterministic unit tests; default uses real headless Tirion. */
   readonly repairDriver?: 'tirion' | 'deterministic_test_patch';
+  /** Explicitly allow deterministic_test_patch outside Vitest for clearly-labeled zero-spend smoke runs. */
+  readonly allowFixtureSmokeMode?: boolean;
+  /** Optional pre-authored additive test source + provenance for Lane A. */
+  readonly laneAAuthoredTest?: {
+    readonly testSource: string;
+    readonly authoringMethod: AdditiveTestAuthoringMethod;
+    readonly templateId?: string | null;
+    readonly templateVersion?: string | null;
+    readonly authorName?: string | null;
+    readonly authoringSessionId?: string | null;
+    readonly authoringCostUsd?: number;
+    readonly expectedBehaviorSources: readonly AdditiveTestExpectedBehaviorSource[];
+    readonly expectedBehaviorRationale: string;
+    readonly independentBehaviorSource?: IndependentBehaviorSourceRef | null;
+    readonly commitToPr?: boolean;
+    readonly prTestOmittedReason?: string | null;
+    readonly proposedPrTestPath?: string;
+  };
+  /** Optional Lane B candidate rerun count M (default 20). */
+  readonly laneBCandidateReruns?: number;
   // Milestone 2 extended fields
   readonly findingSource?: FindingSource;
+  readonly publishMode?: PublishTargetMode;
   readonly sonarBranch?: string;
   readonly githubPublishRepo?: string;
   readonly githubBaseBranch?: string;
   readonly githubReconcileOnly?: boolean;
   readonly sonarPollAttempts?: number;
   readonly sonarPollIntervalMs?: number;
+  readonly sonarInitialDelayMs?: number;
   readonly allowPromoteReady?: boolean;
   readonly preferredSonarRule?: string;
   readonly preferredTargetFile?: string;
   readonly fetchImpl?: typeof fetch;
+  // Overnight scheduler extensions (optional, backwards-compatible)
+  readonly shiftBudgetCapUsd?: number;
+  readonly preselectedAnalysis?: AnalysisResult;
+  readonly abortSignal?: AbortSignal;
+  readonly manageProcessSignals?: boolean;
+  readonly existingControllerLock?: ControllerLockHandle;
+  readonly onProcessRegistered?: (pid: number) => void;
+  readonly onProcessUnregistered?: (pid: number) => void;
+}
+
+export interface ControllerLockHandle {
+  readonly stateDir: string;
+  readonly lockPath: string;
+  close(): void;
+}
+
+export type ShiftStatus =
+  | 'running'
+  | 'completed'
+  | 'stopped_by_user'
+  | 'stopped_budget_exhausted'
+  | 'stopped_provider_cap'
+  | 'stopped_queue_exhausted'
+  | 'interrupted'
+  | 'failed';
+
+export type ShiftPhase =
+  | 'starting'
+  | 'recovering'
+  | 'scouting'
+  | 'running_task'
+  | 'pacing_wait'
+  | 'rate_limit_wait'
+  | 'backoff_wait'
+  | 'watch_idle'
+  | 'reporting'
+  | 'completed'
+  | 'stopped';
+
+export interface ShiftRunRecord {
+  readonly shiftId: string;
+  readonly repoRoot: string;
+  readonly stateDir: string;
+  readonly status: ShiftStatus;
+  readonly stopReason: string | null;
+  readonly startedAt: string;
+  readonly deadlineAt: string;
+  readonly endedAt: string | null;
+  readonly durationMs: number;
+  readonly budgetCapUsd: number;
+  readonly perSessionCapUsd: number;
+  readonly pacingWaitsCount: number;
+  readonly totalPacingWaitMs: number;
+  readonly providerCapCount: number;
+  readonly lastProviderCapReason: string | null;
+  readonly lastProviderCapAt: string | null;
+  readonly tasksAttempted: number;
+  readonly tasksVerified: number;
+  readonly tasksRejected: number;
+  readonly tasksReusedPr: number;
+  readonly resumeCount: number;
+  readonly updatedAt: string;
+}
+
+export interface ShiftHeartbeatRecord {
+  readonly shiftId: string;
+  readonly pid: number;
+  readonly status: ShiftStatus;
+  readonly phase: ShiftPhase;
+  readonly activeRunId: string | null;
+  readonly activeFindingId: string | null;
+  readonly committedUsd: number;
+  readonly remainingUsd: number;
+  readonly pacedAllowanceUsd: number;
+  readonly nextLaunchAt: string | null;
+  readonly detail: string | null;
+  readonly heartbeatAt: string;
+}
+
+export type TaskStateStatus =
+  | 'pending'
+  | 'in_progress'
+  | 'completed'
+  | 'reused_existing_pr'
+  | 'backoff'
+  | 'quarantined'
+  | 'skipped';
+
+export interface TaskStateRecord {
+  readonly findingKey: string;
+  readonly findingId: string;
+  readonly ruleId: string;
+  readonly file: string;
+  readonly symbol: string;
+  readonly status: TaskStateStatus;
+  readonly failureCount: number;
+  readonly consecutiveFailures: number;
+  readonly lastError: string | null;
+  readonly lastFailureCategory: string | null;
+  readonly nextEligibleAt: string | null;
+  readonly quarantinedAt: string | null;
+  readonly quarantineReason: string | null;
+  readonly lastRunId: string | null;
+  readonly prNumber: number | null;
+  readonly prUrl: string | null;
+  readonly branchName: string | null;
+  readonly updatedAt: string;
+}
+
+export interface ActiveWorkerLeaseRecord {
+  readonly leaseId: string;
+  readonly pid: number;
+  readonly runId: string;
+  readonly startedAt: string;
+  readonly releasedAt: string | null;
+}
+
+export interface ShiftEventRecord {
+  readonly eventId: string;
+  readonly shiftId: string;
+  readonly eventType: string;
+  readonly runId: string | null;
+  readonly findingId: string | null;
+  readonly detail: string;
+  readonly metadataJson: string | null;
+  readonly createdAt: string;
 }
 
 export interface PipelineRunSummary {
@@ -491,4 +893,40 @@ export interface HumanDecisionAuditRecord {
   readonly prNumber: number | null;
   readonly actor: string;
   readonly createdAt: string;
+}
+
+export type DriftOutcome =
+  | 'carried_forward'
+  | 'conflict'
+  | 'obsolete'
+  | 'still_valid'
+  | 'broken'
+  | 'inconclusive';
+
+export interface DriftOutcomeRecord {
+  readonly prId: string;
+  readonly prHead: string;
+  readonly baseCommit: string;
+  readonly upstreamCommit: string;
+  readonly outcome: DriftOutcome;
+  readonly evidenceKind: EvidenceKind;
+  /** True only when the frozen evidence was actually executed for this record. */
+  readonly executed: boolean;
+  /** True only for executed behavioral_replay evidence; always false for static_recheck. */
+  readonly claimsBehavioralReplay: boolean;
+  readonly reason: string | null;
+  readonly conflictFiles: readonly string[];
+  readonly carriedFromCommit: string | null;
+  readonly carriedFromOutcome: DriftOutcome | null;
+  /** For inconclusive outcomes: transient reasons are retried, settled ones carry forward. */
+  readonly inconclusiveKind?: 'transient' | 'settled' | null;
+  readonly detail: Readonly<Record<string, unknown>>;
+  readonly checkedAt: string;
+}
+
+export interface DriftCursorRecord {
+  readonly prId: string;
+  readonly prHead: string;
+  readonly lastCommit: string;
+  readonly updatedAt: string;
 }

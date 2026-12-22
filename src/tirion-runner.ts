@@ -6,7 +6,9 @@ import {
   assertEvidenceOutsideWorktree,
   buildIsolatedWorkerEnv,
   redactSecrets,
+  sha256File,
   snapshotProtectedTests,
+  validatePrAdditiveTestNoTimingAssertions,
   verifyProtectedTestsIntegrity,
 } from './isolation.js';
 import type { NightwatchLedgerStore } from './ledger-store.js';
@@ -44,12 +46,14 @@ export interface TirionRepairOptions {
   readonly processRegistry: ProcessTreeRegistry;
   readonly maxBudgetUsd: number;
   readonly perAttemptReserveUsd: number;
+  readonly shiftBudgetCapUsd?: number;
   readonly maxAttempts: number;
   readonly maxModelRequests: number;
   readonly attemptTimeoutSec: number;
   readonly tirionProviderProfile: string;
   readonly tirionModel: string;
   readonly repairDriver: 'tirion' | 'deterministic_test_patch';
+  readonly abortSignal?: AbortSignal;
   /** Optional quick check callback run after each attempt to drive bounded retries. */
   readonly quickVerify?: (worktreeDir: string) => Promise<{ passed: boolean; output: string }>;
 }
@@ -158,18 +162,51 @@ export function buildRepairPrompt(
     ].join('\n');
   }
 
+  if (f.workLane === 'lane_b_flaky_test' && f.flakyDiagnosis) {
+    const allowedList = f.flakyDiagnosis.targetSourceFiles.join(', ') || f.file;
+    return [
+      `You are an isolated automated repair worker inside a clean local git worktree.`,
+      `Fix the root cause of flakiness for test suite ${f.targetTestFile ?? f.symbol}:`,
+      ``,
+      `FINDING ${f.findingId}: ${f.title}`,
+      `ROOT CAUSE LOCATION: ${f.flakyDiagnosis.rootCauseLocation}`,
+      `DIAGNOSIS: ${f.flakyDiagnosis.summary}`,
+      `OBSERVED FAILING ASSERTIONS: ${f.flakyDiagnosis.failingAssertions.slice(0, 3).join(' | ') || 'see diagnosis'}`,
+      `ALLOWED SOURCE/SETUP TARGET FILES: ${allowedList}`,
+      ``,
+      `STRICT RULES (FAIL-CLOSED):`,
+      `1. Edit ONLY the allowed source/setup file(s) (${allowedList}) to eliminate the flaky behavior cleanly and minimally (<150 lines).`,
+      `2. DO NOT modify or delete ANY pre-existing test file (*.test.*, *.spec.*). Pre-existing tests are protected and hashed.`,
+      `3. Do NOT run git commit, git push, tests, shell commands, or any verification. A separate trusted controller runs M isolated reruns AFTER your session.`,
+      retrySection,
+    ].join('\n');
+  }
+
   // Generic safe Sonar rules (S8786, S2871, S7773, S6638, etc.)
+  const sonarKeys =
+    [...(f.relatedSonarIssueKeys ?? []), ...(f.sonarIssueKey ? [f.sonarIssueKey] : [])].join(', ') ||
+    'n/a';
+  const lines = (f.sonarLines ?? [f.line]).join(', ');
+  let ruleGuidance = `Edit ONLY ${f.file} around ${f.symbol} (lines ${lines}) to resolve ${f.ruleId} (${f.title}). Minimal edit <25 changed lines.`;
+  if (f.ruleId === 'typescript:S8786') {
+    ruleGuidance = `Edit ONLY ${f.file} in ${f.symbol} (lines ${lines}). Replace the super-linear regex literal with a simple linear-time string/index implementation (for example, a while loop trimming characters from the start/end with slice, or an equivalent non-backtracking scan) that preserves exact behavior for all inputs including empty strings. Do NOT replace it with another backtracking regex.`;
+  } else if (f.ruleId === 'typescript:S7773') {
+    ruleGuidance = `Edit ONLY ${f.file} in ${f.symbol} (lines ${lines}). Replace ALL bare parseInt(...) / parseFloat(...) calls in ${f.symbol} with Number.parseInt(...) / Number.parseFloat(...), preserving exact behavior.`;
+  } else if (f.ruleId === 'typescript:S2871') {
+    ruleGuidance = `Edit ONLY ${f.file} in ${f.symbol} (lines ${lines}). Replace bare .sort() calls with an explicit comparator .sort((a, b) => a.localeCompare(b)) for alphabetical sorting.`;
+  }
+
   return [
     `You are an isolated automated repair worker inside a clean local git worktree.`,
-    `Fix the following SonarCloud defect in ${f.file} (symbol: ${f.symbol}, line ${f.line}):`,
+    `Fix the following SonarCloud defect in ${f.file} (symbol: ${f.symbol}, lines: ${lines}):`,
     ``,
     `FINDING ${f.findingId}: ${f.title}`,
-    `SONAR RULE: ${f.ruleId}`,
+    `SONAR RULE: ${f.ruleId}  SONAR KEYS: ${sonarKeys}  LINES: ${lines}`,
     `ROOT CAUSE: ${f.rootCause}`,
     `EXPECTED CONTRACT: ${f.expectedContract}`,
     ``,
     `STRICT RULES (FAIL-CLOSED):`,
-    `1. Edit ONLY ${f.file} around ${f.symbol} (line ${f.line}) to resolve ${f.ruleId} (${f.title}). Minimal edit <25 changed lines.`,
+    `1. ${ruleGuidance}`,
     `2. DO NOT modify or delete ANY pre-existing test file. Pre-existing tests are protected and hashed.`,
     `3. DO NOT add new tests.`,
     `4. Do NOT run git commit, git push, or any network command.`,
@@ -195,9 +232,10 @@ function applyDeterministicTestPatch(worktreeDir: string, finding: StaticFinding
     source = source.replace(/~~\(([^)]+)\)/g, 'Math.trunc($1)');
     source = source.replace(/~~([A-Za-z_$][\w$]*)/g, 'Math.trunc($1)');
     fs.writeFileSync(targetFile, source, 'utf8');
-    // Add additive test for large value overflow
-    const additivePath = path.join(worktreeDir, 'src', 'lib', 'format-parse-time.additive.test.ts');
-    const additiveContent = `import { describe, expect, test } from 'vitest';
+    // Add additive test for large value overflow only when patching src/lib/format.ts directly
+    if (finding.file.replaceAll('\\', '/') === 'src/lib/format.ts') {
+      const additivePath = path.join(worktreeDir, 'src', 'lib', 'format-parse-time.additive.test.ts');
+      const additiveContent = `import { describe, expect, test } from 'vitest';
 import { parseTime } from './format';
 
 describe('parseTime large value regression (additive)', () => {
@@ -221,7 +259,49 @@ describe('parseTime large value regression (additive)', () => {
   });
 });
 `;
-    fs.writeFileSync(additivePath, additiveContent, 'utf8');
+      fs.writeFileSync(additivePath, additiveContent, 'utf8');
+    }
+    return;
+  }
+
+  if (finding.ruleId === 'typescript:S7773') {
+    const targetFile = path.join(worktreeDir, finding.file);
+    let source = fs.readFileSync(targetFile, 'utf8');
+    source = source.replace(/(?<!Number\.)\b(parseInt|parseFloat)\s*\(/g, 'Number.$1(');
+    fs.writeFileSync(targetFile, source, 'utf8');
+    return;
+  }
+
+  if (finding.ruleId === 'typescript:S8786') {
+    const targetFile = path.join(worktreeDir, finding.file);
+    let source = fs.readFileSync(targetFile, 'utf8');
+    source = source.replace(
+      'value.replace(/\\/+$/, \'\')',
+      '(() => { let end = value.length; while (end > 0 && value[end - 1] === \'/\') end--; return value.slice(0, end); })()',
+    );
+    source = source.replace(
+      'key.replace(/\\d+$/, \'\')',
+      '(() => { let end = key.length; while (end > 0 && key[end - 1] >= \'0\' && key[end - 1] <= \'9\') end--; return key.slice(0, end); })()',
+    );
+    // Linear-time scanner for `/\{([^}]+)}/g` path parameter extraction (e.g. src/openapi/coverage.ts, src/openapi/infer.ts)
+    source = source.replace(
+      '[...path.matchAll(/\\{([^}]+)}/g)].map(match => match[1])',
+      '(() => { const params: string[] = []; let i = 0; while (i < path.length) { const start = path.indexOf(\'{\', i); if (start === -1) break; const end = path.indexOf(\'}\', start + 1); if (end === -1) break; if (end > start + 1) params.push(path.slice(start + 1, end)); i = end + 1; } return params; })()',
+    );
+    source = source.replace(
+      '[...path.matchAll(/\\{([^}]+)}/g)].map(match => ({',
+      '(() => { const params: string[] = []; let i = 0; while (i < path.length) { const start = path.indexOf(\'{\', i); if (start === -1) break; const end = path.indexOf(\'}\', start + 1); if (end === -1) break; if (end > start + 1) params.push(path.slice(start + 1, end)); i = end + 1; } return params; })().map(name => ({',
+    );
+    source = source.replace('name: match[1],', 'name,');
+    fs.writeFileSync(targetFile, source, 'utf8');
+    return;
+  }
+
+  if (finding.ruleId === 'typescript:S2871') {
+    const targetFile = path.join(worktreeDir, finding.file);
+    let source = fs.readFileSync(targetFile, 'utf8');
+    source = source.replaceAll('.sort()', '.sort((a, b) => a.localeCompare(b))');
+    fs.writeFileSync(targetFile, source, 'utf8');
     return;
   }
 
@@ -322,9 +402,11 @@ async function runSingleTirionAttempt(params: {
   readonly timeoutSec: number;
   readonly sessionCostCapUsd: number;
   readonly processRegistry: ProcessTreeRegistry;
+  readonly abortSignal?: AbortSignal;
 }): Promise<{
   readonly exitCode: number | null;
   readonly timedOut: boolean;
+  readonly aborted: boolean;
   readonly parsedResult: ParsedTirionResultJson | null;
   readonly stderrSnippet: string;
 }> {
@@ -408,6 +490,7 @@ async function runSingleTirionAttempt(params: {
     let stdout = '';
     let stderr = '';
     let timedOut = false;
+    let aborted = false;
     let settled = false;
 
     child.stdout?.on('data', (chunk: Buffer) => {
@@ -416,6 +499,20 @@ async function runSingleTirionAttempt(params: {
     child.stderr?.on('data', (chunk: Buffer) => {
       stderr += chunk.toString('utf8');
     });
+
+    const onAbort = () => {
+      aborted = true;
+      if (child.pid !== undefined) {
+        void terminateProcessTree(child.pid, { reason: 'tirion-attempt-abort-signal' });
+      }
+    };
+    if (params.abortSignal) {
+      if (params.abortSignal.aborted) {
+        onAbort();
+      } else {
+        params.abortSignal.addEventListener('abort', onAbort, { once: true });
+      }
+    }
 
     // Outer watchdog slightly above Tirion's internal --timeout to guarantee Windows tree cleanup
     const hardTimer = setTimeout(async () => {
@@ -429,6 +526,7 @@ async function runSingleTirionAttempt(params: {
       if (settled) return;
       settled = true;
       clearTimeout(hardTimer);
+      params.abortSignal?.removeEventListener('abort', onAbort);
       if (child.pid !== undefined) {
         params.processRegistry.unregister(child.pid);
       }
@@ -460,6 +558,7 @@ async function runSingleTirionAttempt(params: {
       resolve({
         exitCode,
         timedOut,
+        aborted,
         parsedResult,
         stderrSnippet: redactSecrets(stderr.slice(-1500)),
       });
@@ -502,6 +601,10 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
   );
 
   for (let attemptIndex = previousLaunches + 1; attemptIndex <= options.maxAttempts; attemptIndex++) {
+    if (options.abortSignal?.aborted) {
+      break;
+    }
+
     // Reset worktree to clean baseCommit before each attempt
     resetWorktreeHard(options.worktreeDir, options.baseCommit);
 
@@ -512,6 +615,7 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
       reserveUsd: options.perAttemptReserveUsd,
       maxBudgetUsd: options.maxBudgetUsd,
       maxAttempts: options.maxAttempts,
+      shiftBudgetCapUsd: options.shiftBudgetCapUsd,
     });
 
     const startedAt = new Date().toISOString();
@@ -557,13 +661,17 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
           timeoutSec: options.attemptTimeoutSec,
           sessionCostCapUsd: reservation.reservedUsd,
           processRegistry: options.processRegistry,
+          abortSignal: options.abortSignal,
         });
 
         exitCode = run.exitCode;
         tirionSessionId = run.parsedResult?.session_id ?? null;
         usage = parseTirionUsage(run.parsedResult);
 
-        if (run.timedOut || exitCode === 143) {
+        if (run.aborted) {
+          attemptStatus = 'aborted';
+          errorSummary = 'Tirion attempt aborted by controller timeout or shutdown signal.';
+        } else if (run.timedOut || exitCode === 143) {
           attemptStatus = 'timeout';
           errorSummary = `Tirion attempt timed out (exit ${exitCode}).`;
         } else if (run.parsedResult?.error) {
@@ -600,9 +708,19 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
         );
       } else {
         // 3. Optional quick verification before committing so bounded retry can self-correct
+        const allowedTargets =
+          options.analysis.selectedFinding.workLane === 'lane_b_flaky_test' &&
+          options.analysis.selectedFinding.flakyDiagnosis?.targetSourceFiles.length
+            ? options.analysis.selectedFinding.flakyDiagnosis.targetSourceFiles
+            : [options.analysis.selectedFinding.file];
         let verified = true;
         if (options.quickVerify) {
-          validateRepairScope({ worktreeDir: options.worktreeDir, baseCommit: options.baseCommit, targetFile: options.analysis.selectedFinding.file });
+          validateRepairScope({
+            worktreeDir: options.worktreeDir,
+            baseCommit: options.baseCommit,
+            targetFile: options.analysis.selectedFinding.file,
+            allowedTargetFiles: allowedTargets,
+          });
           const check = await options.quickVerify(options.worktreeDir);
           verified = check.passed;
           if (!verified) {
@@ -618,6 +736,39 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
         }
 
         if (verified) {
+          // Lane A: Include the SHA-256-verified frozen additive regression test in the PR commit
+          // strictly AFTER Tirion finishes editing production code, ONLY when it is marked
+          // commitToPr === true and verified free of wall-clock / performance.now() timing assertions.
+          let stagedAdditiveTestPath: string | undefined;
+          const laneAProv = options.evidence.additiveTestProvenance;
+          if (
+            laneAProv?.validation.passed &&
+            laneAProv.commitToPr === true &&
+            fs.existsSync(laneAProv.frozenTestPath)
+          ) {
+            const actualSha = sha256File(laneAProv.frozenTestPath);
+            if (actualSha !== laneAProv.frozenTestSha256) {
+              throw new Error('Frozen Lane A additive test SHA-256 mismatch prior to PR staging.');
+            }
+            const frozenTestSource = fs.readFileSync(laneAProv.frozenTestPath, 'utf8');
+            const timingCheck = validatePrAdditiveTestNoTimingAssertions(frozenTestSource);
+            if (!timingCheck.ok) {
+              throw new Error(
+                `Refusing to stage timing-based Lane A test into PR commit: ${timingCheck.reason}`,
+              );
+            }
+            const dstAdditive = path.join(options.worktreeDir, laneAProv.proposedPrTestPath);
+            if (!fs.existsSync(dstAdditive)) {
+              fs.mkdirSync(path.dirname(dstAdditive), { recursive: true });
+              fs.writeFileSync(dstAdditive, frozenTestSource, 'utf8');
+              stagedAdditiveTestPath = laneAProv.proposedPrTestPath;
+              lastAudit = verifyProtectedTestsIntegrity(options.worktreeDir, protectedSnapshot);
+              if (!lastAudit.passed) {
+                throw new Error('Protected test audit failed after staging Lane A additive test.');
+              }
+            }
+          }
+
           // Temporarily unlink the Windows node_modules junction around `git add` so git does not
           // reject the ignored junction path, then restore it in finally.
           unlinkNodeModulesJunction(options.worktreeDir);
@@ -634,6 +785,8 @@ export async function executeBoundedRepair(options: TirionRepairOptions): Promis
               baseCommit: options.baseCommit,
               message: _commitMsg,
               targetFile: _f.file,
+              allowedTargetFiles: allowedTargets,
+              allowedAdditiveTestPath: stagedAdditiveTestPath,
             });
           } finally {
             linkNodeModulesReadOnly(options.analysis.repoRoot, options.worktreeDir);

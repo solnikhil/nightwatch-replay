@@ -1,0 +1,1430 @@
+{
+  "scannedAt": "2026-12-22T03:10:25.152Z",
+  "repoRoot": "../umami-reference",
+  "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+  "runs": 20,
+  "results": [
+    {
+      "suiteFile": "src/tracker/index.test.ts",
+      "detection": {
+        "suiteFile": "src/tracker/index.test.ts",
+        "repoRoot": "../umami-reference",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "tzVariantsChecked": [
+          "Asia/Kolkata",
+          "America/New_York"
+        ],
+        "runs": 20,
+        "passedRuns": 18,
+        "failedRuns": 2,
+        "flakeRate": 0.1,
+        "wilsonCi95": [
+          0.0279,
+          0.301
+        ],
+        "classification": "flaky",
+        "statisticalRule": {
+          "ruleName": "min_2_fail_2_pass_wilson_95",
+          "description": "Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated TZ=UTC runs (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).",
+          "minFailures": 2,
+          "minPasses": 2,
+          "confidenceLevel": 0.95
+        },
+        "failingTestNames": [
+          "does not initialize when there is no currentScript and no hostUrl"
+        ],
+        "failingAssertions": [
+          "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times\u001b[90m"
+        ],
+        "meanDurationMs": 10104,
+        "minDurationMs": 9733,
+        "maxDurationMs": 10423,
+        "trials": [
+          {
+            "runIndex": 1,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10207,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 2,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10353,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 3,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10309,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 4,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9890,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 5,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9918,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 6,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9775,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 7,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9949,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 8,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10336,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 9,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10121,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 10,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": false,
+            "exitCode": 1,
+            "durationMs": 9885,
+            "failingTests": [
+              "does not initialize when there is no currentScript and no hostUrl"
+            ],
+            "failingAssertions": [
+              "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times\u001b[90m"
+            ],
+            "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times\u001b[90m"
+          },
+          {
+            "runIndex": 11,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10350,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 12,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10329,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 13,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10075,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 14,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9733,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 15,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9826,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 16,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": false,
+            "exitCode": 1,
+            "durationMs": 10101,
+            "failingTests": [
+              "does not initialize when there is no currentScript and no hostUrl"
+            ],
+            "failingAssertions": [
+              "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times\u001b[90m"
+            ],
+            "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times\u001b[90m"
+          },
+          {
+            "runIndex": 17,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10368,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 18,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10423,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 19,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10114,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 20,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10008,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          }
+        ],
+        "tzVariantResults": [
+          {
+            "tz": "Asia/Kolkata",
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9913,
+            "failingTests": [],
+            "failingAssertions": []
+          },
+          {
+            "tz": "America/New_York",
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10419,
+            "failingTests": [],
+            "failingAssertions": []
+          }
+        ],
+        "detectedAt": "2026-12-22T02:53:51.888Z"
+      },
+      "diagnosis": {
+        "suiteFile": "src/tracker/index.test.ts",
+        "classification": "flaky",
+        "rootCauseLocation": "existing_test_file",
+        "repairEligible": false,
+        "targetSourceFiles": [
+          "src/tracker/index.ts"
+        ],
+        "failingAssertions": [
+          "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times\u001b[90m"
+        ],
+        "sharedStateSignals": [
+          "addEventListener_without_matching_remove",
+          "window_global_mutation",
+          "document_defineProperty",
+          "vi_resetModules_shared_dom",
+          "location_hash_or_history_mutation",
+          "shared_listener_leak_comment"
+        ],
+        "timerSignals": [
+          "setTimeout_usage",
+          "vi_waitFor_polling",
+          "vi_useFakeTimers",
+          "wall_clock_Date_or_performance"
+        ],
+        "orderDependenceChecked": true,
+        "orderDependenceObserved": true,
+        "orderDependenceDetail": "Tested 2 shuffle seed(s) [101, 202]: 1/2 failed (seed=101:PASS, seed=202:FAIL).",
+        "environmentDependenceDetail": "Passed under all checked TZ variants (Asia/Kolkata, America/New_York).",
+        "summary": "Flakiness in src/tracker/index.test.ts (2/20 failed under TZ=UTC; order-dependent under shuffle) originates in the existing test file's shared jsdom state, accumulated listeners across vi.resetModules() re-imports, and short setTimeout races. Per Nightwatch policy, existing test files are never edited -> diagnosis-only for human review.",
+        "recommendedAction": "diagnosis_only_human_review",
+        "diagnosedAt": "2026-12-22T02:54:12.102Z"
+      },
+      "rerunStatistics": {
+        "evidenceKind": "rerun_statistics",
+        "suiteFile": "src/tracker/index.test.ts",
+        "baseRuns": 20,
+        "baseFailures": 2,
+        "baseFlakeRate": 0.1,
+        "baseWilsonCi95": [
+          0.0279,
+          0.301
+        ],
+        "candidateRuns": 0,
+        "candidateFailures": 0,
+        "candidateFlakeRate": null,
+        "confidenceLevel": 0.95,
+        "zeroFailureUpperBound95": null,
+        "pValueUnderBaseRate": null,
+        "confidenceReduction": null,
+        "diagnosisOnly": true,
+        "diagnosis": {
+          "suiteFile": "src/tracker/index.test.ts",
+          "classification": "flaky",
+          "rootCauseLocation": "existing_test_file",
+          "repairEligible": false,
+          "targetSourceFiles": [
+            "src/tracker/index.ts"
+          ],
+          "failingAssertions": [
+            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times\u001b[90m"
+          ],
+          "sharedStateSignals": [
+            "addEventListener_without_matching_remove",
+            "window_global_mutation",
+            "document_defineProperty",
+            "vi_resetModules_shared_dom",
+            "location_hash_or_history_mutation",
+            "shared_listener_leak_comment"
+          ],
+          "timerSignals": [
+            "setTimeout_usage",
+            "vi_waitFor_polling",
+            "vi_useFakeTimers",
+            "wall_clock_Date_or_performance"
+          ],
+          "orderDependenceChecked": true,
+          "orderDependenceObserved": true,
+          "orderDependenceDetail": "Tested 2 shuffle seed(s) [101, 202]: 1/2 failed (seed=101:PASS, seed=202:FAIL).",
+          "environmentDependenceDetail": "Passed under all checked TZ variants (Asia/Kolkata, America/New_York).",
+          "summary": "Flakiness in src/tracker/index.test.ts (2/20 failed under TZ=UTC; order-dependent under shuffle) originates in the existing test file's shared jsdom state, accumulated listeners across vi.resetModules() re-imports, and short setTimeout races. Per Nightwatch policy, existing test files are never edited -> diagnosis-only for human review.",
+          "recommendedAction": "diagnosis_only_human_review",
+          "diagnosedAt": "2026-12-22T02:54:12.102Z"
+        },
+        "statisticalRule": {
+          "ruleName": "min_2_fail_2_pass_wilson_95",
+          "description": "Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated TZ=UTC runs (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).",
+          "minFailures": 2,
+          "minPasses": 2,
+          "confidenceLevel": 0.95
+        }
+      },
+      "diagnosisMarkdown": "# Flaky Test Diagnosis — `src/tracker/index.test.ts`\n\n- **Evidence Kind:** `rerun_statistics` *(never shown as behavioral_replay)*\n- **Base Commit:** `71b7be542490`\n- **Classification:** `flaky` (rule: `min_2_fail_2_pass_wilson_95`)\n- **Base Rerun Results (TZ=UTC):** 2/20 failed (10.0%, 95% Wilson CI [2.8%, 30.1%])\n- **Timing:** mean 10104ms (min 9733ms, max 10423ms)\n- **Root Cause Location:** `existing_test_file`\n- **Repair Eligible (without touching existing tests):** No (diagnosis-only for human review; no code PR)\n- **Recommended Action:** `diagnosis_only_human_review`\n\n## Diagnosis Summary\n\nFlakiness in src/tracker/index.test.ts (2/20 failed under TZ=UTC; order-dependent under shuffle) originates in the existing test file's shared jsdom state, accumulated listeners across vi.resetModules() re-imports, and short setTimeout races. Per Nightwatch policy, existing test files are never edited -> diagnosis-only for human review.\n\n## Signals Captured\n\n- **Target Source Files:** `src/tracker/index.ts`\n- **Shared State Signals:** addEventListener_without_matching_remove, window_global_mutation, document_defineProperty, vi_resetModules_shared_dom, location_hash_or_history_mutation, shared_listener_leak_comment\n- **Timer Signals:** setTimeout_usage, vi_waitFor_polling, vi_useFakeTimers, wall_clock_Date_or_performance\n- **Order Dependence:** Tested 2 shuffle seed(s) [101, 202]: 1/2 failed (seed=101:PASS, seed=202:FAIL).\n- **Environment / TZ Dependence:** Passed under all checked TZ variants (Asia/Kolkata, America/New_York).\n\n## Failing Assertions Observed\n\n- AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times\u001b[90m\n"
+    },
+    {
+      "suiteFile": "src/tracker/popstate.test.ts",
+      "detection": {
+        "suiteFile": "src/tracker/popstate.test.ts",
+        "repoRoot": "../umami-reference",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "tzVariantsChecked": [
+          "Asia/Kolkata",
+          "America/New_York"
+        ],
+        "runs": 20,
+        "passedRuns": 20,
+        "failedRuns": 0,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.1611
+        ],
+        "classification": "consistently_passing",
+        "statisticalRule": {
+          "ruleName": "min_2_fail_2_pass_wilson_95",
+          "description": "Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated TZ=UTC runs (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).",
+          "minFailures": 2,
+          "minPasses": 2,
+          "confidenceLevel": 0.95
+        },
+        "failingTestNames": [],
+        "failingAssertions": [],
+        "meanDurationMs": 11178,
+        "minDurationMs": 10861,
+        "maxDurationMs": 11539,
+        "trials": [
+          {
+            "runIndex": 1,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10912,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 2,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10861,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 3,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11009,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 4,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11097,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 5,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11539,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 6,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11421,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 7,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11317,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 8,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10867,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 9,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11209,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 10,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11150,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 11,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11243,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 12,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11176,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 13,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11242,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 14,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11056,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 15,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11301,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 16,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11175,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 17,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11076,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 18,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11378,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 19,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11346,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 20,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 11178,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          }
+        ],
+        "tzVariantResults": [
+          {
+            "tz": "Asia/Kolkata",
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 19645,
+            "failingTests": [],
+            "failingAssertions": []
+          },
+          {
+            "tz": "America/New_York",
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 13763,
+            "failingTests": [],
+            "failingAssertions": []
+          }
+        ],
+        "detectedAt": "2026-12-22T02:58:29.111Z"
+      },
+      "diagnosis": {
+        "suiteFile": "src/tracker/popstate.test.ts",
+        "classification": "consistently_passing",
+        "rootCauseLocation": "unknown",
+        "repairEligible": false,
+        "targetSourceFiles": [],
+        "failingAssertions": [],
+        "sharedStateSignals": [
+          "document_defineProperty",
+          "location_hash_or_history_mutation"
+        ],
+        "timerSignals": [
+          "setTimeout_usage",
+          "vi_waitFor_polling"
+        ],
+        "orderDependenceChecked": true,
+        "orderDependenceObserved": false,
+        "orderDependenceDetail": "Tested 2 shuffle seed(s) [101, 202]: 0/2 failed (seed=101:PASS, seed=202:PASS).",
+        "environmentDependenceDetail": "Passed under all checked TZ variants (Asia/Kolkata, America/New_York).",
+        "summary": "Suite src/tracker/popstate.test.ts passed 20/20 isolated runs under TZ=UTC (0 failures; 95% CI [0, 0.1611]) and passed all checked TZ variants. Flakiness did not reproduce.",
+        "recommendedAction": "no_action",
+        "diagnosedAt": "2026-12-22T02:58:52.020Z"
+      },
+      "rerunStatistics": {
+        "evidenceKind": "rerun_statistics",
+        "suiteFile": "src/tracker/popstate.test.ts",
+        "baseRuns": 20,
+        "baseFailures": 0,
+        "baseFlakeRate": 0,
+        "baseWilsonCi95": [
+          0,
+          0.1611
+        ],
+        "candidateRuns": 0,
+        "candidateFailures": 0,
+        "candidateFlakeRate": null,
+        "confidenceLevel": 0.95,
+        "zeroFailureUpperBound95": null,
+        "pValueUnderBaseRate": null,
+        "confidenceReduction": null,
+        "diagnosisOnly": true,
+        "diagnosis": {
+          "suiteFile": "src/tracker/popstate.test.ts",
+          "classification": "consistently_passing",
+          "rootCauseLocation": "unknown",
+          "repairEligible": false,
+          "targetSourceFiles": [],
+          "failingAssertions": [],
+          "sharedStateSignals": [
+            "document_defineProperty",
+            "location_hash_or_history_mutation"
+          ],
+          "timerSignals": [
+            "setTimeout_usage",
+            "vi_waitFor_polling"
+          ],
+          "orderDependenceChecked": true,
+          "orderDependenceObserved": false,
+          "orderDependenceDetail": "Tested 2 shuffle seed(s) [101, 202]: 0/2 failed (seed=101:PASS, seed=202:PASS).",
+          "environmentDependenceDetail": "Passed under all checked TZ variants (Asia/Kolkata, America/New_York).",
+          "summary": "Suite src/tracker/popstate.test.ts passed 20/20 isolated runs under TZ=UTC (0 failures; 95% CI [0, 0.1611]) and passed all checked TZ variants. Flakiness did not reproduce.",
+          "recommendedAction": "no_action",
+          "diagnosedAt": "2026-12-22T02:58:52.020Z"
+        },
+        "statisticalRule": {
+          "ruleName": "min_2_fail_2_pass_wilson_95",
+          "description": "Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated TZ=UTC runs (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).",
+          "minFailures": 2,
+          "minPasses": 2,
+          "confidenceLevel": 0.95
+        }
+      },
+      "diagnosisMarkdown": "# Flaky Test Diagnosis — `src/tracker/popstate.test.ts`\n\n- **Evidence Kind:** `rerun_statistics` *(never shown as behavioral_replay)*\n- **Base Commit:** `71b7be542490`\n- **Classification:** `consistently_passing` (rule: `min_2_fail_2_pass_wilson_95`)\n- **Base Rerun Results (TZ=UTC):** 0/20 failed (0.0%, 95% Wilson CI [0.0%, 16.1%])\n- **Timing:** mean 11178ms (min 10861ms, max 11539ms)\n- **Root Cause Location:** `unknown`\n- **Repair Eligible (without touching existing tests):** No (diagnosis-only for human review; no code PR)\n- **Recommended Action:** `no_action`\n\n## Diagnosis Summary\n\nSuite src/tracker/popstate.test.ts passed 20/20 isolated runs under TZ=UTC (0 failures; 95% CI [0, 0.1611]) and passed all checked TZ variants. Flakiness did not reproduce.\n\n## Signals Captured\n\n- **Target Source Files:** none inferred\n- **Shared State Signals:** document_defineProperty, location_hash_or_history_mutation\n- **Timer Signals:** setTimeout_usage, vi_waitFor_polling\n- **Order Dependence:** Tested 2 shuffle seed(s) [101, 202]: 0/2 failed (seed=101:PASS, seed=202:PASS).\n- **Environment / TZ Dependence:** Passed under all checked TZ variants (Asia/Kolkata, America/New_York).\n\n## Failing Assertions Observed\n\n- None observed in TZ=UTC trials.\n"
+    },
+    {
+      "suiteFile": "src/lib/date.test.ts",
+      "detection": {
+        "suiteFile": "src/lib/date.test.ts",
+        "repoRoot": "../umami-reference",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "tzVariantsChecked": [
+          "Asia/Kolkata",
+          "America/New_York"
+        ],
+        "runs": 20,
+        "passedRuns": 20,
+        "failedRuns": 0,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.1611
+        ],
+        "classification": "consistently_passing",
+        "statisticalRule": {
+          "ruleName": "min_2_fail_2_pass_wilson_95",
+          "description": "Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated TZ=UTC runs (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).",
+          "minFailures": 2,
+          "minPasses": 2,
+          "confidenceLevel": 0.95
+        },
+        "failingTestNames": [],
+        "failingAssertions": [],
+        "meanDurationMs": 18960,
+        "minDurationMs": 18086,
+        "maxDurationMs": 20064,
+        "trials": [
+          {
+            "runIndex": 1,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 20064,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 2,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 19658,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 3,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 19681,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 4,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18918,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 5,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18086,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 6,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18592,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 7,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 19074,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 8,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18639,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 9,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18843,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 10,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 19322,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 11,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18603,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 12,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18104,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 13,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 19072,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 14,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18764,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 15,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 19492,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 16,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18872,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 17,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18591,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 18,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 19588,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 19,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18323,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 20,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 18917,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          }
+        ],
+        "tzVariantResults": [
+          {
+            "tz": "Asia/Kolkata",
+            "passed": false,
+            "exitCode": 1,
+            "durationMs": 18784,
+            "failingTests": [
+              "getPeriodDateRange resolves today using the supplied timezone before converting to UTC"
+            ],
+            "failingAssertions": [
+              "AssertionError: expected { …(2) } to deeply equal { …(2) }"
+            ]
+          },
+          {
+            "tz": "America/New_York",
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 19098,
+            "failingTests": [],
+            "failingAssertions": []
+          }
+        ],
+        "detectedAt": "2026-12-22T03:05:49.159Z"
+      },
+      "diagnosis": {
+        "suiteFile": "src/lib/date.test.ts",
+        "classification": "consistently_passing",
+        "rootCauseLocation": "existing_test_file",
+        "repairEligible": false,
+        "targetSourceFiles": [
+          "src/lib/date.ts"
+        ],
+        "failingAssertions": [],
+        "sharedStateSignals": [],
+        "timerSignals": [
+          "vi_useFakeTimers",
+          "wall_clock_Date_or_performance"
+        ],
+        "orderDependenceChecked": true,
+        "orderDependenceObserved": false,
+        "orderDependenceDetail": "Tested 2 shuffle seed(s) [101, 202]: 0/2 failed (seed=101:PASS, seed=202:PASS).",
+        "environmentDependenceDetail": "Failed under TZ variant(s): Asia/Kolkata (getPeriodDateRange resolves today using the supplied timezone before converting to UTC).",
+        "summary": "Suite src/lib/date.test.ts passed 20/20 under TZ=UTC but failed under non-UTC TZ variant(s) due to local-timezone Date fixture inside the existing test file. Existing tests must remain untouched -> diagnosis-only.",
+        "recommendedAction": "diagnosis_only_human_review",
+        "diagnosedAt": "2026-12-22T03:06:26.772Z"
+      },
+      "rerunStatistics": {
+        "evidenceKind": "rerun_statistics",
+        "suiteFile": "src/lib/date.test.ts",
+        "baseRuns": 20,
+        "baseFailures": 0,
+        "baseFlakeRate": 0,
+        "baseWilsonCi95": [
+          0,
+          0.1611
+        ],
+        "candidateRuns": 0,
+        "candidateFailures": 0,
+        "candidateFlakeRate": null,
+        "confidenceLevel": 0.95,
+        "zeroFailureUpperBound95": null,
+        "pValueUnderBaseRate": null,
+        "confidenceReduction": null,
+        "diagnosisOnly": true,
+        "diagnosis": {
+          "suiteFile": "src/lib/date.test.ts",
+          "classification": "consistently_passing",
+          "rootCauseLocation": "existing_test_file",
+          "repairEligible": false,
+          "targetSourceFiles": [
+            "src/lib/date.ts"
+          ],
+          "failingAssertions": [],
+          "sharedStateSignals": [],
+          "timerSignals": [
+            "vi_useFakeTimers",
+            "wall_clock_Date_or_performance"
+          ],
+          "orderDependenceChecked": true,
+          "orderDependenceObserved": false,
+          "orderDependenceDetail": "Tested 2 shuffle seed(s) [101, 202]: 0/2 failed (seed=101:PASS, seed=202:PASS).",
+          "environmentDependenceDetail": "Failed under TZ variant(s): Asia/Kolkata (getPeriodDateRange resolves today using the supplied timezone before converting to UTC).",
+          "summary": "Suite src/lib/date.test.ts passed 20/20 under TZ=UTC but failed under non-UTC TZ variant(s) due to local-timezone Date fixture inside the existing test file. Existing tests must remain untouched -> diagnosis-only.",
+          "recommendedAction": "diagnosis_only_human_review",
+          "diagnosedAt": "2026-12-22T03:06:26.772Z"
+        },
+        "statisticalRule": {
+          "ruleName": "min_2_fail_2_pass_wilson_95",
+          "description": "Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated TZ=UTC runs (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).",
+          "minFailures": 2,
+          "minPasses": 2,
+          "confidenceLevel": 0.95
+        }
+      },
+      "diagnosisMarkdown": "# Flaky Test Diagnosis — `src/lib/date.test.ts`\n\n- **Evidence Kind:** `rerun_statistics` *(never shown as behavioral_replay)*\n- **Base Commit:** `71b7be542490`\n- **Classification:** `consistently_passing` (rule: `min_2_fail_2_pass_wilson_95`)\n- **Base Rerun Results (TZ=UTC):** 0/20 failed (0.0%, 95% Wilson CI [0.0%, 16.1%])\n- **Timing:** mean 18960ms (min 18086ms, max 20064ms)\n- **Root Cause Location:** `existing_test_file`\n- **Repair Eligible (without touching existing tests):** No (diagnosis-only for human review; no code PR)\n- **Recommended Action:** `diagnosis_only_human_review`\n\n## Diagnosis Summary\n\nSuite src/lib/date.test.ts passed 20/20 under TZ=UTC but failed under non-UTC TZ variant(s) due to local-timezone Date fixture inside the existing test file. Existing tests must remain untouched -> diagnosis-only.\n\n## Signals Captured\n\n- **Target Source Files:** `src/lib/date.ts`\n- **Shared State Signals:** none detected\n- **Timer Signals:** vi_useFakeTimers, wall_clock_Date_or_performance\n- **Order Dependence:** Tested 2 shuffle seed(s) [101, 202]: 0/2 failed (seed=101:PASS, seed=202:PASS).\n- **Environment / TZ Dependence:** Failed under TZ variant(s): Asia/Kolkata (getPeriodDateRange resolves today using the supplied timezone before converting to UTC).\n\n## Failing Assertions Observed\n\n- None observed in TZ=UTC trials.\n"
+    },
+    {
+      "suiteFile": "src/lib/two-factor/rate-limit.test.ts",
+      "detection": {
+        "suiteFile": "src/lib/two-factor/rate-limit.test.ts",
+        "repoRoot": "../umami-reference",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "tzVariantsChecked": [
+          "Asia/Kolkata",
+          "America/New_York"
+        ],
+        "runs": 20,
+        "passedRuns": 20,
+        "failedRuns": 0,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.1611
+        ],
+        "classification": "consistently_passing",
+        "statisticalRule": {
+          "ruleName": "min_2_fail_2_pass_wilson_95",
+          "description": "Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated TZ=UTC runs (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).",
+          "minFailures": 2,
+          "minPasses": 2,
+          "confidenceLevel": 0.95
+        },
+        "failingTestNames": [],
+        "failingAssertions": [],
+        "meanDurationMs": 9928,
+        "minDurationMs": 9499,
+        "maxDurationMs": 10281,
+        "trials": [
+          {
+            "runIndex": 1,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10093,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 2,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9805,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 3,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10182,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 4,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10007,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 5,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9499,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 6,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9651,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 7,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9697,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 8,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9857,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 9,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9963,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 10,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9618,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 11,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10050,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 12,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10026,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 13,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10184,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 14,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10281,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 15,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9747,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 16,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9978,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 17,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10171,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 18,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9978,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 19,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9925,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          },
+          {
+            "runIndex": 20,
+            "tz": "UTC",
+            "shuffleSeed": null,
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9840,
+            "failingTests": [],
+            "failingAssertions": [],
+            "errorExcerpt": null
+          }
+        ],
+        "tzVariantResults": [
+          {
+            "tz": "Asia/Kolkata",
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 10182,
+            "failingTests": [],
+            "failingAssertions": []
+          },
+          {
+            "tz": "America/New_York",
+            "passed": true,
+            "exitCode": 0,
+            "durationMs": 9753,
+            "failingTests": [],
+            "failingAssertions": []
+          }
+        ],
+        "detectedAt": "2026-12-22T03:10:05.307Z"
+      },
+      "diagnosis": {
+        "suiteFile": "src/lib/two-factor/rate-limit.test.ts",
+        "classification": "consistently_passing",
+        "rootCauseLocation": "unknown",
+        "repairEligible": false,
+        "targetSourceFiles": [
+          "src/lib/two-factor/rate-limit.ts"
+        ],
+        "failingAssertions": [],
+        "sharedStateSignals": [],
+        "timerSignals": [
+          "wall_clock_Date_or_performance"
+        ],
+        "orderDependenceChecked": true,
+        "orderDependenceObserved": false,
+        "orderDependenceDetail": "Tested 2 shuffle seed(s) [101, 202]: 0/2 failed (seed=101:PASS, seed=202:PASS).",
+        "environmentDependenceDetail": "Passed under all checked TZ variants (Asia/Kolkata, America/New_York).",
+        "summary": "Suite src/lib/two-factor/rate-limit.test.ts passed 20/20 isolated runs under TZ=UTC (0 failures; 95% CI [0, 0.1611]) and passed all checked TZ variants. Flakiness did not reproduce.",
+        "recommendedAction": "no_action",
+        "diagnosedAt": "2026-12-22T03:10:25.152Z"
+      },
+      "rerunStatistics": {
+        "evidenceKind": "rerun_statistics",
+        "suiteFile": "src/lib/two-factor/rate-limit.test.ts",
+        "baseRuns": 20,
+        "baseFailures": 0,
+        "baseFlakeRate": 0,
+        "baseWilsonCi95": [
+          0,
+          0.1611
+        ],
+        "candidateRuns": 0,
+        "candidateFailures": 0,
+        "candidateFlakeRate": null,
+        "confidenceLevel": 0.95,
+        "zeroFailureUpperBound95": null,
+        "pValueUnderBaseRate": null,
+        "confidenceReduction": null,
+        "diagnosisOnly": true,
+        "diagnosis": {
+          "suiteFile": "src/lib/two-factor/rate-limit.test.ts",
+          "classification": "consistently_passing",
+          "rootCauseLocation": "unknown",
+          "repairEligible": false,
+          "targetSourceFiles": [
+            "src/lib/two-factor/rate-limit.ts"
+          ],
+          "failingAssertions": [],
+          "sharedStateSignals": [],
+          "timerSignals": [
+            "wall_clock_Date_or_performance"
+          ],
+          "orderDependenceChecked": true,
+          "orderDependenceObserved": false,
+          "orderDependenceDetail": "Tested 2 shuffle seed(s) [101, 202]: 0/2 failed (seed=101:PASS, seed=202:PASS).",
+          "environmentDependenceDetail": "Passed under all checked TZ variants (Asia/Kolkata, America/New_York).",
+          "summary": "Suite src/lib/two-factor/rate-limit.test.ts passed 20/20 isolated runs under TZ=UTC (0 failures; 95% CI [0, 0.1611]) and passed all checked TZ variants. Flakiness did not reproduce.",
+          "recommendedAction": "no_action",
+          "diagnosedAt": "2026-12-22T03:10:25.152Z"
+        },
+        "statisticalRule": {
+          "ruleName": "min_2_fail_2_pass_wilson_95",
+          "description": "Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated TZ=UTC runs (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).",
+          "minFailures": 2,
+          "minPasses": 2,
+          "confidenceLevel": 0.95
+        }
+      },
+      "diagnosisMarkdown": "# Flaky Test Diagnosis — `src/lib/two-factor/rate-limit.test.ts`\n\n- **Evidence Kind:** `rerun_statistics` *(never shown as behavioral_replay)*\n- **Base Commit:** `71b7be542490`\n- **Classification:** `consistently_passing` (rule: `min_2_fail_2_pass_wilson_95`)\n- **Base Rerun Results (TZ=UTC):** 0/20 failed (0.0%, 95% Wilson CI [0.0%, 16.1%])\n- **Timing:** mean 9928ms (min 9499ms, max 10281ms)\n- **Root Cause Location:** `unknown`\n- **Repair Eligible (without touching existing tests):** No (diagnosis-only for human review; no code PR)\n- **Recommended Action:** `no_action`\n\n## Diagnosis Summary\n\nSuite src/lib/two-factor/rate-limit.test.ts passed 20/20 isolated runs under TZ=UTC (0 failures; 95% CI [0, 0.1611]) and passed all checked TZ variants. Flakiness did not reproduce.\n\n## Signals Captured\n\n- **Target Source Files:** `src/lib/two-factor/rate-limit.ts`\n- **Shared State Signals:** none detected\n- **Timer Signals:** wall_clock_Date_or_performance\n- **Order Dependence:** Tested 2 shuffle seed(s) [101, 202]: 0/2 failed (seed=101:PASS, seed=202:PASS).\n- **Environment / TZ Dependence:** Passed under all checked TZ variants (Asia/Kolkata, America/New_York).\n\n## Failing Assertions Observed\n\n- None observed in TZ=UTC trials.\n"
+    }
+  ]
+}

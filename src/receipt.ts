@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { inferLegacyEvidenceKind } from './evidence-freezer.js';
 import { sha256String } from './isolation.js';
 import type { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import {
@@ -60,10 +61,32 @@ export async function issueCommitBoundReceipt(params: {
   const receiptId = `rcpt_${crypto.createHash('sha256').update(`${params.runId}:${params.analysis.baseCommit}:${params.repair.headCommit}:${VERIFIER_VERSION}`).digest('hex').slice(0, 16)}`;
   const issuedAt = new Date().toISOString();
 
+  const evidenceKind = inferLegacyEvidenceKind({
+    evidenceKind: params.replay.evidenceKind ?? params.evidence.evidenceKind,
+    ruleId: params.analysis.selectedFinding.ruleId,
+    findingId: params.analysis.selectedFinding.findingId,
+    replayOutput: params.replay.base.independentEvidenceOutput,
+  });
+
+  const isFixtureRepair = params.repair.attempts.some(
+    (a) => a.usage?.provider === 'deterministic_test_patch',
+  );
+  const workLane =
+    params.replay.workLane ??
+    params.evidence.workLane ??
+    params.analysis.selectedFinding.workLane;
+  const additiveTestProvenance =
+    params.replay.additiveTestProvenance ??
+    params.evidence.additiveTestProvenance ??
+    params.analysis.selectedFinding.additiveTestProvenance;
+  const rerunStatistics =
+    params.replay.rerunStatistics ?? params.evidence.rerunStatistics;
+
   const unsignedWithoutOmegaProof: Omit<CommitBoundReceipt, 'omegaProofReceiptId' | 'receiptDigest'> = {
     receiptId,
     schemaVersion: 1,
     verifierVersion: VERIFIER_VERSION,
+    evidenceKind,
     runId: params.runId,
     omegaRunId: params.omegaRunId,
     findingId: params.analysis.selectedFinding.findingId,
@@ -78,7 +101,9 @@ export async function issueCommitBoundReceipt(params: {
     protectedTestsPreserved: params.replay.protectedTestsAudit.passed,
     additiveTestFiles: params.replay.protectedTestsAudit.additiveTestFiles,
     differentialVerdict: params.replay.differentialVerdict,
-    baseReproducedDefect: ['fixed','unfixed','regressed'].includes(params.replay.differentialVerdict),
+    baseReproducedDefect:
+      evidenceKind === 'behavioral_replay' &&
+      ['fixed', 'unfixed', 'regressed'].includes(params.replay.differentialVerdict),
     headFixedDefect: params.replay.differentialVerdict === 'fixed',
     headPublicTestsPassed: params.replay.head.publicTestsPassed,
     sonarGate: params.sonar,
@@ -86,6 +111,10 @@ export async function issueCommitBoundReceipt(params: {
     prIdempotencyKey: params.prCandidate.idempotencyKey,
     spendSummary: params.spendSummary,
     issuedAt,
+    ...(workLane ? { workLane } : {}),
+    ...(additiveTestProvenance ? { additiveTestProvenance } : {}),
+    ...(rerunStatistics ? { rerunStatistics } : {}),
+    ...(isFixtureRepair ? { isFixtureRepair: true } : {}),
   };
 
   const omegaProofRecord = await params.omegaEngine.recordOmegaProofReceipt(
@@ -175,8 +204,15 @@ export function evaluateCandidateReadiness(params: {
 }): CandidateReadinessEvaluation {
   const blockers: string[] = [];
 
+  const kind = params.replay.evidenceKind ?? 'behavioral_replay';
   if (params.replay.differentialVerdict !== 'fixed') {
-    blockers.push(`Differential replay did not pass (verdict=${params.replay.differentialVerdict}).`);
+    const kindLabel =
+      kind === 'behavioral_replay'
+        ? 'Behavioral replay'
+        : kind === 'rerun_statistics'
+          ? 'Rerun statistics check'
+          : 'Static re-check';
+    blockers.push(`${kindLabel} did not pass (verdict=${params.replay.differentialVerdict}).`);
   }
   if (!params.replay.protectedTestsAudit.passed) {
     blockers.push('Protected tests integrity check failed.');
