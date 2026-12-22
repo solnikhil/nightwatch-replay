@@ -7,6 +7,8 @@ Any shell command over 30 seconds kills this session. Never run vitest directly;
 - `node ../tirion-tools/job.mjs test tests/foo.test.ts` starts tests and waits up to 20 seconds.
 - One helper call per shell command, never chained. On STILL RUNNING call
   `node ../tirion-tools/job.mjs wait`, repeat until FINISHED. If it says RUNNER DOWN, stop and report it.
+- Your own scripts can also run long. Put them in `.tirion/tmp-verify/` and run them the same way:
+  `node ../tirion-tools/job.mjs test .tirion/tmp-verify/name.mjs`. Never run them directly.
 Pass `yield_time_ms: 30000` on those calls, on `node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit`,
 and on the build (`node node_modules/typescript/bin/tsc -p tsconfig.json`), which some tests need.
 Do not run the full suite; the reviewer does after each brief.
