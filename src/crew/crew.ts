@@ -8,6 +8,7 @@ import path from 'node:path';
 import { CrewBudget } from './budget.js';
 import { runController, StepFailure, type ControllerConfig, type ControllerResult, type StepContext } from './controller.js';
 import { CrewJournal } from './journal.js';
+import { RunLease } from './lease.js';
 import { PauseStore, ServiceLimitError, type Service } from './limits.js';
 import { CrewMailbox, type CrewRole } from './mailbox.js';
 import type { CrewMessage } from './messages.js';
@@ -54,9 +55,18 @@ const NEEDS: Record<Role, readonly Service[]> = {
   scout: ['github', 'sonarqube'],
 };
 
-export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<CrewRunResult> {
+export async function runCrew(config: CrewConfig, tools: CrewTools, acquired?: RunLease): Promise<CrewRunResult> {
+  const lease = acquired ?? RunLease.acquire(path.join(config.stateDir, 'controller.lease'), `${config.runId}:${process.pid}`, config.leaseMs, config.now);
+  try {
+    lease.verify(config.stateDir);
+    return await runLeasedCrew(config, tools, lease);
+  } finally {
+    if (!acquired) lease.release();
+  }
+}
+
+async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLease): Promise<CrewRunResult> {
   const now = config.now ?? Date.now;
-  fs.mkdirSync(config.stateDir, { recursive: true });
   const file = (name: string) => path.join(config.stateDir, name);
   const log = new RunLog(file('runs'), config.runId);
   const mailbox = await CrewMailbox.open(file('mailbox.json'), config.runId);
@@ -170,12 +180,12 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
     return 'waiting';
   };
 
-  await send('controller', [
-    { to: 'scout', message: { kind: 'tick', jobId: config.runId, attempt: 1, reason: 'run start' }, why: 'run start' },
-  ]);
   const result = await runController(
-    { ...config, owner: `${config.runId}:${process.pid}`, log },
+    { ...config, owner: lease.owner, log },
     {
+      onStart: () => send('controller', [
+        { to: 'scout', message: { kind: 'tick', jobId: config.runId, attempt: 1, reason: 'run start' }, why: 'run start' },
+      ]),
       step,
       trackIdle: (wait) => watcher.time('idle', wait),
       async onStepError(failure) {
@@ -206,6 +216,7 @@ export async function runCrew(config: CrewConfig, tools: CrewTools): Promise<Cre
         ].join('\n'));
       },
     },
+    lease,
   );
   return { ...result, reportPath, logPath: log.logPath };
 }
