@@ -1,9 +1,25 @@
 import { type ChildProcess, execFile } from 'node:child_process';
 import { resolveExecutable } from './executable-resolver.js';
+import { readPidRecord, writePidRecord } from './scoped-tirion.js';
 
 export interface ProcessTreeRegistryHooks {
   readonly onRegister?: (pid: number) => void;
   readonly onUnregister?: (pid: number) => void;
+}
+
+let pidStateDir: string | undefined;
+
+/** From here on, every registry also records its children in `<stateDir>/active-tirion-pids.json`. */
+export function recordSpawnedPids(stateDir: string | undefined): void {
+  pidStateDir = stateDir;
+  if (stateDir) updateRecord(process.pid, 'controllers', true);
+}
+
+function updateRecord(pid: number, list: 'controllers' | 'pids', add: boolean): void {
+  if (!pidStateDir) return;
+  const record = readPidRecord(pidStateDir);
+  const rest = record[list].filter((p) => p !== pid);
+  writePidRecord(pidStateDir, { ...record, [list]: add ? [...rest, pid] : rest });
 }
 
 /**
@@ -26,8 +42,10 @@ export class ProcessTreeRegistry {
     const pid = child.pid;
     if (pid !== undefined) {
       this.processes.set(pid, child);
+      updateRecord(pid, 'pids', true);
       this.hooks.onRegister?.(pid);
       child.once('exit', () => {
+        updateRecord(pid, 'pids', false);
         if (this.processes.delete(pid)) {
           this.hooks.onUnregister?.(pid);
         }
