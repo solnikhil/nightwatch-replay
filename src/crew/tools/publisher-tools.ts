@@ -26,7 +26,7 @@ export interface PublisherDeps {
 }
 
 export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: PublisherDeps = {}, settings: SonarSettings = resolveSonarSettings(config)): PublisherTools {
-  if (!publishesToGitHub(config)) return localPublisher(state);
+  if (!publishesToGitHub(config)) return localPublisher(state, path.basename(path.resolve(config.repoRoot)));
   const repo = config.githubPublishRepo!;
   assertAllowedPublishTarget(repo);
   const raw = deps.ghRunner ?? crewNetworkRunner('gh', config.deadlineMs);
@@ -88,6 +88,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
   };
 
   return {
+    projectName: repo.split('/').at(-1),
     async findPr(jobId) {
       const found = onBranch(jobId);
       return found ? { pr: found.number, body: found.body, headCommit: found.headRefOid } : null;
@@ -170,12 +171,13 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
 }
 
 /** No gh, no push, no GitHub API: nothing here can write outside the state directory. */
-function localPublisher(state: ToolState): PublisherTools {
+function localPublisher(state: ToolState, projectName: string): PublisherTools {
   const refuse = async (): Promise<never> => {
     throw new Error('local publish mode writes nothing to GitHub');
   };
   return {
     localOnly: true,
+    projectName,
     findPr: async () => null,
     recordReused: refuse,
     async publish({ jobId, commit, title, body }) {

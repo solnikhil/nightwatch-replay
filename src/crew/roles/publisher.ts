@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import { classifySonarWait, describeRun, type SonarWaitOutcome } from '../honest.js';
 import type { CrewMessage, TestRun } from '../messages.js';
 import { jobRecord, record, recorded, type JobRecord, type Outgoing, type RoleContext, type VerifiedMessage } from './role.js';
@@ -14,6 +15,7 @@ export type GateResult = Parameters<typeof classifySonarWait>[0] & { readonly ev
 export interface PublisherTools {
   /** Local mode: `publish` only records the candidate (`pr` 0); there is no PR, gate or GitHub write. */
   readonly localOnly?: boolean;
+  readonly projectName?: string;
   /** The open PR for this job's branch, or null. */
   findPr(jobId: string, job: JobRecord): Promise<{ pr: number; body: string; headCommit: string } | null>;
   /** Records the reused PR as a candidate: a run killed after creating it may not have. Safe to repeat. */
@@ -92,6 +94,11 @@ export function activateRechecks(waits: WaitStore, rechecks: WaitStore, now: num
 
 export const crewMarker = (jobId: string): string => `<!-- nightwatch-crew job:${jobId} -->`;
 
+export function prTitle(project: string, { file, title, ruleId }: JobRecord['finding']): string {
+  const name = path.posix.basename(file.replaceAll('\\', '/'));
+  return `[Nightwatch] fix(${project}/${name}): ${title.replace(/\s+/g, ' ').trim()} (${ruleId})`;
+}
+
 export function prBody(job: JobRecord, message: VerifiedMessage, sonar: string): string {
   const files = (message.evidence['publicTestFiles'] as string[] | undefined) ?? [];
   const { outcome } = message.publicTests;
@@ -139,11 +146,12 @@ export async function handle(message: CrewMessage, context: Context): Promise<Ou
   const published = await recorded<{ pr: number }>(context, jobId, 'published');
   if (published && (await recorded(context, jobId, outcomeStep(initialWaitId(published.pr, commit))))) return [];
   const job = await jobRecord(context, jobId);
+  const title = prTitle(context.tools.projectName ?? 'Nightwatch', job.finding);
   const held = message.evidence['publishBlocked'];
   if (context.tools.localOnly || held) {
     const reason = held ? `publishing blocked: ${String(held)}` : 'local mode: candidate kept here, nothing sent to GitHub';
     if (!held) {
-      await context.tools.publish({ jobId, job, commit, title: job.finding.title, body: prBody(job, message, 'not analysed (local)') });
+      await context.tools.publish({ jobId, job, commit, title, body: prBody(job, message, 'not analysed (local)') });
     }
     await record(context, jobId, 'published', { pr: 0, commit });
     await record(context, jobId, 'outcome', { pr: 0, commit, reason });
@@ -155,10 +163,10 @@ export async function handle(message: CrewMessage, context: Context): Promise<Ou
     return blocked(message, open.pr, 'an open PR on this branch was not opened by the crew; left untouched');
   }
   const reused = open?.headCommit === commit ? open : undefined;
-  if (reused) await context.tools.recordReused({ jobId, job, commit, title: job.finding.title, body: reused.body });
+  if (reused) await context.tools.recordReused({ jobId, job, commit, title, body: reused.body });
   context.signal.throwIfAborted();
   const { pr } =
-    reused ?? (await context.tools.publish({ jobId, job, commit, title: job.finding.title, body: prBody(job, message, 'not_checked (first poll pending)') }));
+    reused ?? (await context.tools.publish({ jobId, job, commit, title, body: prBody(job, message, 'not_checked (first poll pending)') }));
   context.signal.throwIfAborted();
   await record(context, jobId, 'published', { pr, commit });
   const now = context.now();

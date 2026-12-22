@@ -72,6 +72,7 @@ it('admits a Sonar promise job, rejects new compiler errors, and drafts only the
     if (args[1] === 'view') return JSON.stringify(pr);
     if (args[1] === 'create') {
       expect(args).toContain('--draft');
+      expect(value('--title')).toMatch(/\[Nightwatch\] fix\(umami\/[^)]+\.ts\): .+ \(typescript:S[0-9]+\)$/);
       pr = { number: 7, headRefName: value('--head'), headRefOid: head, body: value('--body'), url: 'https://github.invalid/pull/7', isDraft: true };
       return pr.url;
     }
