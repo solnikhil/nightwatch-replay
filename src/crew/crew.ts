@@ -136,7 +136,10 @@ async function runLeasedCrew(config: CrewConfig, tools: CrewTools, lease: RunLea
     if (due && !pauses.blocked(NEEDS.publisher, now())) {
       try {
         await watcher.time('repair', () => guarded('publisher', due.message.jobId, async () =>
-          send('publisher', await publisher.poll(due, { ...context, tools: tools.publisher, waits, rechecks, policy, allowPromoteReady: config.allowPromoteReady })),
+          publisher.poll(due, {
+            ...context, tools: tools.publisher, waits, rechecks, policy, allowPromoteReady: config.allowPromoteReady,
+            send: (out) => send('publisher', out),
+          }),
         ));
       } catch (error) {
         if (!(error instanceof ServiceLimitError)) throw error;

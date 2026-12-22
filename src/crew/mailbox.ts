@@ -78,7 +78,9 @@ export class CrewMailbox {
 
   /** Delivery id for a handoff: the same handoff always gets the same id. */
   static deliveryId(from: CrewRole, to: CrewRole, message: CrewMessage): string {
-    const key = [from, to, message.kind, message.jobId, message.attempt, message.commit ?? ''].join('|');
+    const parts = [from, to, message.kind, message.jobId, message.attempt, message.commit ?? ''];
+    if ((message.kind === 'pr_ready' || message.kind === 'pr_blocked') && message.outcomeId) parts.push(message.outcomeId);
+    const key = parts.join('|');
     return `d-${crypto.createHash('sha256').update(key).digest('hex').slice(0, 24)}`;
   }
 

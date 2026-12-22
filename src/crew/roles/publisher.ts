@@ -3,12 +3,13 @@
  * It only edits PRs carrying the crew's marker, and marks one ready only on a passing gate for that exact commit
  * with public tests that really passed.
  */
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import { classifySonarWait, describeRun } from '../honest.js';
+import { classifySonarWait, describeRun, type SonarWaitOutcome } from '../honest.js';
 import type { CrewMessage } from '../messages.js';
 import { jobRecord, record, recorded, type JobRecord, type Outgoing, type RoleContext, type VerifiedMessage } from './role.js';
 
-export type GateResult = Parameters<typeof classifySonarWait>[0];
+export type GateResult = Parameters<typeof classifySonarWait>[0] & { readonly evaluationSequence?: number };
 
 export interface PublisherTools {
   /** Local mode: `publish` only records the candidate (`pr` 0); there is no PR, gate or GitHub write. */
@@ -17,7 +18,7 @@ export interface PublisherTools {
   findPr(jobId: string, job: JobRecord): Promise<{ pr: number; body: string; headCommit: string } | null>;
   /** Pushes the commit and creates the draft PR, or reuses the one on the branch. Safe to repeat. */
   publish(input: { jobId: string; job: JobRecord; commit: string; title: string; body: string }): Promise<{ pr: number }>;
-  updateBody(pr: number, body: string): Promise<void>;
+  updateBody(pr: number, body: string, commit?: string): Promise<void>;
   markReady(pr: number, commit: string): Promise<void>;
   gate(pr: number, commit: string, signal: AbortSignal): Promise<GateResult>;
 }
@@ -30,6 +31,8 @@ export interface SonarWaitPolicy {
 export const DEFAULT_SONAR_WAIT: SonarWaitPolicy = { maxPolls: 3, limitMs: 15 * 60_000, intervalMs: 5 * 60_000 };
 
 export interface PrWait {
+  /** Older stored waits did not carry an ID. */
+  readonly waitId?: string;
   readonly pr: number;
   readonly message: VerifiedMessage;
   readonly firstPollAt: number;
@@ -61,6 +64,30 @@ export class WaitStore {
   }
 }
 
+const initialWaitId = (pr: number, commit: string): string => `initial-${pr}-${commit}`;
+const waitIdentity = (wait: PrWait): string => wait.waitId ?? initialWaitId(wait.pr, wait.message.commit);
+const recheckIdentity = (wait: PrWait): string => wait.waitId ?? `recheck-${waitIdentity(wait)}-${wait.firstPollAt}`;
+const outcomeStep = (waitId: string): string => `outcome:${waitId}`;
+
+/** Move scheduled rechecks without overwriting an active wait or reviving a transfer already made. */
+export function activateRechecks(waits: WaitStore, rechecks: WaitStore, now: number): PrWait[] {
+  const active = waits.all();
+  const started: PrWait[] = [];
+  for (const [jobId, wait] of Object.entries(rechecks.all())) {
+    const waitId = recheckIdentity(wait);
+    const existing = active[jobId];
+    if (existing && waitIdentity(existing) !== waitId) continue;
+    if (!existing) {
+      const next = { ...wait, waitId, polls: 0, firstPollAt: now, nextPollAt: now };
+      waits.set(jobId, next);
+      started.push(next);
+    }
+    // A kill after writing the active wait leaves both files pointing at this same wait ID.
+    rechecks.set(jobId, undefined);
+  }
+  return started;
+}
+
 export const crewMarker = (jobId: string): string => `<!-- nightwatch-crew job:${jobId} -->`;
 
 export function prBody(job: JobRecord, message: VerifiedMessage, sonar: string): string {
@@ -85,10 +112,12 @@ export function prBody(job: JobRecord, message: VerifiedMessage, sonar: string):
 
 type Context = RoleContext & { readonly tools: PublisherTools; readonly waits: WaitStore };
 
-const blocked = (message: VerifiedMessage, pr: number, reason: string): Outgoing[] => [
+const blocked = (message: VerifiedMessage, pr: number, reason: string, outcomeId?: string): Outgoing[] => [
   {
     to: 'reporter',
-    message: { kind: 'pr_blocked', jobId: message.jobId, attempt: message.attempt, commit: message.commit, pr, reason },
+    message: { kind: 'pr_blocked', jobId: message.jobId, attempt: message.attempt, commit: message.commit, pr, reason,
+      ...(outcomeId ? { outcomeId } : {}),
+    },
     why: reason,
   },
 ];
@@ -98,6 +127,8 @@ export async function handle(message: CrewMessage, context: Context): Promise<Ou
   if (message.kind !== 'verified') return [];
   const { jobId, commit } = message;
   if (context.waits.all()[jobId] || (await recorded(context, jobId, 'outcome'))) return [];
+  const published = await recorded<{ pr: number }>(context, jobId, 'published');
+  if (published && (await recorded(context, jobId, outcomeStep(initialWaitId(published.pr, commit))))) return [];
   const job = await jobRecord(context, jobId);
   const held = message.evidence['publishBlocked'];
   if (context.tools.localOnly || held) {
@@ -120,17 +151,36 @@ export async function handle(message: CrewMessage, context: Context): Promise<Ou
   context.signal.throwIfAborted();
   await record(context, jobId, 'published', { pr, commit });
   const now = context.now();
-  context.waits.set(jobId, { pr, message, firstPollAt: now, nextPollAt: now, polls: 0 });
+  context.waits.set(jobId, { waitId: initialWaitId(pr, commit), pr, message, firstPollAt: now, nextPollAt: now, polls: 0 });
   return [];
 }
 
-/** One gate check for one due wait. */
-export async function poll(
-  wait: PrWait,
-  context: Context & { readonly policy: SonarWaitPolicy; readonly allowPromoteReady?: boolean; readonly rechecks?: WaitStore },
-): Promise<Outgoing[]> {
-  const { message, pr, firstPollAt } = wait;
-  const { jobId, commit, attempt } = message;
+type PollContext = Context & {
+  readonly policy: SonarWaitPolicy;
+  readonly allowPromoteReady?: boolean;
+  readonly rechecks?: WaitStore;
+  /** Must deliver idempotently. The wait remains open until this succeeds. */
+  readonly send: (out: readonly Outgoing[]) => Promise<void>;
+};
+
+interface TerminalDecision {
+  readonly pr: number;
+  readonly commit: string;
+  readonly sonar: SonarWaitOutcome;
+  /** The corresponding immutable SonarGateStore evaluation (real tools). */
+  readonly gateSequence?: number;
+}
+
+interface PollOutcome extends TerminalDecision {
+  readonly out: readonly Outgoing[];
+  readonly recheckId?: string;
+}
+
+async function terminalDecision(wait: PrWait, waitId: string, context: PollContext): Promise<TerminalDecision | undefined> {
+  const { pr, firstPollAt, message: { jobId, commit } } = wait;
+  const stepId = `sonar-decision:${waitId}`;
+  const previous = await recorded<TerminalDecision>(context, jobId, stepId);
+  if (previous) return previous;
   const result = await context.tools.gate(pr, commit, context.signal);
   context.signal.throwIfAborted();
   const polls = wait.polls + 1;
@@ -139,33 +189,56 @@ export async function poll(
   const sonar = classifySonarWait(result, ended);
   if (sonar === 'pending' && !ended) {
     context.waits.set(jobId, { ...wait, polls, nextPollAt: now + context.policy.intervalMs });
-    return [];
+    return undefined;
   }
+  // Save the verdict before editing GitHub. A restart resumes the decision instead of asking Sonar again.
+  const decision = { pr, commit, sonar, gateSequence: result.evaluationSequence };
+  await record(context, jobId, stepId, decision);
+  return decision;
+}
+
+async function applyDecision(wait: PrWait, decision: TerminalDecision, waitId: string, context: PollContext): Promise<PollOutcome> {
+  const { message } = wait;
+  const { pr, commit, sonar } = decision;
+  const { jobId, attempt } = message;
   const job = await jobRecord(context, jobId);
-  await context.tools.updateBody(pr, prBody(job, message, sonar));
-  const testsPassed = message.publicTests.outcome === 'pass';
-  let out: Outgoing[];
-  if (sonar === 'passed' && testsPassed) {
+  await context.tools.updateBody(pr, prBody(job, message, sonar), commit);
+  if (sonar === 'passed' && message.publicTests.outcome === 'pass') {
     const draft = context.allowPromoteReady !== true;
     if (!draft) await context.tools.markReady(pr, commit);
-    out = [
-      {
-        to: 'watcher',
-        message: { kind: 'pr_ready', jobId, attempt, commit, pr, ...(draft ? { draft } : {}) },
-        why: draft ? 'ready for review, left as draft' : 'SonarQube gate passed and public tests passed',
-      },
-    ];
-  } else {
-    const reason =
-      sonar === 'passed'
-        ? `public tests ${message.publicTests.outcome}; left as draft`
-        : sonar === 'pending'
-          ? 'sonar_still_pending_after_limit'
-          : `sonar_${sonar}`;
-    out = blocked(message, pr, reason);
+    return { ...decision, out: [{
+      to: 'watcher',
+      message: { kind: 'pr_ready', jobId, attempt, commit, pr, outcomeId: waitId, ...(draft ? { draft } : {}) },
+      why: draft ? 'ready for review, left as draft' : 'SonarQube gate passed and public tests passed',
+    }] };
   }
-  await record(context, jobId, 'outcome', { pr, commit, sonar });
-  if (sonar === 'pending' || sonar === 'never_analysed') context.rechecks?.set(jobId, wait);
+  const reason = sonar === 'passed'
+    ? `public tests ${message.publicTests.outcome}; left as draft`
+    : sonar === 'pending' ? 'sonar_still_pending_after_limit' : `sonar_${sonar}`;
+  const out = blocked(message, pr, reason, waitId);
+  const recheckId = sonar === 'pending' || sonar === 'never_analysed' ? randomUUID() : undefined;
+  return { ...decision, out, ...(recheckId ? { recheckId } : {}) };
+}
+
+/** Check one due wait, or resume a terminal outcome until its handoff has been delivered. */
+export async function poll(wait: PrWait, context: PollContext): Promise<void> {
+  const { jobId } = wait.message;
+  const waitId = waitIdentity(wait);
+  const stepId = outcomeStep(waitId);
+  let outcome = await recorded<PollOutcome>(context, jobId, stepId);
+  if (!outcome) {
+    const decision = await terminalDecision(wait, waitId, context);
+    if (!decision) return;
+    context.signal.throwIfAborted();
+    outcome = await applyDecision(wait, decision, waitId, context);
+    await record(context, jobId, stepId, outcome);
+  }
+  await context.send(outcome.out);
+  const rechecks = context.rechecks;
+  if (outcome.recheckId) rechecks?.set(jobId, { ...wait, waitId: outcome.recheckId });
+  else if (rechecks) {
+    const queued = rechecks.all()[jobId];
+    if (queued && recheckIdentity(queued) === waitId) rechecks.set(jobId, undefined);
+  }
   context.waits.set(jobId, undefined);
-  return out;
 }

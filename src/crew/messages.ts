@@ -63,8 +63,8 @@ export type CrewMessage =
     })
   | (MessageBase & { kind: 'rejected'; reason: string })
   /** `draft`: passed everything, but the run was not allowed to mark it ready. */
-  | (MessageBase & { kind: 'pr_ready'; pr: number; commit: string; draft?: boolean })
-  | (MessageBase & { kind: 'pr_blocked'; pr: number; commit: string; reason: string })
+  | (MessageBase & { kind: 'pr_ready'; pr: number; commit: string; draft?: boolean; outcomeId?: string })
+  | (MessageBase & { kind: 'pr_blocked'; pr: number; commit: string; reason: string; outcomeId?: string })
   | (MessageBase & { kind: 'recheck'; pr: number })
   | (MessageBase & { kind: 'flaky_rerun'; pr: number })
   | (MessageBase & { kind: 'needs_human'; reason: string });
@@ -136,6 +136,9 @@ export function validateMessage(input: unknown): CrewMessage {
     if (name === 'commit' && !/^[0-9a-f]{7,64}$/i.test(String(body[name]))) {
       throw new MessageError(`${kind}.commit must be a hex commit id`);
     }
+  }
+  if ((kind === 'pr_ready' || kind === 'pr_blocked') && body['outcomeId'] !== undefined) {
+    checkField(kind, 'outcomeId', 'string', body['outcomeId']);
   }
   if (kind === 'pr_ready' || kind === 'pr_blocked' || kind === 'recheck' || kind === 'flaky_rerun') {
     if (!Number.isInteger(body['pr'])) throw new MessageError(`${kind}.pr must be an integer`);
