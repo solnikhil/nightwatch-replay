@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { appendLine } from './append.js';
 import { redactSecrets } from '../isolation.js';
 
 export const HEARTBEAT_INTERVAL_MS = 5 * 60_000;
@@ -60,8 +61,8 @@ export class RunLog {
       detail: oneLine(redactSecrets(detail)),
     };
     const line = `${entry.at} ${entry.role.padEnd(9)} ${entry.jobId.padEnd(14)} ${entry.event}${entry.detail ? ` ${entry.detail}` : ''}\n`;
-    fs.appendFileSync(this.logPath, line, 'utf8');
-    fs.appendFileSync(this.jsonlPath, `${JSON.stringify(entry)}\n`, 'utf8');
+    appendLine(this.logPath, line.slice(0, -1));
+    appendLine(this.jsonlPath, JSON.stringify(entry));
     return entry;
   }
 

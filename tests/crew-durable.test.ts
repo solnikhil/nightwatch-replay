@@ -168,10 +168,13 @@ describe('budget', () => {
 
   it('skips a torn last line without losing earlier rows', () => {
     const file = path.join(tmp(), 'b.jsonl');
-    const b = new CrewBudget(file, cfg(() => 0));
+    const b = new CrewBudget(file, cfg(() => 900)); // late in the window, so pacing does not hold the second one
     b.reserve('a', 1);
     fs.appendFileSync(file, '{"t":"reserve","id":"x');
-    expect(b.committedUsd()).toBe(4);
+    expect(b.committedUsd()).toBe(8); // the torn line may have been a reservation: one full cap
+    b.reserve('c', 2);
+    expect(b.rows()).toHaveLength(2); // the new row is not glued onto the torn one
+    expect(b.committedUsd()).toBe(10);
   });
 
   it('refuses to settle an unknown reservation', () => {
