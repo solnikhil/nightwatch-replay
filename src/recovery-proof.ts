@@ -748,6 +748,7 @@ async function waitForInFlightOrDelay(params: {
   readonly targetOffsetMs: number;
   readonly relativeDelayMs: number;
   readonly waitTimeoutMs: number;
+  readonly knownUnsettledReservationIds?: ReadonlySet<string>;
 }): Promise<void> {
   if (params.unitMode === 'minutes') {
     const targetWallMs = params.proofStartMs + params.targetOffsetMs;
@@ -757,6 +758,7 @@ async function waitForInFlightOrDelay(params: {
     return;
   }
 
+  const knownUnsettled = params.knownUnsettledReservationIds ?? new Set<string>();
   const waitDeadline = Date.now() + params.waitTimeoutMs;
   let activeObserved = false;
   while (Date.now() < waitDeadline && !params.run.exited) {
@@ -766,8 +768,11 @@ async function waitForInFlightOrDelay(params: {
       controllerPid: params.run.pid,
       githubPublishRepo: params.githubPublishRepo,
     });
+    const hasNewUnsettled = snap.unsettledReservations.some(
+      (r) => !knownUnsettled.has(r.reservationId),
+    );
     const hasInFlight =
-      snap.unsettledReservations.length > 0 ||
+      hasNewUnsettled ||
       snap.activeWorkerLeases.length > 0 ||
       snap.omegaRuns.some((r) => r.status === 'running');
     if (hasInFlight) {
@@ -874,6 +879,7 @@ export async function runAutomatedRecoveryProof(
   );
 
   const cycles: RecoveryKillCycleResult[] = [];
+  const priorUnsettledIds = new Set<string>();
 
   for (let i = 0; i < plannedKillDelaysMs.length; i++) {
     if (currentRun.exited) break;
@@ -892,6 +898,7 @@ export async function runAutomatedRecoveryProof(
       targetOffsetMs: plannedDelayMs,
       relativeDelayMs,
       waitTimeoutMs,
+      knownUnsettledReservationIds: priorUnsettledIds,
     });
 
     if (currentRun.exited && i > 0) break;
@@ -902,6 +909,9 @@ export async function runAutomatedRecoveryProof(
       controllerPid: currentRun.pid,
       githubPublishRepo: options.githubPublishRepo,
     });
+    for (const r of preKill.unsettledReservations) {
+      priorUnsettledIds.add(r.reservationId);
+    }
     writeSnapshotJson(path.join(stateDir, `pre-kill-${i + 1}-snapshot.json`), preKill);
     if (i === 0) {
       writeSnapshotJson(path.join(stateDir, 'pre-kill-snapshot.json'), preKill);

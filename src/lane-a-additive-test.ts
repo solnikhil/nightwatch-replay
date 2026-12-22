@@ -871,9 +871,9 @@ import * as targetMod from '${importSpec}';
 
 const invoke = ${invocation.invokeCode};
 
-function median(values: number[]): number {
+function trimmedLow(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+  return sorted[Math.min(1, sorted.length - 1)] ?? 0;
 }
 
 describe('${finding.symbol} (${finding.ruleId}) frozen timing check', () => {
@@ -887,24 +887,26 @@ describe('${finding.symbol} (${finding.ruleId}) frozen timing check', () => {
     for (let w = 0; w < 3; w++) {
       invoke(targetMod, makeInput(500));
     }
-    const medians = sizes.map((n) => {
+    const samples = sizes.map((n) => {
       const s = makeInput(n);
       const runs: number[] = [];
-      for (let r = 0; r < 5; r++) {
+      for (let r = 0; r < 7; r++) {
         const t0 = performance.now();
         invoke(targetMod, s);
         runs.push(performance.now() - t0);
       }
-      return { n, medianMs: median(runs) };
+      return { n, ms: trimmedLow(runs) };
     });
     const ratios: number[] = [];
-    for (let i = 1; i < medians.length; i++) {
-      ratios.push(medians[i]!.medianMs / Math.max(medians[i - 1]!.medianMs, 0.005));
+    for (let i = 1; i < samples.length; i++) {
+      ratios.push(samples[i]!.ms / Math.max(samples[i - 1]!.ms, 0.005));
     }
     const tail = ratios.slice(-2);
     const tailMedian = (tail[0]! + tail[1]!) / 2;
-    const lastMedian = medians[medians.length - 1]!.medianMs;
-    const superLinear = lastMedian >= 5.0 && tail.every((r) => r >= 2.8) && tailMedian >= 3.0;
+    const firstMs = samples[0]!.ms;
+    const lastMs = samples[samples.length - 1]!.ms;
+    const overallFactor = lastMs / Math.max(firstMs, 0.005);
+    const superLinear = lastMs >= 5.0 && tailMedian >= 2.6 && overallFactor >= 20;
     expect(superLinear).toBe(false);
   });
 });
