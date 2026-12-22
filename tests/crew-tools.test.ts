@@ -165,6 +165,10 @@ describe('real crew tools', () => {
   it.each([
     { exitCode: 0, passed: true, output: '{}' },
     { exitCode: 1, passed: false, output: 'module failed to import' },
+    { exitCode: 1, passed: false, output: JSON.stringify({ findingId: 'wrong-finding', total: 1,
+      results: [{ kind: 'defect', passed: false, error: 'wrong result' }] }) },
+    { exitCode: 1, passed: false, output: JSON.stringify({ findingId: 'f-1', total: 2,
+      results: [{ kind: 'defect', passed: false, error: 'wrong result' }, { kind: 'regression', passed: false }] }) },
     { exitCode: 127, passed: false, output: 'runner not found' },
     { exitCode: -1, passed: false, output: 'timed out' },
   ])('ends with no paid session on a non-reproducing base (exit $exitCode)', async (base) => {
