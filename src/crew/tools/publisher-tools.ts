@@ -2,9 +2,7 @@
  * Real Publisher tools. In local mode nothing reaches GitHub: the candidate is written to the state directory.
  * In GitHub mode only PRs on allowed forks that carry this job's crew marker are edited.
  */
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { resolveExecutable } from '../../executable-resolver.js';
 import {
   assertAllowedPublishTarget,
   listOpenGitHubPrs,
@@ -14,11 +12,12 @@ import {
 } from '../../github-publisher.js';
 import { sha256String } from '../../isolation.js';
 import { evaluateCandidateReadiness } from '../../receipt.js';
+import { resolveSonarSettings, type SonarSettings } from '../../sonar-settings.js';
 import { evaluateSonarPrCandidateGate } from '../../sonar-gate.js';
 import { limitedSync, limitFrom } from '../limits.js';
 import { SonarGateStore } from '../sonar-gates.js';
 import { crewMarker, type PublisherTools } from '../roles/publisher.js';
-import { publishBranch, publishesToGitHub, type CrewToolsConfig, type ToolState } from './shared.js';
+import { crewNetworkRunner, publishBranch, publishesToGitHub, type CrewToolsConfig, type ToolState } from './shared.js';
 import type { Verification } from './verifier-tools.js';
 
 export interface PublisherDeps {
@@ -26,14 +25,12 @@ export interface PublisherDeps {
   readonly gitRunner?: (args: string[], cwd: string) => string;
 }
 
-export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: PublisherDeps = {}): PublisherTools {
-  if (!publishesToGitHub(config)) return localPublisher(state);
+export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: PublisherDeps = {}, settings: SonarSettings = resolveSonarSettings(config)): PublisherTools {
+  if (!publishesToGitHub(config)) return localPublisher(state, path.basename(path.resolve(config.repoRoot)));
   const repo = config.githubPublishRepo!;
   assertAllowedPublishTarget(repo);
-  const raw =
-    deps.ghRunner ??
-    ((args: string[], cwd: string) =>
-      execFileSync(resolveExecutable('gh'), args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 }));
+  const raw = deps.ghRunner ?? crewNetworkRunner('gh', config.deadlineMs);
+  const gitRunner = deps.gitRunner ?? crewNetworkRunner('git', config.deadlineMs);
   const gh = (args: string[], cwd: string): string => limitedSync('github', () => raw(args, cwd));
   const cwd = state.mirrorDir;
   const gates = new SonarGateStore(state.stateDir);
@@ -79,7 +76,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
       headCommit: commit,
       branchName: publishBranch(jobId),
       prState: pr.isDraft ? 'draft' : 'ready',
-      sonarStatus: 'unavailable',
+      sonarStatus: 'not_checked',
       title,
       bodyMarkdown: body,
       publishMode: 'github_draft_pr',
@@ -91,6 +88,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
   };
 
   return {
+    projectName: repo.split('/').at(-1),
     async findPr(jobId) {
       const found = onBranch(jobId);
       return found ? { pr: found.number, body: found.body, headCommit: found.headRefOid } : null;
@@ -120,7 +118,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
         title,
         bodyMarkdown: body,
         ghRunner: gh,
-        gitRunner: deps.gitRunner,
+        gitRunner,
       });
       recordCandidate(input, result);
       return { pr: result.prNumber };
@@ -153,9 +151,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
 
     async gate(pr, commit, signal) {
       const result = await evaluateSonarPrCandidateGate({
-        hostUrl: config.sonarHostUrl,
-        projectKey: config.sonarProjectKey,
-        token: config.sonarToken,
+        settings,
         pullRequestKey: String(pr),
         expectedHeadCommit: commit,
         fetchImpl: config.fetchImpl,
@@ -167,7 +163,7 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
         ? { ...result, status: 'unavailable' as const, recommendedPrState: 'draft' as const }
         : result;
       const { sequence } = gates.append(pr, commit, gate);
-      const limit = gate.status === 'unavailable' ? limitFrom('sonarqube', gate.reason) : undefined;
+      const limit = gate.status === 'not_checked' ? limitFrom('sonarqube', gate.reason) : undefined;
       if (limit) throw limit;
       return { ...gate, evaluationSequence: sequence };
     },
@@ -175,12 +171,13 @@ export function publisherTools(config: CrewToolsConfig, state: ToolState, deps: 
 }
 
 /** No gh, no push, no GitHub API: nothing here can write outside the state directory. */
-function localPublisher(state: ToolState): PublisherTools {
+function localPublisher(state: ToolState, projectName: string): PublisherTools {
   const refuse = async (): Promise<never> => {
     throw new Error('local publish mode writes nothing to GitHub');
   };
   return {
     localOnly: true,
+    projectName,
     findPr: async () => null,
     recordReused: refuse,
     async publish({ jobId, commit, title, body }) {

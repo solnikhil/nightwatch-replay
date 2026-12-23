@@ -217,7 +217,7 @@ describe('Sonar PR candidate analysis graph gate (fail-closed)', () => {
       projectKey: '',
       token: '',
     });
-    expect(res.status).toBe('unavailable');
+    expect(res.status).toBe('not_checked');
     expect(res.graphAvailable).toBe(false);
     expect(res.recommendedPrState).toBe('draft');
   });
@@ -231,7 +231,7 @@ describe('Sonar PR candidate analysis graph gate (fail-closed)', () => {
       expectedHeadCommit: 'abc123head',
       fetchImpl: async () => new Response('service unavailable', { status: 503 }),
     });
-    expect(unavailable.status).toBe('unavailable');
+    expect(unavailable.status).toBe('not_checked');
     expect(unavailable.recommendedPrState).toBe('draft');
 
     // Unbound OK (missing revision / mismatched commit SHA) MUST stay draft!
@@ -402,8 +402,8 @@ describe('Real Umami read-only analysis, differential replay, receipt & 9AM repo
     expect(summary.replay?.protectedTestsAudit.additiveTestFiles).toContain(
       'src/lib/date-offset-range.additive.test.ts',
     );
-    expect(summary.sonar?.status).toBe('unavailable');
-    expect(summary.prCandidate?.prState).toBe('draft'); // Sonar unavailable -> stays draft!
+    expect(summary.sonar?.status).toBe('not_checked');
+    expect(summary.prCandidate?.prState).toBe('draft'); // No Sonar verdict: stays draft.
 
     // Verify commit-bound receipt & Omega SqliteOmegaProofReceiptStore entry
     const receipt = summary.receipt!;
@@ -422,6 +422,14 @@ describe('Real Umami read-only analysis, differential replay, receipt & 9AM repo
       const omegaProof = await omega.getOmegaProofReceipt(receipt.omegaProofReceiptId);
       expect(omegaProof).toBeDefined();
       expect(omegaProof?.passed).toBe(true);
+      expect(omegaProof?.receipt).toMatchObject({
+        checks: expect.arrayContaining([{
+          id: 'sonar-pr-candidate-gate',
+          status: 'warning',
+          assertions: ['Sonar status: not_checked', 'PR candidate state: draft'],
+          summary: summary.sonar?.reason,
+        }]),
+      });
     } finally {
       omega.close();
     }

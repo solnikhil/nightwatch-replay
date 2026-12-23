@@ -68,8 +68,13 @@ export class OmegaCheckpointEngine {
     const omegaDbPath = path.join(resolvedDir, 'omega-durable-runs.sqlite');
     const proofDbPath = path.join(resolvedDir, 'omega-proof-receipts.sqlite');
     const runStore = await SqliteDurableRunStore.open(omegaDbPath, { timeoutMs: 5000 });
-    const proofStore = await SqliteOmegaProofReceiptStore.open(proofDbPath, { timeoutMs: 5000 });
-    return new OmegaCheckpointEngine(runStore, proofStore, omegaDbPath, proofDbPath);
+    try {
+      const proofStore = await SqliteOmegaProofReceiptStore.open(proofDbPath, { timeoutMs: 5000 });
+      return new OmegaCheckpointEngine(runStore, proofStore, omegaDbPath, proofDbPath);
+    } catch (error) {
+      runStore.close();
+      throw error;
+    }
   }
 
   /**
@@ -124,6 +129,16 @@ export class OmegaCheckpointEngine {
       throw new Error(`Omega SqliteDurableRunStore failed to resolve run ${nightwatchRunId}`);
     }
     return { record: raced, created: false };
+  }
+
+  async completeVerification(omegaRunId: string, receiptId: string): Promise<void> {
+    const checkpoint = await this.runStore.checkpoint(omegaRunId, {
+      status: 'succeeded',
+      reason: `receipt_issued:${receiptId}`,
+      metadata: { receiptId },
+    });
+    // Omega's checkpoint API appends history without updating the run's status.
+    await this.runStore.update(omegaRunId, { status: 'succeeded', endedAt: checkpoint.updatedAt });
   }
 
   async findByNightwatchRunId(nightwatchRunId: string): Promise<DurableRunRecord | undefined> {
@@ -245,7 +260,8 @@ export class OmegaCheckpointEngine {
           status:
             receipt.sonarGate.status === 'passed'
               ? 'passed'
-              : receipt.sonarGate.status === 'unavailable'
+              // A missing gate verdict warns on the repair proof; it does not make the PR ready.
+              : receipt.sonarGate.status === 'unavailable' || receipt.sonarGate.status === 'not_checked'
                 ? 'warning'
                 : 'failed',
           assertions: [

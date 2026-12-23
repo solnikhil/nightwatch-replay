@@ -1,9 +1,12 @@
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inferLegacyEvidenceKind, verifyFrozenEvidenceIntegrity } from './evidence-freezer.js';
+import { resolveExecutable } from './executable-resolver.js';
+import { compareCompilerObservations, type CompilerObservation } from './sonar-compiler.js';
+import { isBugRule, STATIC_METHOD } from './sonar-bug-target.js';
 import {
   assertEvidenceOutsideWorktree,
   buildIsolatedWorkerEnv,
@@ -17,6 +20,7 @@ import {
   type ProtectedTestAudit,
   type ReplayCheckResult,
   type RerunStatisticsEvidence,
+  type StaticFinding,
 } from './types.js';
 import { classifyVitestRun, NOT_RUN_EXIT_CODE, additiveOutcome, publicOutcome, rejects } from './crew/honest.js';
 import type { TestOutcome } from './crew/messages.js';
@@ -65,13 +69,15 @@ async function runTrackedNodeCommand(params: {
   readonly env: Record<string, string>;
   readonly timeoutMs: number;
   readonly processRegistry: ProcessTreeRegistry;
+  readonly stdin?: string;
 }): Promise<SubprocessRunResult> {
+  params.processRegistry.throwIfAborted();
   const start = Date.now();
   return new Promise((resolve) => {
     const child = spawn(process.execPath, params.args, {
       cwd: params.cwd,
       env: params.env,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [params.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
 
@@ -117,7 +123,59 @@ async function runTrackedNodeCommand(params: {
     child.on('close', (code) => {
       finish(code);
     });
+    if (child.stdin) {
+      // A worker that exits before consuming its request is reported by its exit status/output.
+      child.stdin.on('error', () => {});
+      child.stdin.end(params.stdin);
+    }
   });
+}
+
+function frozenCompilerFinding(evidence: FrozenEvidenceBundle): StaticFinding | undefined {
+  if (evidence.evidenceKind !== 'static_recheck' || !evidence.files.some((f) => f.relativePath === 'finding.json')) return;
+  const { selectedFinding, baseCommit, staticMethod } = JSON.parse(
+    fs.readFileSync(path.join(evidence.evidenceDir, 'finding.json'), 'utf8'),
+  ) as { selectedFinding?: StaticFinding; baseCommit?: string; staticMethod?: string };
+  // Previously frozen S6638 bundles keep their historical script and evidence semantics.
+  if (baseCommit === evidence.baseCommit && staticMethod === STATIC_METHOD && isBugRule(selectedFinding?.ruleId ?? '')) {
+    return selectedFinding;
+  }
+}
+
+async function compilerEvidence(params: {
+  worktreeDir: string; evidence: FrozenEvidenceBundle; processRegistry: ProcessTreeRegistry;
+  compilerPhase?: 'base' | 'head'; changedTypeScriptFiles?: readonly string[]; timeoutMs?: number;
+}, finding: StaticFinding): Promise<EvidenceRun> {
+  const worker = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? './sonar-compiler-worker.ts' : './sonar-compiler-worker.js', import.meta.url));
+  const result = await runTrackedNodeCommand({
+    args: worker.endsWith('.ts') ? [resolveTsxCliPath(), worker] : [worker],
+    cwd: params.worktreeDir, env: buildIsolatedWorkerEnv(process.env, { TZ: 'UTC' }),
+    stdin: JSON.stringify({ finding, base: params.compilerPhase === 'base', changedFiles: params.changedTypeScriptFiles ?? [] }),
+    timeoutMs: params.timeoutMs ?? 60_000, processRegistry: params.processRegistry,
+  });
+  let compilerObservation: CompilerObservation | undefined;
+  if (result.exitCode === 0) {
+    try { compilerObservation = JSON.parse(result.stdout) as CompilerObservation; } catch { /* worker output unavailable */ }
+  }
+  const unavailable = `TypeScript worker did not complete (exit ${result.exitCode}): ${result.stderr.slice(-800)}`;
+  compilerObservation ??= { method: STATIC_METHOD, types: 'project types not loaded', diagnostics: [], suppressions: [],
+    diagnosticsUnavailable: unavailable, check: { status: 'not_run', reason: unavailable } };
+  const { check, types } = compilerObservation;
+  const passed = check.status === 'fixed';
+  const exitCode = passed ? 0 : check.status === 'defect' ? 1 : check.status === 'not_run' ? -1 : 2;
+  return { passed, exitCode, durationMs: result.durationMs, compilerObservation, output: JSON.stringify({
+    findingId: params.evidence.findingId, evidenceKind: 'static_recheck', method: STATIC_METHOD, types,
+    total: 1, passed: passed ? 1 : 0, failed: passed ? 0 : 1,
+    results: [{ kind: 'defect', passed, ...(!passed ? { error: check.reason } : {}) }],
+  }) };
+}
+
+interface EvidenceRun {
+  passed: boolean;
+  exitCode: number;
+  output: string;
+  durationMs: number;
+  compilerObservation?: CompilerObservation;
 }
 
 /**
@@ -129,7 +187,9 @@ export async function runIndependentEvidenceCheck(params: {
   readonly evidence: FrozenEvidenceBundle;
   readonly processRegistry: ProcessTreeRegistry;
   readonly timeoutMs?: number;
-}): Promise<{ passed: boolean; exitCode: number; output: string; durationMs: number }> {
+  readonly compilerPhase?: 'base' | 'head';
+  readonly changedTypeScriptFiles?: readonly string[];
+}): Promise<EvidenceRun> {
   assertEvidenceOutsideWorktree(params.evidence.evidenceDir, params.worktreeDir);
   const integrity = verifyFrozenEvidenceIntegrity(params.evidence);
   if (!integrity.valid) {
@@ -140,6 +200,9 @@ export async function runIndependentEvidenceCheck(params: {
       durationMs: 0,
     };
   }
+
+  const finding = frozenCompilerFinding(params.evidence);
+  if (finding) return compilerEvidence(params, finding);
 
   const tsxCli = resolveTsxCliPath();
   const tsconfigPath = path.join(params.worktreeDir, 'tsconfig.json');
@@ -360,6 +423,34 @@ export async function captureLiveV8Coverage(params: {
   };
 }
 
+function matchesEvidence(findingId: string, raw: string, baseline: boolean): boolean {
+  try {
+    const data = JSON.parse(raw) as {
+      findingId?: string;
+      total?: number;
+      passed?: number;
+      failed?: number;
+      results?: Array<{ kind?: 'defect' | 'regression'; passed: boolean; error?: string }>;
+    };
+    if (data.findingId !== findingId || typeof data.total !== 'number' || data.total < 1 ||
+        !Array.isArray(data.results) || data.results.length !== data.total) return false;
+    const results = data.results;
+    if (!baseline) return data.failed === 0 && data.passed === data.total && results.every((r) => r.passed === true);
+    const defects = results.filter((r, i) => r.kind !== undefined ? r.kind === 'defect' : i < results.length - 1);
+    const regressions = results.filter((r, i) => r.kind !== undefined ? r.kind === 'regression' : i === results.length - 1);
+    return defects.length >= 1 &&
+      defects.every((r) => r.passed === false && typeof r.error === 'string' && r.error.length > 0) &&
+      regressions.every((r) => r.passed === true);
+  } catch {
+    return false;
+  }
+}
+
+/** A worker crash, import error, timeout or passing check is not reproduction. */
+export function reproducesFrozenFinding(findingId: string, exitCode: number, output: string): boolean {
+  return exitCode === 1 && matchesEvidence(findingId, output, true);
+}
+
 async function verifySingleCommit(params: {
   readonly commit: string;
   readonly role: 'base' | 'head';
@@ -369,6 +460,7 @@ async function verifySingleCommit(params: {
   readonly evidence: FrozenEvidenceBundle;
   readonly publicTestFiles: readonly string[];
   readonly additiveTestFiles: readonly string[];
+  readonly changedTypeScriptFiles?: readonly string[];
   readonly processRegistry: ProcessTreeRegistry;
 }): Promise<ReplayCheckResult> {
   const startMs = Date.now();
@@ -384,6 +476,8 @@ async function verifySingleCommit(params: {
     const evCheck = await runIndependentEvidenceCheck({
       worktreeDir: checkoutDir,
       evidence: params.evidence,
+      compilerPhase: params.role,
+      changedTypeScriptFiles: params.changedTypeScriptFiles,
       processRegistry: params.processRegistry,
     });
 
@@ -416,6 +510,7 @@ async function verifySingleCommit(params: {
       independentEvidencePassed: evCheck.passed,
       independentEvidenceExitCode: evCheck.exitCode,
       independentEvidenceOutput: evCheck.output,
+      ...(evCheck.compilerObservation ? { compilerObservation: evCheck.compilerObservation } : {}),
       publicTestsPassed: pubCheck.passed,
       publicTestsOutcome: pubCheck.outcome,
       ...(pubCheck.reason ? { publicTestsNotRunReason: pubCheck.reason } : {}),
@@ -497,6 +592,10 @@ export async function runDifferentialReplay(params: {
     };
   }
 
+  const compilerRule = frozenCompilerFinding(params.evidence) !== undefined;
+  const changedTypeScriptFiles = compilerRule ? execFileSync(resolveExecutable('git'), [
+    '--git-dir', params.mirrorDir, 'diff', '--no-renames', '--name-only', '-z', params.baseCommit, params.headCommit, '--',
+  ], { encoding: 'utf8', timeout: 10_000, windowsHide: true }).split('\0').filter((file) => /\.[cm]?tsx?$/i.test(file)) : undefined;
   const base = await verifySingleCommit({
     commit: params.baseCommit,
     role: 'base',
@@ -506,6 +605,7 @@ export async function runDifferentialReplay(params: {
     evidence: params.evidence,
     publicTestFiles: params.publicTestFiles,
     additiveTestFiles: [],
+    changedTypeScriptFiles,
     processRegistry: params.processRegistry,
   });
 
@@ -518,6 +618,7 @@ export async function runDifferentialReplay(params: {
     evidence: params.evidence,
     publicTestFiles: params.publicTestFiles,
     additiveTestFiles: params.protectedTestsAudit.additiveTestFiles,
+    changedTypeScriptFiles,
     processRegistry: params.processRegistry,
   });
 
@@ -531,8 +632,14 @@ export async function runDifferentialReplay(params: {
   });
 
   let updatedRerunStats: RerunStatisticsEvidence | undefined = params.evidence.rerunStatistics;
+  const typeScriptCheck = compilerRule ? compareCompilerObservations(base.compilerObservation, head.compilerObservation) : undefined;
 
-  if (preliminaryKind === 'rerun_statistics') {
+  if (typeScriptCheck?.outcome === 'fail') {
+    differentialVerdict = 'regressed';
+  } else if (typeScriptCheck?.outcome === 'not_run' || compilerRule &&
+    [base, head].some((side) => side.compilerObservation?.check.status === 'not_run')) {
+    differentialVerdict = 'unfixed';
+  } else if (preliminaryKind === 'rerun_statistics') {
     let headRuns = 0;
     let headFailures = -1;
     try {
@@ -586,49 +693,12 @@ export async function runDifferentialReplay(params: {
       differentialVerdict = 'fixed';
     }
   } else {
-    // A worker crash, import error or timeout is never evidence of a reproduced defect.
-    const matchesEvidence = (raw: string, baseline: boolean): boolean => {
-      try {
-        const data = JSON.parse(raw) as {
-          findingId?: string;
-          total?: number;
-          passed?: number;
-          failed?: number;
-          results?: Array<{ name: string; kind?: 'defect' | 'regression'; passed: boolean; error?: string }>;
-        };
-        if (data.findingId !== expectedFindingId) return false;
-        if (typeof data.total !== 'number' || data.total < 1) return false;
-        if (!Array.isArray(data.results) || data.results.length !== data.total) return false;
-        const results = data.results;
-        const defectCases = results.filter((r, i) =>
-          r.kind !== undefined ? r.kind === 'defect' : i < results.length - 1,
-        );
-        const regressionCases = results.filter((r, i) =>
-          r.kind !== undefined ? r.kind === 'regression' : i === results.length - 1,
-        );
-        if (baseline) {
-          return (
-            defectCases.length >= 1 &&
-            defectCases.every((r) => r.passed === false && typeof r.error === 'string' && r.error.length > 0) &&
-            regressionCases.every((r) => r.passed === true)
-          );
-        }
-        return (
-          data.failed === 0 &&
-          data.passed === data.total &&
-          results.every((r) => r.passed === true)
-        );
-      } catch {
-        return false;
-      }
-    };
     if (
       publicOutcome(base) === 'fail' ||
-      base.independentEvidenceExitCode !== 1 ||
-      !matchesEvidence(base.independentEvidenceOutput, true)
+      !reproducesFrozenFinding(expectedFindingId, base.independentEvidenceExitCode, base.independentEvidenceOutput)
     ) {
       differentialVerdict = 'not_reproduced_on_base';
-    } else if (!head.independentEvidencePassed || !matchesEvidence(head.independentEvidenceOutput, false)) {
+    } else if (!head.independentEvidencePassed || !matchesEvidence(expectedFindingId, head.independentEvidenceOutput, false)) {
       differentialVerdict = 'unfixed';
     } else if (rejects(publicOutcome(head), additiveOutcome(head))) {
       differentialVerdict = 'regressed';
@@ -657,6 +727,7 @@ export async function runDifferentialReplay(params: {
     evidenceSha256: params.evidence.evidenceSha256,
     base,
     head,
+    ...(typeScriptCheck ? { typeScriptCheck } : {}),
     differentialVerdict,
     protectedTestsAudit: params.protectedTestsAudit,
     ...(params.evidence.workLane ? { workLane: params.evidence.workLane } : {}),

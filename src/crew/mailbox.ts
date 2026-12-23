@@ -104,12 +104,17 @@ export class CrewMailbox {
     return { delivery, created: true };
   }
 
+  async pending(from: CrewRole, to: CrewRole, message: CrewMessage): Promise<boolean> {
+    const delivery = await this.store.getDelivery(CrewMailbox.deliveryId(from, to, message));
+    return delivery?.status === 'queued' || delivery?.status === 'claimed';
+  }
+
   /**
    * Claims the next delivery for `role` under a lease, or returns undefined. A body that is not a valid crew
    * message is acknowledged as failed and skipped, so one bad message cannot block the queue.
    */
-  async claimNext(role: CrewRole, leaseMs = DEFAULT_CLAIM_LEASE_MS, now?: string): Promise<ClaimedMessage | undefined> {
-    const claimed = await this.claimValid(role, leaseMs, now);
+  async claimNext(role: CrewRole, leaseMs = DEFAULT_CLAIM_LEASE_MS, now?: string, threadId?: string): Promise<ClaimedMessage | undefined> {
+    const claimed = await this.claimValid(role, leaseMs, now, threadId);
     await this.escalateDeadLetters();
     return claimed;
   }
@@ -142,19 +147,28 @@ export class CrewMailbox {
    * closed. In that order a kill can only leave a duplicate, which the roles' recorded results absorb.
    */
   async giveBack(claim: ClaimedMessage, role: CrewRole, reason: string): Promise<void> {
-    const { from, content } = claim.delivery.message;
-    const [base = claim.deliveryId] = claim.deliveryId.split('~');
-    const copies = (await this.deliveries()).filter((d) => d.id.startsWith(`${base}~`)).length;
-    await this.store.appendDelivery(
-      {
-        id: `${base}~${copies + 1}`,
-        sessionId: this.sessionId,
-        requiresAck: true,
-        message: { from: ep(from.id), to: ep(role), intent: 'handoff', content, metadata: claim.delivery.message.metadata },
-      },
-      { caller: ep(from.id) },
-    );
-    await this.ack(claim.deliveryId, role, 'declined', `given back: ${reason}`);
+    await this.requeue(claim.delivery, role, `given back: ${reason}`, false);
+  }
+
+  /** Only the lease holder may call this, at startup or after it has stopped dispatching. */
+  async recoverClaims(reason = 'controller restart'): Promise<AgentMailboxDelivery[]> {
+    for (const d of (await this.deliveries()).filter((d) => d.status === 'claimed')) {
+      await this.requeue(d, d.message.to.id as CrewRole, `requeued: ${reason}`, true);
+    }
+    return (await this.deliveries()).filter((d) => d.status === 'queued' && d.metadata?.['resumeFirst'] === true)
+      .sort((a, b) => String(b.metadata?.['interruptedAt']).localeCompare(String(a.metadata?.['interruptedAt'])));
+  }
+
+  private async requeue(d: AgentMailboxDelivery, role: CrewRole, why: string, resumeFirst: boolean): Promise<void> {
+    const id = `${d.id}.resume`;
+    if (!await this.store.getDelivery(id)) {
+      await this.store.appendDelivery({
+        id, sessionId: d.sessionId, message: d.message, requiresAck: d.requiresAck,
+        parentDeliveryId: d.id, threadId: id, attempts: Math.max(0, d.attempts - 1),
+        metadata: { ...d.metadata, recoveryRedeliveredFrom: d.id, resumeFirst, interruptedAt: d.claimedAt ?? d.updatedAt },
+      }, { caller: d.message.from });
+    }
+    await this.ack(d.id, role, 'declined', why);
   }
 
   /** Extends a claim while its role is still working. A dead process stops renewing and the claim lapses. */
@@ -185,7 +199,7 @@ export class CrewMailbox {
     fs.renameSync(tmp, this.renewalsFile);
   }
 
-  private async claimValid(role: CrewRole, leaseMs: number, now?: string): Promise<ClaimedMessage | undefined> {
+  private async claimValid(role: CrewRole, leaseMs: number, now?: string, threadId?: string): Promise<ClaimedMessage | undefined> {
     const at = now ? Date.parse(now) : Date.now();
     const renewals = this.renewals();
     const held = (await this.deliveries()).some(
@@ -195,7 +209,7 @@ export class CrewMailbox {
     if (held) return undefined;
     for (let guard = 0; guard < 50; guard++) {
       const delivery = await this.store.claimNextDelivery(
-        { sessionId: this.sessionId, toId: role },
+        { sessionId: this.sessionId, toId: role, ...(threadId ? { threadId } : {}) },
         ep(role),
         { leaseMs, caller: ep(role), ...(now ? { now } : {}) },
       );

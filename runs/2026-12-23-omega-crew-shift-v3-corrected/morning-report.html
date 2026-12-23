@@ -1,0 +1,2079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  
+  <title>Nightwatch Replay — 9 AM Morning Report</title>
+  <style>
+  :root {
+    --bg: #0a0f1d;
+    --panel: #11182c;
+    --panel-alt: #16203a;
+    --border: #253459;
+    --text: #e8eefb;
+    --muted: #98a7c7;
+    --accent: #60a5fa;
+    --action: #38bdf8;
+    --pass: #22c55e;
+    --warn: #f59e0b;
+    --fail: #ef4444;
+    --draft: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; max-width: 100%; }
+  body {
+    margin: 0;
+    max-width: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  .wrap { width: 100%; max-width: 1220px; margin: 0 auto; padding: 16px 12px 48px; overflow-wrap: anywhere; }
+  .topbar {
+    display: flex; flex-direction: column; gap: 12px;
+    border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px;
+    min-width: 0; max-width: 100%;
+  }
+  .topbar > div, .section-head > div, .card-title-wrap { min-width: 0; max-width: 100%; }
+  h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.02em; line-height: 1.25; overflow-wrap: anywhere; }
+  h2 { margin: 0 0 8px; font-size: 16px; color: #dbeafe; overflow-wrap: anywhere; }
+  h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .subline { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .missing { color: #cbd5e1; font-style: italic; opacity: 0.85; }
+  .text-fail { color: #fca5a5; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; margin-bottom: 16px; min-width: 0; max-width: 100%;
+  }
+  .attention { border-color: var(--accent); padding: 18px; }
+  .attention h2 { font-size: 22px; line-height: 1.3; margin: 0 0 12px; }
+  .attention .attention-facts { margin: -6px 0 14px; color: var(--muted); }
+  .attention ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .attention li { border-left: 4px solid var(--muted); padding: 4px 0 4px 12px; }
+  .attention li span { display: block; color: var(--muted); }
+  .attention .attention-stop { border-left-color: var(--fail); }
+  .attention .attention-look { border-left-color: var(--warn); }
+  .section-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; min-width: 0; max-width: 100%; }
+  .kpi-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; min-width: 0; }
+  .kpi-card {
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    min-width: 0; max-width: 100%; overflow-wrap: anywhere;
+  }
+  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+  .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .meter { height: 5px; background: #0a1224; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+  .meter > span { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); }
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .filter-btn {
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; min-height: 40px; max-width: 100%; white-space: normal; text-align: center;
+  }
+  .filter-btn.is-active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+  .pill-row, .source-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
+  .pill {
+    display: inline-block; padding: 3px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    max-width: 100%; overflow-wrap: anywhere;
+  }
+  .mini-pill {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px;
+    background: rgba(148, 163, 184, 0.12); border: 1px solid var(--border); color: var(--muted);
+    max-width: 100%; overflow-wrap: anywhere;
+  }
+  .rank-chip {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700;
+    background: rgba(96, 165, 250, 0.2); color: #bfdbfe; border: 1px solid rgba(96, 165, 250, 0.45);
+  }
+  .badge-action { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+  .badge-pass { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.42); }
+  .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.42); }
+  .badge-fail { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.42); }
+  .badge-draft { background: rgba(167, 139, 250, 0.18); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.42); }
+  .badge-neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
+  .card-head { margin-bottom: 12px; min-width: 0; }
+  .card-title { margin: 8px 0 4px; font-size: 17px; color: #f8fafc; overflow-wrap: anywhere; }
+  .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 10px; min-width: 0; }
+  .detail-box {
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    overflow-wrap: anywhere; min-width: 0; max-width: 100%;
+  }
+  .kv-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; margin-top: 6px; min-width: 0; }
+  .kv-list > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; min-width: 0; max-width: 100%; }
+  .kv-list > div > * { min-width: 0; max-width: 100%; }
+  .kv-k { color: var(--muted); min-width: 0; flex: 0 0 auto; font-size: 12px; }
+  .replay-compare { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0 8px; min-width: 0; }
+  .replay-col { background: #0c1324; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; max-width: 100%; }
+  .replay-role { font-size: 12px; font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
+  pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; max-width: 100%; overflow-x: auto; }
+  .code-fail { color: #fca5a5; background: rgba(239, 68, 68, 0.12); padding: 1px 5px; border-radius: 4px; }
+  .code-pass { color: #86efac; background: rgba(34, 197, 94, 0.12); padding: 1px 5px; border-radius: 4px; }
+  .code-pre {
+    background: #080d1a; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; max-width: 100%; overflow-x: auto; white-space: pre; word-break: normal;
+    margin: 8px 0 0; color: #cfe2ff;
+  }
+  .mono-excerpt {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    margin-top: 8px; padding: 6px 8px; background: #0c1324; border-radius: 6px;
+    border: 1px solid var(--border); max-width: 100%; overflow-x: auto; overflow-wrap: anywhere;
+  }
+  a.ext-link { color: #93c5fd; text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+  a.ext-link:hover { text-decoration: underline; }
+  .disclosure {
+    margin-top: 8px; border: 1px solid var(--border); border-radius: 8px;
+    background: rgba(10, 15, 29, 0.5); padding: 8px 10px; min-width: 0; max-width: 100%;
+  }
+  .disclosure.compact { margin-top: 8px; padding: 6px 8px; }
+  .disclosure summary { cursor: pointer; font-weight: 600; font-size: 13px; color: #cbd5e1; overflow-wrap: anywhere; }
+  .disclosure-body { margin-top: 8px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .event-list { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 0; }
+  .event-list li { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .audit-box {
+    background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; min-width: 0; max-width: 100%;
+  }
+  .audit-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #7dd3fc; margin-bottom: 4px; }
+  .card-actions { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%; }
+  .action-buttons { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 14px;
+    cursor: pointer; border: 1px solid transparent; text-decoration: none;
+    max-width: 100%; white-space: normal; text-align: center;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; }
+  .btn-approve { background: #15803d; color: #fff; border-color: #22c55e; }
+  .btn-reject { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: rgba(239, 68, 68, 0.45); }
+  .btn-ghost { background: var(--panel-alt); color: var(--text); border-color: var(--border); }
+  .blockers-note { font-size: 12px; color: #fcd34d; overflow-wrap: anywhere; }
+  .confirm-drawer {
+    background: #0c1324; border: 1px solid #3b82f6; border-radius: 10px; padding: 12px;
+    display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%;
+  }
+  .drawer-title { font-weight: 700; font-size: 14px; color: #dbeafe; overflow-wrap: anywhere; }
+  .warning-line { font-size: 12px; color: #fcd34d; background: rgba(245, 158, 11, 0.12); padding: 6px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+  .field-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; max-width: 100%; }
+  .text-input {
+    width: 100%; max-width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; font-size: 14px; font-family: inherit;
+  }
+  .check-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; min-width: 0; max-width: 100%; }
+  .check-row > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .drawer-btns { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .action-status { padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; max-width: 100%; }
+  .status-ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+  .status-err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; }
+  .rejected-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .rejected-item {
+    background: var(--panel-alt); border: 1px solid var(--border); border-left: 3px solid var(--fail);
+    border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    min-width: 0; max-width: 100%;
+  }
+  .rejected-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+  .rejected-head > * { min-width: 0; max-width: 100%; }
+  .rejected-cause { font-size: 13px; color: #f1f5f9; overflow-wrap: anywhere; }
+  .empty-queue { text-align: center; padding: 28px 14px; color: var(--muted); }
+
+  @media (min-width: 640px) {
+    .wrap { padding: 20px 18px 56px; }
+    h1 { font-size: 26px; }
+    .kv-k { min-width: 112px; }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .replay-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .action-buttons { flex-direction: row; flex-wrap: wrap; }
+    .section-head { flex-direction: row; justify-content: space-between; align-items: flex-start; }
+    .rejected-head { flex-direction: row; justify-content: space-between; align-items: center; }
+  }
+
+  @media (min-width: 1024px) {
+    .wrap { padding: 28px 24px 64px; }
+    .topbar { flex-direction: row; justify-content: space-between; align-items: flex-end; }
+    .kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .detail-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <div class="pill-row">
+          <span class="pill badge-neutral">Static Export · Self-Contained · No Secrets</span>
+          <span class="mini-pill">Generated 2026-12-23 13:56:22 UTC</span>
+        </div>
+        <h1>Nightwatch Replay — 9 AM Morning Report</h1>
+        <div class="subline">Autonomous repair decision queue · commit-bound Replay Receipts · human-in-the-loop approval (never merges)</div>
+      </div>
+      <nav class="filter-bar" aria-label="Filter decision queue">
+        <button type="button" class="filter-btn is-active js-filter-btn" data-filter="all">All (4)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="action_needed">Action Needed (0)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="review_or_blocked">Review / Blocked (4)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="decided">Decided (0)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="behavioral_replay">Behavioral Replay (0)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="static_recheck">Static Re-check (4)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="rerun_statistics">Rerun Statistics (0)</button>
+      </nav>
+    </header>
+
+    
+  <section class="panel attention" aria-label="What needs you">
+    <h2>Good morning. Nothing is ready to merge, and here is why.</h2>
+    <p class="attention-facts">Ran for 6h 30m · 2 restarts · about $0.73 of a $8.00 limit spent on AI</p>
+    <ul><li class="attention-info"><strong>4 repairs in the queue, 0 ready to approve</strong><span>SonarQube passed 4 of 4 on the exact commit. No public test ran for 4 of 4, so those stay in draft.</span></li><li class="attention-stop"><strong>Do not approve PR #50</strong><span>The patch makes tracking calls that used to run together wait for each other. If one is rejected, the later events are never sent. SonarQube still passed it. (Added after the shift by a Claude Code audit, 2026-12-23.)</span></li><li class="attention-look"><strong>src/tracker/index.test.ts is flaky</strong><span>Failures by timezone: UTC 11/105, Asia/Kolkata 10/105, America/New_York 14/105.</span></li><li class="attention-look"><strong>src/lib/date.test.ts fails every time in Asia/Kolkata</strong><span>Failures by timezone: UTC 0/100, Asia/Kolkata 100/100, America/New_York 0/100. That is a repeatable timezone bug, not a flaky test.</span></li><li class="attention-look"><strong>4 paid repairs blocked by our own test setup</strong><span>The public tests could not load a file that is missing from the clean checkout, on the original code as well. These patches were never judged.</span></li><li class="attention-look"><strong>8 earlier PRs no longer fit upstream</strong><span>#14, #15, #16, #17, #22, #29, #32, #46 conflict with or were overtaken by newer Umami commits.</span></li></ul>
+  </section>
+
+    <section aria-label="Crew Activity">
+    <h2>Crew Activity</h2>
+    <p>Run crew-20261223042758253 · ended: deadline · started 2026-12-23T04:27:58.253Z · deadline 2026-12-23T10:57:58.253Z · elapsed 6h 30m 0s · repair window 39m 47s</p>
+    <h3>Problems first</h3>
+    <details><summary>Every recorded problem (23)</summary><ul><li><strong>fix_failed</strong> · job-54713353b98984fa — Tirion used all 12 model requests before it finished.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_896b7d1bac7d8a25
+tool: read_slice, src/tracker/index.ts
+tool: grep, const send =
+tool: read_slice, src/tracker/index.ts
+tool: grep, send\(
+tool: grep, flushPerformance
+tool: grep, \.catch\(
+tool: grep, \.then\(
+tool: read_slice, src/tracker/index.ts
+tool: grep, console\.|error\(
+tool: apply_patch, src/tracker/index.ts
+tool: grep, typescript:S9383
+tirion: incomplete after 1m 02s, 11 tool calls, 1 file, claude-haiku-4-5-20251001, 221,219 input and 4,583 output tokens, $0.07, session sess_896b7d1bac7d8a25
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
+</pre></details></li><li><strong>fix_failed</strong> · job-622409a15b43f04a — The independent check rejected the patch: no unambiguous repair of the flagged expression in its enclosing function.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_6ee5f9383bde0231d3b71a64&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/lib/react.ts: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;no unambiguous repair of the flagged expression in its enclosing function&quot;}]}</pre></details></li><li><strong>fix_failed</strong> · job-0d18ac0b7be7d8f1 — Tirion used all 12 model requests before it finished.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_2db3210ad1fee855
+tool: read_slice, src/app/(main)/UpdateNotice.tsx
+tool: grep, checkVersion
+tool: read_slice, src/store/version.ts
+tool: grep, useEffect.*async|useEffect.*await
+tool: grep, \(\s*async\s*\(\)
+tool: grep, \.catch\(|\.then\(.*=&gt;|await.*\|try
+tool: apply_patch, src/app/(main)/UpdateNotice.tsx
+tool: read_slice, src/app/(main)/UpdateNotice.tsx
+tool: grep, pnpm.*typecheck|typescript
+tool: read_slice, package.json
+tool: read_slice, src/app/(main)/UpdateNotice.tsx
+tool: apply_patch
+tool: apply_patch, failed: expected `:` at line 1 column 47
+tirion: incomplete after 53s, 12 tool calls, 1 failed, 3 files, claude-haiku-4-5-20251001, 226,961 input and 3,637 output tokens, $0.07, session sess_2db3210ad1fee855
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn · invalid apply_patch arguments, run it again
+</pre></details></li><li><strong>fix_failed</strong> · job-663fd0a1cc2e99e4 — Tirion used all 12 model requests before it finished.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">ents/input/LanguageMenu.tsx
+tool: grep, useLocale
+tool: read_slice, src/components/hooks/useLocale.ts
+tool: grep, saveLocale\(
+tool: read_slice, src/app/(main)/settings/preferences/LanguageSetting.tsx
+tool: grep, \.catch\(|\.then\(
+tool: grep, async.*handleSelect|handleSelect.*async
+tool: grep, onAction.*=&gt;.*\.catch|onPress.*=&gt;.*\.catch
+tool: grep, \.catch\(
+tool: apply_patch
+tool: apply_patch, failed: key must be a string at line 1 column 402
+tool: apply_patch, src/components/input/LanguageMenu.tsx
+tool: apply_patch, src/components/input/LanguageMenu.tsx
+tool: shell, git add src/components/input/LanguageMenu.tsx &amp;&amp; git commit -m &#39;Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect&#39; &amp;&amp; git status --short
+tool: shell, git add src/components/input/LanguageMenu.tsx &amp;&amp; git commit -m &#39;Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect&#39; &amp;&amp; git status --short, denied: `shell` is denied for this run by the `--deny-tool` / `denyTools` pattern &quot;shell*&quot;. Run restrictions are fixed before the run starts and cannot be widened from inside it: use the tools you have, or report what is blocked and why it is needed.
+tirion: incomplete after 50s, 13 tool calls, 2 incomplete, 3 files, claude-haiku-4-5-20251001, 219,526 input and 3,187 output tokens, $0.07, session sess_60523092f314dcdc
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
+</pre></details></li><li><strong>fix_failed</strong> · job-d17cf66cefc33d7e — not_run: TypeScript compiler unavailable: TS5103: Invalid value for &#39;--ignoreDeprecations&#39;. (project types not loaded)</li><li><strong>fix_failed</strong> · job-94e366c8c08661e1 — The independent check rejected the patch: no unambiguous repair of the flagged expression in its enclosing function.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_1b1fe4af385890d0f738e850&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/components/metrics/ListTable.tsx: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;no unambiguous repair of the flagged expression in its enclosing function&quot;}]}</pre></details></li><li><strong>drift_alarm</strong> · PR #46 — 2 alarms, latest: drift: solnikhil/umami#46 is conflict at upstream b2d5ee9cfd25<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">drift: solnikhil/umami#46 is conflict at upstream 242ec3fa8860
+
+drift: solnikhil/umami#46 is conflict at upstream b2d5ee9cfd25</pre></details></li><li><strong>drift_alarm</strong> · PR #32 — drift: solnikhil/umami#32 is conflict at upstream ba4c40b6f38e</li><li><strong>drift_alarm</strong> · PR #29 — 2 alarms, latest: drift: solnikhil/umami#29 is conflict at upstream 8fdb36b0c809<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">drift: solnikhil/umami#29 is conflict at upstream dce3cb71b18c
+
+drift: solnikhil/umami#29 is conflict at upstream 8fdb36b0c809</pre></details></li><li><strong>drift_alarm</strong> · PR #14 — drift: solnikhil/umami#14 is conflict at upstream 8c4359192ef2</li><li><strong>drift_alarm</strong> · PR #17 — 3 alarms, latest: drift: solnikhil/umami#17 is conflict at upstream 2bcfea1e9d79<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">drift: solnikhil/umami#17 is conflict at upstream e7b57392d6db
+
+drift: solnikhil/umami#17 is conflict at upstream a93391f663e2
+
+drift: solnikhil/umami#17 is conflict at upstream 2bcfea1e9d79</pre></details></li><li><strong>drift_alarm</strong> · PR #16 — 3 alarms, latest: drift: solnikhil/umami#16 is conflict at upstream 2bcfea1e9d79<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">drift: solnikhil/umami#16 is conflict at upstream e7b57392d6db
+
+drift: solnikhil/umami#16 is conflict at upstream a93391f663e2
+
+drift: solnikhil/umami#16 is conflict at upstream 2bcfea1e9d79</pre></details></li><li><strong>drift_alarm</strong> · PR #15 — 3 alarms, latest: drift: solnikhil/umami#15 is conflict at upstream 2bcfea1e9d79<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">drift: solnikhil/umami#15 is conflict at upstream e7b57392d6db
+
+drift: solnikhil/umami#15 is conflict at upstream a93391f663e2
+
+drift: solnikhil/umami#15 is conflict at upstream 2bcfea1e9d79</pre></details></li><li><strong>drift_alarm</strong> · PR #22 — drift: solnikhil/umami#22 is conflict at upstream e7b57392d6db</li><li><strong>pr_blocked</strong> · PR #50 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #51 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #52 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #53 — public tests not_run; left as draft</li><li><strong>deadline_overrun</strong> · run — stopped 348 ms after deadline</li><li><strong>setup_blocked</strong> · job-a573857f83d015c5 — Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not t...<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</pre></details></li><li><strong>setup_blocked</strong> · job-8aba11e391a70ae4 — Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not t...<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</pre></details></li><li><strong>setup_blocked</strong> · job-9f05d556d312b19c — Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not t...<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</pre></details></li><li><strong>setup_blocked</strong> · job-3cd63d5fed05d3f3 — Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not t...<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</pre></details></li></ul></details>
+    <h3>Time totals</h3><p>Repair 2124035 ms (incl. Scout scans and SonarQube polling); drift 2010721 ms; flaky 18933868 ms; idle 0 ms. Overhead (controller and restarts) 331724 ms (5m 32s); tracked + overhead = 23400348 ms (6h 30m 0s).</p>
+    <h3>Controller restarts &amp; recovery</h3>
+    <p>2 automated controller restart(s); what was interrupted is recorded for 2.</p>
+    <ul><li>2026-12-23T06:04:19.343Z · <strong>controller_restart</strong> · Controller restart #2 (taskkill PID 21332): cut off watcher step &quot;Drift check at 68e2b620c51c&quot;, which was started again after the restart.</li><li>2026-12-23T05:00:09.931Z · <strong>controller_restart</strong> · Controller restart #1 (taskkill PID 23936): cut off scout step &quot;Scout tick (schedule)&quot;, which was started again after the restart; work in flight finished after the restart (mailbox:d-a4f2b4ed42b20ec25982453b).</li></ul>
+    <h3>Watcher activity</h3><p>25 Scout refreshes, 0 SonarQube rechecks, 369 flaky rounds, 1 flaky diagnoses queued, 16 drift alarms; 25 upstream fetches (0 failed), 124 backlog and 2 new drift steps (26 total Scout scans incl. initial; 4 Publisher SonarQube PR checks; 1845 flaky trials; 8 distinct PRs alarmed).</p>
+    <h3>Pull requests — latest recorded state</h3>
+    <article class="panel">
+    <h4>PR #50 — pr_blocked</h4>
+    <p><code>8e298f57c8cbaa7ad8891c9685816f7545952f32</code> · SonarQube: <strong>passed</strong> · public tests not_run; left as draft</p>
+    <p>Public tests: not_run · Additive tests: not_run</p>
+    <details><summary>SonarQube and Publisher history</summary>
+      <ul><li>2026-12-23T04:39:45.041Z · <code>8e298f57c8cbaa7ad8891c9685816f7545952f32</code> · evaluation 1: passed — Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</li></ul>
+      <ul><li>2026-12-23T04:39:49.133Z · <code>8e298f57c8cbaa7ad8891c9685816f7545952f32</code> · pr_blocked — public tests not_run; left as draft</li></ul>
+    </details>
+  </article><article class="panel">
+    <h4>PR #51 — pr_blocked</h4>
+    <p><code>94103ed204eb4fe2ae5aab6313675fcb8018cdb4</code> · SonarQube: <strong>passed</strong> · public tests not_run; left as draft</p>
+    <p>Public tests: not_run · Additive tests: not_run</p>
+    <details><summary>SonarQube and Publisher history</summary>
+      <ul><li>2026-12-23T04:49:40.891Z · <code>94103ed204eb4fe2ae5aab6313675fcb8018cdb4</code> · evaluation 1: passed — Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</li></ul>
+      <ul><li>2026-12-23T04:49:44.930Z · <code>94103ed204eb4fe2ae5aab6313675fcb8018cdb4</code> · pr_blocked — public tests not_run; left as draft</li></ul>
+    </details>
+  </article><article class="panel">
+    <h4>PR #52 — pr_blocked</h4>
+    <p><code>2735294b344e09366bfd68c05a5678825bbd7b08</code> · SonarQube: <strong>passed</strong> · public tests not_run; left as draft</p>
+    <p>Public tests: not_run · Additive tests: not_run</p>
+    <details><summary>SonarQube and Publisher history</summary>
+      <ul><li>2026-12-23T04:51:19.563Z · <code>2735294b344e09366bfd68c05a5678825bbd7b08</code> · evaluation 1: passed — Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</li></ul>
+      <ul><li>2026-12-23T04:51:23.256Z · <code>2735294b344e09366bfd68c05a5678825bbd7b08</code> · pr_blocked — public tests not_run; left as draft</li></ul>
+    </details>
+  </article><article class="panel">
+    <h4>PR #53 — pr_blocked</h4>
+    <p><code>33395c06d4af8a39f9298a6c7082261f60248ad1</code> · SonarQube: <strong>passed</strong> · public tests not_run; left as draft</p>
+    <p>Public tests: not_run · Additive tests: not_run</p>
+    <details><summary>SonarQube and Publisher history</summary>
+      <ul><li>2026-12-23T05:00:30.132Z · <code>33395c06d4af8a39f9298a6c7082261f60248ad1</code> · evaluation 1: passed — Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</li></ul>
+      <ul><li>2026-12-23T05:00:33.903Z · <code>33395c06d4af8a39f9298a6c7082261f60248ad1</code> · pr_blocked — public tests not_run; left as draft</li></ul>
+    </details>
+  </article>
+    <h3>Service-limit pauses</h3>
+    <p>No service-limit pauses recorded.</p>
+    <details><summary>Job handoffs (34)</summary>
+    <details class="panel"><summary>job-54713353b98984fa · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/tracker/index.ts</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_896b7d1bac7d8a25
+tool: read_slice, src/tracker/index.ts
+tool: grep, const send =
+tool: read_slice, src/tracker/index.ts
+tool: grep, send\(
+tool: grep, flushPerformance
+tool: grep, \.catch\(
+tool: grep, \.then\(
+tool: read_slice, src/tracker/index.ts
+tool: grep, console\.|error\(
+tool: apply_patch, src/tracker/index.ts
+tool: grep, typescript:S9383
+tirion: incomplete after 1m 02s, 11 tool calls, 1 file, claude-haiku-4-5-20251001, 221,219 input and 4,583 output tokens, $0.07, session sess_896b7d1bac7d8a25
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
+</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.425Z · job: succeeded</li><li>2026-12-23T04:30:39.786Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-622409a15b43f04a · Do not pass function `children` directly to `.map(…)`.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S7727 in src/lib/react.ts</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_6ee5f9383bde0231d3b71a64&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/lib/react.ts: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;no unambiguous repair of the flagged expression in its enclosing function&quot;}]}</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.445Z · job: succeeded</li><li>2026-12-23T04:33:30.001Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-23e4ce336a332608 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → publisher: <strong>verified</strong> · attempt 1 (acknowledged) — verified from a clean checkout; public tests not_run; public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)</li><li>publisher → reporter: <strong>pr_blocked</strong> · attempt 1 (queued) — public tests not_run; left as draft</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.465Z · job: succeeded</li><li>2026-12-23T04:35:49.908Z · fix-a1: succeeded</li><li>2026-12-23T04:36:44.462Z · verify-a1: succeeded</li><li>2026-12-23T04:37:33.755Z · published: succeeded</li><li>2026-12-23T04:39:46.147Z · sonar-decision:initial-50-8e298f57c8cbaa7ad8891c9685816f7545952f32: succeeded</li><li>2026-12-23T04:39:49.115Z · outcome:initial-50-8e298f57c8cbaa7ad8891c9685816f7545952f32: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-0d18ac0b7be7d8f1 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/app/(main)/UpdateNotice.tsx</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_2db3210ad1fee855
+tool: read_slice, src/app/(main)/UpdateNotice.tsx
+tool: grep, checkVersion
+tool: read_slice, src/store/version.ts
+tool: grep, useEffect.*async|useEffect.*await
+tool: grep, \(\s*async\s*\(\)
+tool: grep, \.catch\(|\.then\(.*=&gt;|await.*\|try
+tool: apply_patch, src/app/(main)/UpdateNotice.tsx
+tool: read_slice, src/app/(main)/UpdateNotice.tsx
+tool: grep, pnpm.*typecheck|typescript
+tool: read_slice, package.json
+tool: read_slice, src/app/(main)/UpdateNotice.tsx
+tool: apply_patch
+tool: apply_patch, failed: expected `:` at line 1 column 47
+tirion: incomplete after 53s, 12 tool calls, 1 failed, 3 files, claude-haiku-4-5-20251001, 226,961 input and 3,637 output tokens, $0.07, session sess_2db3210ad1fee855
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn · invalid apply_patch arguments, run it again
+</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.484Z · job: succeeded</li><li>2026-12-23T04:39:05.161Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-23dd12389f5058db · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → publisher: <strong>verified</strong> · attempt 1 (acknowledged) — verified from a clean checkout; public tests not_run; public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)</li><li>publisher → reporter: <strong>pr_blocked</strong> · attempt 1 (queued) — public tests not_run; left as draft</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.505Z · job: succeeded</li><li>2026-12-23T04:42:58.614Z · fix-a1: succeeded</li><li>2026-12-23T04:44:47.424Z · verify-a1: succeeded</li><li>2026-12-23T04:46:56.370Z · published: succeeded</li><li>2026-12-23T04:49:41.937Z · sonar-decision:initial-51-94103ed204eb4fe2ae5aab6313675fcb8018cdb4: succeeded</li><li>2026-12-23T04:49:44.916Z · outcome:initial-51-94103ed204eb4fe2ae5aab6313675fcb8018cdb4: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-d7d17717b3cc5a32 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/app/logout/LogoutPage.tsx</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → publisher: <strong>verified</strong> · attempt 1 (acknowledged) — verified from a clean checkout; public tests not_run; public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)</li><li>publisher → reporter: <strong>pr_blocked</strong> · attempt 1 (queued) — public tests not_run; left as draft</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.525Z · job: succeeded</li><li>2026-12-23T04:46:42.189Z · fix-a1: succeeded</li><li>2026-12-23T04:48:20.354Z · verify-a1: succeeded</li><li>2026-12-23T04:49:59.086Z · published: succeeded</li><li>2026-12-23T04:51:20.382Z · sonar-decision:initial-52-2735294b344e09366bfd68c05a5678825bbd7b08: succeeded</li><li>2026-12-23T04:51:23.240Z · outcome:initial-52-2735294b344e09366bfd68c05a5678825bbd7b08: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-2fc35991fce1d7bc · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/components/hooks/useLocale.ts</li><li>fixer → reporter: <strong>not_reproduced</strong> · attempt 1 (queued) — not reproduced on the current code, nothing spent (the original promise expression is absent or ambiguous in its enclosing function (src/components/hooks/useLocale.ts: project types loaded))</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.543Z · job: succeeded</li><li>2026-12-23T04:48:43.705Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-9bb6a65eeb94ade1 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/components/hooks/useLocale.ts</li><li>fixer → reporter: <strong>not_reproduced</strong> · attempt 1 (queued) — not reproduced on the current code, nothing spent (the original promise expression is absent or ambiguous in its enclosing function (src/components/hooks/useLocale.ts: project types loaded))</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.564Z · job: succeeded</li><li>2026-12-23T04:51:15.817Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-663fd0a1cc2e99e4 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/components/input/LanguageMenu.tsx</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — ents/input/LanguageMenu.tsx
+tool: grep, useLocale
+tool: read_slice, src/components/hooks/useLocale.ts
+tool: grep, saveLocale\(
+tool: read_slice, src/app/(main)/settings/preferences/LanguageSetting.tsx
+tool: grep, \.catch\(|\.then\(
+tool: grep, async.*handleSelect|handleSelect.*async
+tool: grep, onAction.*=&gt;.*\.catch|onPress.*=&gt;.*\.catch
+tool: grep, \.catch\(
+tool: apply_patch
+tool: apply_patch, failed: key must be a string at line 1 column 402
+tool: apply_patch, src/components/input/LanguageMenu.tsx
+tool: apply_patch, src/components/input/LanguageMenu.tsx
+tool: shell, git add src/components/input/LanguageMenu.tsx &amp;&amp; git commit -m &#39;Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect&#39; &amp;&amp; git status --short
+tool: shell, git add src/components/input/LanguageMenu.tsx &amp;&amp; git commit -m &#39;Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect&#39; &amp;&amp; git status --short, denied: `shell` is denied for this run by the `--deny-tool` / `denyTools` pattern &quot;shell*&quot;. Run restrictions are fixed before the run starts and cannot be widened from inside it: use the tools you have, or report what is blocked and why it is needed.
+tirion: incomplete after 50s, 13 tool calls, 2 incomplete, 3 files, claude-haiku-4-5-20251001, 219,526 input and 3,187 output tokens, $0.07, session sess_60523092f314dcdc
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
+</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.584Z · job: succeeded</li><li>2026-12-23T04:53:45.236Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-f23d246733095826 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/components/share/SimpleShareEditForm.tsx</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → publisher: <strong>verified</strong> · attempt 1 (acknowledged) — verified from a clean checkout; public tests not_run; public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)</li><li>publisher → reporter: <strong>pr_blocked</strong> · attempt 1 (queued) — public tests not_run; left as draft</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.604Z · job: succeeded</li><li>2026-12-23T04:55:28.024Z · fix-a1: succeeded</li><li>2026-12-23T04:56:50.799Z · verify-a1: succeeded</li><li>2026-12-23T04:57:42.580Z · published: succeeded</li><li>2026-12-23T05:00:30.910Z · sonar-decision:initial-53-33395c06d4af8a39f9298a6c7082261f60248ad1: succeeded</li><li>2026-12-23T05:00:33.887Z · outcome:initial-53-33395c06d4af8a39f9298a6c7082261f60248ad1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-d17cf66cefc33d7e · This conditional operation returns the same value whether the condition is &quot;true&quot; or &quot;false&quot;.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S3923 in packages/mcp/tsup.config.ts</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — not_run: TypeScript compiler unavailable: TS5103: Invalid value for &#39;--ignoreDeprecations&#39;. (project types not loaded)</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.623Z · job: succeeded</li><li>2026-12-23T04:57:00.826Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-94e366c8c08661e1 · Do not pass function `getRow` directly to `.map(…)`.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S7727 in src/components/metrics/ListTable.tsx</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_1b1fe4af385890d0f738e850&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/components/metrics/ListTable.tsx: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;no unambiguous repair of the flagged expression in its enclosing function&quot;}]}</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.643Z · job: succeeded</li><li>2026-12-23T04:59:07.065Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-4bbf91875c48c38f · Unexpected constant truthiness on the left-hand side of a `||` expression.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S6638 in src/tracker/index.ts</li><li>fixer → reporter: <strong>not_reproduced</strong> · attempt 1 (queued) — not reproduced on the current code, nothing spent (the frozen expression does not demonstrate the rule (src/tracker/index.ts: project types loaded))</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.663Z · job: succeeded</li><li>2026-12-23T05:01:22.437Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-3cd63d5fed05d3f3 · Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S8786 in src/lib/prisma.ts</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → reporter: <strong>not_reproduced</strong> · attempt 1 (queued) — not reproduced on the current code during verification; no further session</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.686Z · job: succeeded</li><li>2026-12-23T05:02:18.255Z · fix-a1: succeeded</li><li>2026-12-23T05:03:26.745Z · verify-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-9f05d556d312b19c · Prefer `Number.parseFloat` over `parseFloat`.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S7773 in src/lib/prisma.ts</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → reporter: <strong>not_reproduced</strong> · attempt 1 (queued) — not reproduced on the current code during verification; no further session</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.705Z · job: succeeded</li><li>2026-12-23T05:04:19.904Z · fix-a1: succeeded</li><li>2026-12-23T05:05:22.818Z · verify-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-8aba11e391a70ae4 · Prefer `Number.parseFloat` over `parseFloat`.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S7773 in src/lib/prisma.ts</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → reporter: <strong>not_reproduced</strong> · attempt 1 (queued) — not reproduced on the current code during verification; no further session</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.724Z · job: succeeded</li><li>2026-12-23T05:06:15.139Z · fix-a1: succeeded</li><li>2026-12-23T05:07:17.850Z · verify-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-a573857f83d015c5 · Prefer `Number.parseFloat` over `parseFloat`.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S7773 in src/lib/prisma.ts</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → reporter: <strong>not_reproduced</strong> · attempt 1 (queued) — not reproduced on the current code during verification; no further session</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T04:28:18.743Z · job: succeeded</li><li>2026-12-23T05:08:08.927Z · fix-a1: succeeded</li><li>2026-12-23T05:09:13.085Z · verify-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#46&quot;,&quot;a2303ad18611cb4343390e0616a9850543b1d89d&quot;,&quot;242ec3fa8860b9571dc0bae4daddbe18144c1b66&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#46 is conflict at upstream 242ec3fa8860</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#32&quot;,&quot;a4f395576bc184934f55d2bc2a7bd4dd68478f03&quot;,&quot;ba4c40b6f38ebad9f5c192da8d53e128e5a8e281&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#32 is conflict at upstream ba4c40b6f38e</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#29&quot;,&quot;a2e64f3eb1d657e93192957d57fac5af6e583f32&quot;,&quot;dce3cb71b18c3bd305caa1a5bd17ced84b98fdf9&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#29 is conflict at upstream dce3cb71b18c</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#29&quot;,&quot;a2e64f3eb1d657e93192957d57fac5af6e583f32&quot;,&quot;8fdb36b0c809b4e04dcbdcc50f1c44370b8319dd&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#29 is conflict at upstream 8fdb36b0c809</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#46&quot;,&quot;a2303ad18611cb4343390e0616a9850543b1d89d&quot;,&quot;b2d5ee9cfd25f23e59a2a3874311633eec8169ab&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#46 is conflict at upstream b2d5ee9cfd25</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#14&quot;,&quot;95164d1bd4a3de893e8324025122d1165f56020d&quot;,&quot;8c4359192ef2a90e529a9a290cc10ed679ff6c83&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#14 is conflict at upstream 8c4359192ef2</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#17&quot;,&quot;bd1c650e87408d741f3b621696162792a8dca7b7&quot;,&quot;e7b57392d6db5d00dd5f7740200534ab929fb011&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#17 is conflict at upstream e7b57392d6db</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#16&quot;,&quot;546e9216848bb97a33ba3591a10043eb47264d2f&quot;,&quot;e7b57392d6db5d00dd5f7740200534ab929fb011&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#16 is conflict at upstream e7b57392d6db</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#15&quot;,&quot;8fc8dd3f0facf4581bc07d37a825005eb14eca84&quot;,&quot;e7b57392d6db5d00dd5f7740200534ab929fb011&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#15 is conflict at upstream e7b57392d6db</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#22&quot;,&quot;d68ed33aa32dd0b09447c0361e8e23865e2f4c58&quot;,&quot;e7b57392d6db5d00dd5f7740200534ab929fb011&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#22 is conflict at upstream e7b57392d6db</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#17&quot;,&quot;bd1c650e87408d741f3b621696162792a8dca7b7&quot;,&quot;a93391f663e2881879f9403dc8573fdcac485e5e&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#17 is conflict at upstream a93391f663e2</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#16&quot;,&quot;546e9216848bb97a33ba3591a10043eb47264d2f&quot;,&quot;a93391f663e2881879f9403dc8573fdcac485e5e&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#16 is conflict at upstream a93391f663e2</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#15&quot;,&quot;8fc8dd3f0facf4581bc07d37a825005eb14eca84&quot;,&quot;a93391f663e2881879f9403dc8573fdcac485e5e&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#15 is conflict at upstream a93391f663e2</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#17&quot;,&quot;bd1c650e87408d741f3b621696162792a8dca7b7&quot;,&quot;2bcfea1e9d79909f4f8293c150a6946e9830168f&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#17 is conflict at upstream 2bcfea1e9d79</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#16&quot;,&quot;546e9216848bb97a33ba3591a10043eb47264d2f&quot;,&quot;2bcfea1e9d79909f4f8293c150a6946e9830168f&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#16 is conflict at upstream 2bcfea1e9d79</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>drift:[&quot;solnikhil/umami#15&quot;,&quot;8fc8dd3f0facf4581bc07d37a825005eb14eca84&quot;,&quot;2bcfea1e9d79909f4f8293c150a6946e9830168f&quot;]</summary>
+    <ol><li>watcher → reporter: <strong>needs_human</strong> · attempt 1 (queued) — drift: solnikhil/umami#15 is conflict at upstream 2bcfea1e9d79</li></ol>
+    <details><summary>Journal steps</summary><ul></ul></details>
+  </details><details class="panel"><summary>flaky-suite:[&quot;src/tracker/index.test.ts&quot;,&quot;71b7be542490e6b7b342e4cf6873af592fbc1833&quot;]</summary>
+    <ol><li>watcher → scout: <strong>flaky_detected</strong> · attempt 1 (acknowledged) — src/tracker/index.test.ts failed 2/45 times in Asia/Kolkata</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-23T07:11:03.047Z · scout-flaky-diagnosis: succeeded</li><li>2026-12-23T07:11:03.079Z · scout-batch:crew-20261223042758253: succeeded</li></ul></details>
+  </details></details>
+    <p>Budget: $0.725891 committed of $8; 0 unsettled reservations.</p>
+    <p>PR states above include later evaluations. Evidence receipts in the decision queue remain as originally issued.</p>
+  </section>
+
+    
+  <section class="panel" aria-label="Upstream Drift">
+    <div class="section-head">
+      <div>
+        <h2>Upstream Drift — action needed</h2>
+        <div class="subline">Upstream commits checked: 124 backlog (already upstream when the shift began), 2 arrived during the shift. Drift only reports. Nothing was merged, closed or marked ready because of it.</div>
+      </div>
+    </div>
+    <h3>Needs a human (8)</h3>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">conflict</span>
+          <span class="mini-pill">solnikhil/umami#17</span>
+          <span class="mini-pill">head <code>bd1c650e87</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>conflict (static recheck of frozen evidence, not a behavioral replay) — caused by upstream commit <code>e7b57392d6</code> · conflict files: <code>src/lib/clickhouse.ts</code></span></div>
+          <div><span class="kv-k">Reason</span><span>PR no longer merges into the upstream commit</span></div>
+          
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">conflict</span>
+          <span class="mini-pill">solnikhil/umami#16</span>
+          <span class="mini-pill">head <code>546e921684</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>conflict (static recheck of frozen evidence, not a behavioral replay) — caused by upstream commit <code>e7b57392d6</code> · conflict files: <code>src/lib/clickhouse.ts</code></span></div>
+          <div><span class="kv-k">Reason</span><span>PR no longer merges into the upstream commit</span></div>
+          
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">conflict</span>
+          <span class="mini-pill">solnikhil/umami#15</span>
+          <span class="mini-pill">head <code>8fc8dd3f0f</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>conflict (static recheck of frozen evidence, not a behavioral replay) — caused by upstream commit <code>e7b57392d6</code> · conflict files: <code>src/lib/clickhouse.ts</code></span></div>
+          <div><span class="kv-k">Reason</span><span>PR no longer merges into the upstream commit</span></div>
+          
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">conflict</span>
+          <span class="mini-pill">solnikhil/umami#14</span>
+          <span class="mini-pill">head <code>95164d1bd4</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>conflict (static recheck of frozen evidence, not a behavioral replay); carried forward from 8c4359192ef2, nothing was run for the latest step — caused by upstream commit <code>8c4359192e</code> · conflict files: <code>src/components/hooks/useFilters.ts</code></span></div>
+          <div><span class="kv-k">Reason</span><span>PR no longer merges into the upstream commit</span></div>
+          
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">conflict</span>
+          <span class="mini-pill">solnikhil/umami#29</span>
+          <span class="mini-pill">head <code>a2e64f3eb1</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>conflict (static recheck of frozen evidence, not a behavioral replay); carried forward from 8fdb36b0c809, nothing was run for the latest step — caused by upstream commit <code>dce3cb71b1</code> · conflict files: <code>src/queries/sql/revenue/getRevenueMetrics.ts</code></span></div>
+          <div><span class="kv-k">Reason</span><span>PR no longer merges into the upstream commit</span></div>
+          
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">conflict</span>
+          <span class="mini-pill">solnikhil/umami#22</span>
+          <span class="mini-pill">head <code>d68ed33aa3</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>conflict (static recheck of frozen evidence, not a behavioral replay); carried forward from e7b57392d6db, nothing was run for the latest step — caused by upstream commit <code>e7b57392d6</code> · conflict files: <code>src/queries/sql/heatmap/getHeatmap.ts</code></span></div>
+          <div><span class="kv-k">Reason</span><span>PR no longer merges into the upstream commit</span></div>
+          
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">conflict</span>
+          <span class="mini-pill">solnikhil/umami#32</span>
+          <span class="mini-pill">head <code>a4f395576b</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>conflict (static recheck of frozen evidence, not a behavioral replay); carried forward from ba4c40b6f38e, nothing was run for the latest step — caused by upstream commit <code>ba4c40b6f3</code> · conflict files: <code>src/tracker/error-utils.ts</code></span></div>
+          <div><span class="kv-k">Reason</span><span>PR no longer merges into the upstream commit</span></div>
+          
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">conflict</span>
+          <span class="mini-pill">solnikhil/umami#46</span>
+          <span class="mini-pill">head <code>a2303ad186</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>conflict (static recheck of frozen evidence, not a behavioral replay); carried forward from b2d5ee9cfd25, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code> · conflict files: <code>src/components/metrics/MetricCard.tsx</code></span></div>
+          <div><span class="kv-k">Reason</span><span>PR no longer merges into the upstream commit</span></div>
+          
+        </div>
+      </div>
+    <h3>Still valid (25)</h3>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#1</span>
+          <span class="mini-pill">head <code>99498970a9</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid; carried forward from ba4c40b6f38e, nothing was run for the latest step — caused by upstream commit <code>63dc734edd</code></span></div>
+          <div><span class="kv-k">Reason</span><span>evidence fails on upstream and passes on the merged tree</span></div>
+          <div><span class="kv-k">Method</span><span>frozen_evidence</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#13</span>
+          <span class="mini-pill">head <code>d5a688a97d</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 6226c5c3ac86, nothing was run for the latest step — caused by upstream commit <code>6226c5c3ac</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#11</span>
+          <span class="mini-pill">head <code>744105f9ae</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from a93391f663e2, nothing was run for the latest step — caused by upstream commit <code>9cb2c9d9fa</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#10</span>
+          <span class="mini-pill">head <code>fdc4129ff5</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from a93391f663e2, nothing was run for the latest step — caused by upstream commit <code>9cb2c9d9fa</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#8</span>
+          <span class="mini-pill">head <code>93a5652c78</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 9cb2c9d9fabc, nothing was run for the latest step — caused by upstream commit <code>d5ad7a5ab8</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#7</span>
+          <span class="mini-pill">head <code>d28bfa3d41</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from a93391f663e2, nothing was run for the latest step — caused by upstream commit <code>dce3cb71b1</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#6</span>
+          <span class="mini-pill">head <code>ff8187ae0b</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 5f5e97b888c1, nothing was run for the latest step — caused by upstream commit <code>68e2b620c5</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged function is slow on upstream and linear on the merged tree (the real function was timed; the original receipt is not claimed to be a behavioral replay)</span></div>
+          <div><span class="kv-k">Method</span><span>function_benchmark</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#5</span>
+          <span class="mini-pill">head <code>f1d139eb03</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from a93391f663e2, nothing was run for the latest step — caused by upstream commit <code>dce3cb71b1</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#30</span>
+          <span class="mini-pill">head <code>ccc6da8262</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 1da230d2012f, nothing was run for the latest step — caused by upstream commit <code>1da230d201</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#36</span>
+          <span class="mini-pill">head <code>8029fa3892</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#35</span>
+          <span class="mini-pill">head <code>4fbeef85f1</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#34</span>
+          <span class="mini-pill">head <code>8eda6962cb</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#42</span>
+          <span class="mini-pill">head <code>37374522fb</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#41</span>
+          <span class="mini-pill">head <code>aa5eb47565</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#40</span>
+          <span class="mini-pill">head <code>1e19a45c33</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 11127d741503, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: inconclusive)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#39</span>
+          <span class="mini-pill">head <code>fdfdbd90fc</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#38</span>
+          <span class="mini-pill">head <code>f8d7c90ec6</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#37</span>
+          <span class="mini-pill">head <code>88e825e576</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#49</span>
+          <span class="mini-pill">head <code>db955f0d25</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#45</span>
+          <span class="mini-pill">head <code>67391d88b9</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#44</span>
+          <span class="mini-pill">head <code>ec86a000b4</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#43</span>
+          <span class="mini-pill">head <code>0d6b83fcb9</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from b2d5ee9cfd25, nothing was run for the latest step — caused by upstream commit <code>aac2dbe8c1</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#53</span>
+          <span class="mini-pill">head <code>33395c06d4</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from a50978926750, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#51</span>
+          <span class="mini-pill">head <code>94103ed204</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 7c5a329960c6, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-pass">still valid</span>
+          <span class="mini-pill">solnikhil/umami#50</span>
+          <span class="mini-pill">head <code>8e298f57c8</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">What happened</span><span>still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step — caused by upstream commit <code>242ec3fa88</code></span></div>
+          <div><span class="kv-k">Reason</span><span>the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)</span></div>
+          <div><span class="kv-k">Method</span><span>text_comparison</span></div>
+        </div>
+      </div>
+    <div class="subline">19 PR(s) unchanged or undecided (19 unchanged).</div>
+  </section>
+
+    
+  <section class="panel summary-section" aria-label="Shift Summary">
+    <div class="section-head">
+      <div>
+        <h2>Shift Summary</h2>
+        <div class="subline">Window: 2026-12-23 04:27:58 UTC → 2026-12-23 10:57:58 UTC · Elapsed: <strong>6h 30m 0s</strong> · Repair Window: 2026-12-23 04:29:24 UTC → 2026-12-23 05:09:12 UTC (<strong>39m 47s</strong>) · State dir: nightwatch-crew-20261223-v3</div>
+      </div>
+      <div class="source-chips">
+        <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Scouted Findings</div>
+        <div class="kpi-val">66 candidates</div>
+        <div class="kpi-sub">17 admitted · 49 covered by open PRs · 26 scans</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Runs Attempted</div>
+        <div class="kpi-val">17 runs</div>
+        <div class="kpi-sub">4 verified · 13 failed/incomplete</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">9 AM Decision Queue</div>
+        <div class="kpi-val">0 ready of 4</div>
+        <div class="kpi-sub">0 behavioral replay · 4 static re-check · 0 rerun stats · 1 flaky diagnoses · 4 blocked/local</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tirion Spend vs Cap</div>
+        <div class="kpi-val">$0.725891</div>
+        <div class="kpi-sub">$8.00 cap · 13 Tirion attempts</div>
+        <div class="meter" aria-hidden="true"><span style="width:9.1%"></span></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Recoveries Performed</div>
+        <div class="kpi-val">2</div>
+        <div class="kpi-sub">2 automated restarts · interrupted work recorded for 2</div>
+      </div>
+    </div>
+
+    <details class="disclosure">
+      <summary>SonarCloud Scout Breakdown (solnikhil_umami @ Missing · 71b7be5424)</summary>
+      <div class="disclosure-body">
+        <div class="subline">Source: <code>nightwatch-crew-20261223-v3/crew-scout</code> · Fetched: 2026-12-23 04:28:02 UTC</div>
+        <div class="pill-row"><span class="mini-pill">already covered by open pr: <strong>49</strong></span></div>
+      </div>
+    </details>
+
+    
+
+    <details class="disclosure">
+      <summary>Omega Recovery Events (2)</summary>
+      <div class="disclosure-body">
+        <ul class="event-list"><li>
+              <span class="pill badge-action">Controller Restart</span>
+              <code>crew-20261223042758253</code> (nightwatch-crew-20261223-v3) · <code>Controller restart #2 (taskkill PID 21332): cut off watcher step &quot;Drift check at 68e2b620c51c&quot;, which was started again after the restart.</code> · <span class="muted">2026-12-23 06:04:19 UTC</span>
+            </li><li>
+              <span class="pill badge-action">Controller Restart</span>
+              <code>crew-20261223042758253</code> (nightwatch-crew-20261223-v3) · <code>Controller restart #1 (taskkill PID 23936): cut off scout step &quot;Scout tick (schedule)&quot;, which was started again after the restart; work in flight finished after the restart (mailbox:d-a4f2b4ed42b20ec25982453b).</code> · <span class="muted">2026-12-23 05:00:09 UTC</span>
+            </li></ul>
+      </div>
+    </details>
+  </section>
+
+    
+  <section class="panel" aria-label="Where the shift time went">
+    <div class="section-head"><div><h2>Where the shift time went</h2>
+    <div class="subline">Overhead is elapsed time minus the tracked timers: controller work and restarts. Repair time includes Scout scans and SonarQube polling. Idle waiting is time spent waiting, not work.</div></div></div>
+    <div class="kv-list">
+      <div><span class="kv-k">Elapsed wall time</span><strong>6h 30m 0s</strong> (23400348 ms)</div>
+      <div><span class="kv-k">Repairs (incl. Scout scans and SonarQube polling)</span>35m 24s (2124035 ms)</div>
+      <div><span class="kv-k">Drift checks</span>33m 31s (2010721 ms)</div>
+      <div><span class="kv-k">Flaky reruns</span>5h 15m 34s (18933868 ms)</div>
+      <div><span class="kv-k">Idle waiting (not work)</span>0s (0 ms)</div>
+      <div><span class="kv-k">Overhead (controller and restarts)</span>5m 32s (331724 ms)</div>
+      <div><span class="kv-k"><code>src/tracker/index.test.ts</code> @ 71b7be5424 · TZ=UTC</span>11/105 failed over 21 round(s) · 95% Wilson CI [5.9%, 17.8%] · flaky</div><div><span class="kv-k"><code>src/tracker/index.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>10/105 failed over 21 round(s) · 95% Wilson CI [5.3%, 16.7%] · flaky</div><div><span class="kv-k"><code>src/tracker/index.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>14/105 failed over 21 round(s) · 95% Wilson CI [8.1%, 21.1%] · flaky</div><div><span class="kv-k"><code>src/tracker/popstate.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate-hash.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate-hash.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate-hash.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/date.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/date.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>100/100 failed over 20 round(s) · 95% Wilson CI [96.3%, 100.0%] · consistently_failing</div><div><span class="kv-k"><code>src/lib/date.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/rate-limit.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/rate-limit.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/rate-limit.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/totp.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/totp.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/totp.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div>
+    </div>
+  </section>
+
+    <section aria-label="Decision Queue">
+      <div class="section-head">
+        <div>
+          <h2>Decision Queue (4)</h2>
+          <div class="subline">Ordered by what needs a human decision first: SHA-bound ready candidates before blocked/local drafts and settled decisions.</div>
+        </div>
+      </div>
+      
+  <article class="panel candidate-card" data-bucket="review_or_blocked" data-evidence-kind="static_recheck" data-candidate-key="job-f23d246733095826">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#1</span>
+          <span class="pill badge-warn">Review / Blocked</span>
+          <span class="pill badge-draft">Static Re-check</span>
+          
+          
+          
+          <span class="mini-pill">run: <code>job-f23d246733095826</code></span>
+          <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+        </div>
+        <h2 class="card-title">Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</h2>
+        <div class="subline">Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S9383</code></div>
+        <div><span class="kv-k">Location</span><code>src/components/share/SimpleShareEditForm.tsx:50</code> · <code>SimpleShareEditForm.useEffect callback 0</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsjuvgEq35w5fd6D&amp;open=AaKZUsjuvgEq35w5fd6D" target="_blank" rel="noopener noreferrer">AaKZUsjuvgEq35w5fd6D ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="missing">Missing — no input minimization provenance recorded for this run.</div>
+    </div>
+  </div>
+    
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Static Re-check (Base vs Candidate)</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-warn">FLAGGED CONSTRUCT PRESENT</span>
+          <div class="muted small">exit 1 · 19s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>33395c06d4</code></div>
+          <span class="pill badge-pass">CONSTRUCT REMOVED</span>
+          <div class="muted small">exit 0 · 19s</div>
+        </div>
+      </div>
+      <div class="small muted">static re-check: flagged construct removed; public tests not run; Sonar gate OK · check <code>rpl_dd9597b6ac344a</code></div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-warn">NOT RUN</span> <span>Not run</span></div>
+        <div><span class="kv-k">Test Files</span><span><span class="missing">Missing</span></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Not run: no public test files selected</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>33395c06d4</code> vs <code>33395c06d4</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.3.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_5ff7084d33bad684</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>33395c06d4</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-89331ccd54760f97</code></div>
+          <div>Evidence SHA-256: <code>68d78f92dc682c33d4f016f7715fa589c673c06a521ab94300b9df30a0dbedc8</code></div>
+          <div>Patch SHA-256: <code>3da69dc90deaf561d7e7a6e216a378986865091822b44a4ef482ce1105dc0864</code></div>
+          <div>Receipt Digest: <code>027d2d7c8b58b6335deaf12d75f6e6916f5fa862e1b5fe68f437ec72dc521eb2</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>Missing</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/53" target="_blank" rel="noopener noreferrer">solnikhil/umami #53 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.059162 (1 attempt(s))</span></div>
+      </div>
+      
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="job-f23d246733095826" data-head-commit="33395c06d4af8a39f9298a6c7082261f60248ad1" data-run-id="job-f23d246733095826" data-evidence-kind="static_recheck">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="job-f23d246733095826">▶ Re-run Static Check</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="job-f23d246733095826" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="job-f23d246733095826" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    <div class="blockers-note">Approve blocked: Public tests were not run on candidate head (not evidence of a pass).</div>
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #53 (https://github.com/solnikhil/umami/pull/53)</strong> · Head SHA <code>33395c06d4</code> · Receipt <code>rcpt_5ff7084d33bad684</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified static re-check, public tests, and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>33395c06d4</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="job-f23d246733095826" data-head="33395c06d4af8a39f9298a6c7082261f60248ad1">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="job-f23d246733095826">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="review_or_blocked" data-evidence-kind="static_recheck" data-candidate-key="job-d7d17717b3cc5a32">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#2</span>
+          <span class="pill badge-warn">Review / Blocked</span>
+          <span class="pill badge-draft">Static Re-check</span>
+          
+          
+          
+          <span class="mini-pill">run: <code>job-d7d17717b3cc5a32</code></span>
+          <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+        </div>
+        <h2 class="card-title">Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</h2>
+        <div class="subline">Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S9383</code></div>
+        <div><span class="kv-k">Location</span><code>src/app/logout/LogoutPage.tsx:26</code> · <code>LogoutPage.useEffect callback 0</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsmgvgEq35w5fd6i&amp;open=AaKZUsmgvgEq35w5fd6i" target="_blank" rel="noopener noreferrer">AaKZUsmgvgEq35w5fd6i ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="missing">Missing — no input minimization provenance recorded for this run.</div>
+    </div>
+  </div>
+    
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Static Re-check (Base vs Candidate)</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-warn">FLAGGED CONSTRUCT PRESENT</span>
+          <div class="muted small">exit 1 · 19s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>2735294b34</code></div>
+          <span class="pill badge-pass">CONSTRUCT REMOVED</span>
+          <div class="muted small">exit 0 · 18s</div>
+        </div>
+      </div>
+      <div class="small muted">static re-check: flagged construct removed; public tests not run; Sonar gate OK · check <code>rpl_61432a37ea3b45</code></div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-warn">NOT RUN</span> <span>Not run</span></div>
+        <div><span class="kv-k">Test Files</span><span><span class="missing">Missing</span></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Not run: no public test files selected</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>2735294b34</code> vs <code>2735294b34</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.3.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_b20e71bd6b7b4198</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>2735294b34</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-428c6c70bcf50ee2</code></div>
+          <div>Evidence SHA-256: <code>8e6eeb873fa3d0a9dec42550217a6dda7ab367887716e8615e1a69271220695b</code></div>
+          <div>Patch SHA-256: <code>99662fd01653bc3a9c9e76142221cb018b4202614c98277f59a220096b27ec9a</code></div>
+          <div>Receipt Digest: <code>16367ac5ec12d633837ee41b56721e109726e95df1d827ba198cdeaf05b32c06</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>Missing</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/52" target="_blank" rel="noopener noreferrer">solnikhil/umami #52 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.069084 (1 attempt(s))</span></div>
+      </div>
+      
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="job-d7d17717b3cc5a32" data-head-commit="2735294b344e09366bfd68c05a5678825bbd7b08" data-run-id="job-d7d17717b3cc5a32" data-evidence-kind="static_recheck">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="job-d7d17717b3cc5a32">▶ Re-run Static Check</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="job-d7d17717b3cc5a32" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="job-d7d17717b3cc5a32" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    <div class="blockers-note">Approve blocked: Public tests were not run on candidate head (not evidence of a pass).</div>
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #52 (https://github.com/solnikhil/umami/pull/52)</strong> · Head SHA <code>2735294b34</code> · Receipt <code>rcpt_b20e71bd6b7b4198</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified static re-check, public tests, and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>2735294b34</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="job-d7d17717b3cc5a32" data-head="2735294b344e09366bfd68c05a5678825bbd7b08">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="job-d7d17717b3cc5a32">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="review_or_blocked" data-evidence-kind="static_recheck" data-candidate-key="job-23dd12389f5058db">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#3</span>
+          <span class="pill badge-warn">Review / Blocked</span>
+          <span class="pill badge-draft">Static Re-check</span>
+          
+          
+          
+          <span class="mini-pill">run: <code>job-23dd12389f5058db</code></span>
+          <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+        </div>
+        <h2 class="card-title">Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</h2>
+        <div class="subline">Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S9383</code></div>
+        <div><span class="kv-k">Location</span><code>src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx:60</code> · <code>ShareEditForm.useEffect callback 0</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUslkvgEq35w5fd6J&amp;open=AaKZUslkvgEq35w5fd6J" target="_blank" rel="noopener noreferrer">AaKZUslkvgEq35w5fd6J ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="missing">Missing — no input minimization provenance recorded for this run.</div>
+    </div>
+  </div>
+    
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Static Re-check (Base vs Candidate)</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-warn">FLAGGED CONSTRUCT PRESENT</span>
+          <div class="muted small">exit 1 · 19s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>94103ed204</code></div>
+          <span class="pill badge-pass">CONSTRUCT REMOVED</span>
+          <div class="muted small">exit 0 · 19s</div>
+        </div>
+      </div>
+      <div class="small muted">static re-check: flagged construct removed; public tests not run; Sonar gate OK · check <code>rpl_b1441b3a2d1f43</code></div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-warn">NOT RUN</span> <span>Not run</span></div>
+        <div><span class="kv-k">Test Files</span><span><span class="missing">Missing</span></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Not run: no public test files selected</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>94103ed204</code> vs <code>94103ed204</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.3.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_8679d1144a77ebfb</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>94103ed204</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-23024ec4291279c6</code></div>
+          <div>Evidence SHA-256: <code>39d21477eb97cce6e3eafa0b43cb22befb9f9054fa68721185c50caf8bb185ed</code></div>
+          <div>Patch SHA-256: <code>486c35f27752d450f08478c26eed32b3ad252bddd4695ca15286ab5db79c336e</code></div>
+          <div>Receipt Digest: <code>5b76979459714f918239c214d4060620614a3eb2249325c2d311fda3d66dbcde</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>Missing</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/51" target="_blank" rel="noopener noreferrer">solnikhil/umami #51 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.072213 (1 attempt(s))</span></div>
+      </div>
+      
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="job-23dd12389f5058db" data-head-commit="94103ed204eb4fe2ae5aab6313675fcb8018cdb4" data-run-id="job-23dd12389f5058db" data-evidence-kind="static_recheck">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="job-23dd12389f5058db">▶ Re-run Static Check</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="job-23dd12389f5058db" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="job-23dd12389f5058db" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    <div class="blockers-note">Approve blocked: Public tests were not run on candidate head (not evidence of a pass).</div>
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #51 (https://github.com/solnikhil/umami/pull/51)</strong> · Head SHA <code>94103ed204</code> · Receipt <code>rcpt_8679d1144a77ebfb</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified static re-check, public tests, and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>94103ed204</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="job-23dd12389f5058db" data-head="94103ed204eb4fe2ae5aab6313675fcb8018cdb4">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="job-23dd12389f5058db">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="review_or_blocked" data-evidence-kind="static_recheck" data-candidate-key="job-23e4ce336a332608">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#4</span>
+          <span class="pill badge-warn">Review / Blocked</span>
+          <span class="pill badge-draft">Static Re-check</span>
+          
+          
+          
+          <span class="mini-pill">run: <code>job-23e4ce336a332608</code></span>
+          <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+        </div>
+        <h2 class="card-title">Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</h2>
+        <div class="subline">Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S9383</code></div>
+        <div><span class="kv-k">Location</span><code>src/app/(main)/console/[websiteId]/TestConsolePage.tsx:48</code> · <code>TestConsolePage.handleRunRevenue</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsmUvgEq35w5fd6Q&amp;open=AaKZUsmUvgEq35w5fd6Q" target="_blank" rel="noopener noreferrer">AaKZUsmUvgEq35w5fd6Q ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="missing">Missing — no input minimization provenance recorded for this run.</div>
+    </div>
+  </div>
+    
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Static Re-check (Base vs Candidate)</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-warn">FLAGGED CONSTRUCT PRESENT</span>
+          <div class="muted small">exit 1 · 19s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>8e298f57c8</code></div>
+          <span class="pill badge-pass">CONSTRUCT REMOVED</span>
+          <div class="muted small">exit 0 · 19s</div>
+        </div>
+      </div>
+      <div class="small muted">static re-check: flagged construct removed; public tests not run; Sonar gate OK · check <code>rpl_80933e5b24954d</code></div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-warn">NOT RUN</span> <span>Not run</span></div>
+        <div><span class="kv-k">Test Files</span><span><span class="missing">Missing</span></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Not run: no public test files selected</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>8e298f57c8</code> vs <code>8e298f57c8</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.3.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_752e6391afc0bb11</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>8e298f57c8</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-3b58284278db6aa4</code></div>
+          <div>Evidence SHA-256: <code>0c61d2faa623ec761037f3d8d3e37ff65083f4f3a498680a3083408de4109f0e</code></div>
+          <div>Patch SHA-256: <code>604e550c954ed69d57481c46b71aa64f1b89aae42cc6be415c50b250a4692656</code></div>
+          <div>Receipt Digest: <code>44dfe3e2f28f1579fd94bc8ca51b9adce4b19dc2a8f637c15d6bc828ef7a6023</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>Missing</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/50" target="_blank" rel="noopener noreferrer">solnikhil/umami #50 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.076087 (1 attempt(s))</span></div>
+      </div>
+      
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="job-23e4ce336a332608" data-head-commit="8e298f57c8cbaa7ad8891c9685816f7545952f32" data-run-id="job-23e4ce336a332608" data-evidence-kind="static_recheck">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="job-23e4ce336a332608">▶ Re-run Static Check</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="job-23e4ce336a332608" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="job-23e4ce336a332608" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    <div class="blockers-note">Approve blocked: Public tests were not run on candidate head (not evidence of a pass).</div>
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #50 (https://github.com/solnikhil/umami/pull/50)</strong> · Head SHA <code>8e298f57c8</code> · Receipt <code>rcpt_752e6391afc0bb11</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified static re-check, public tests, and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>8e298f57c8</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="job-23e4ce336a332608" data-head="8e298f57c8cbaa7ad8891c9685816f7545952f32">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="job-23e4ce336a332608">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+    </section>
+
+    
+
+    
+  <section class="panel" aria-label="Lane B Flaky Test Diagnoses">
+    <div class="section-head">
+      <div>
+        <h2>Lane B — Flaky Test Diagnoses &amp; Rerun Statistics (1)</h2>
+        <div class="subline">Evidence kind: <code>rerun_statistics</code> (never shown as behavioral replay). Existing test files are never edited; test-file root causes publish diagnosis-only for human review with no code PR.</div>
+      </div>
+    </div>
+    
+      <div class="detail-box" style="margin-bottom: 10px;">
+        <div class="pill-row">
+          <span class="pill badge-warn">Rerun Statistics</span>
+          <span class="pill badge-neutral">flaky</span>
+          <span class="pill badge-warn">Diagnosis Only · No Code PR</span>
+          <span class="mini-pill">suite: <code>src/tracker/index.test.ts</code></span>
+          <span class="mini-pill">root cause: <code>existing_test_file</code></span>
+        </div>
+        <div class="kv-list">
+          <div><span class="kv-k">Final counts, end of shift</span><strong>UTC 11/105, Asia/Kolkata 10/105, America/New_York 14/105</strong> · these replace the smaller sample below</div>
+          <div><span class="kv-k">When diagnosed</span>2026-12-23 07:11:02 UTC. Everything below describes the sample at that time.</div>
+          <div><span class="kv-k">Base Reruns (TZ=Asia/Kolkata)</span><strong>2/45 failed (4.4%)</strong> · 95% Wilson CI [1.2%, 14.8%]</div>
+          <div><span class="kv-k">Statistical Rule</span><code>min_2_fail_2_pass_wilson_95</code> — Classified flaky iff failedRuns &gt;= 2 and passedRuns &gt;= 2 out of N isolated runs in the same timezone (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).</div>
+          <div><span class="kv-k">Signals</span><span>shared state: addEventListener_without_matching_remove, window_global_mutation, document_defineProperty, vi_resetModules_shared_dom, location_hash_or_history_mutation, shared_listener_leak_comment · timers: setTimeout_usage, vi_waitFor_polling, vi_useFakeTimers, wall_clock_Date_or_performance</span></div>
+          <div><span class="kv-k">Order / TZ</span><span>Tested 2 shuffle seed(s) [101, 202]: 1/2 failed (seed=101:PASS, seed=202:FAIL). · Passed under all checked TZ variants (UTC, America/New_York).</span></div>
+          <div><span class="kv-k">Diagnosis</span><span>Flakiness in src/tracker/index.test.ts (2/45 failed under TZ=Asia/Kolkata; order-dependent under shuffle) originates in the existing test file&#39;s shared jsdom state, accumulated listeners across vi.resetModules() re-imports, and short setTimeout races. Per Nightwatch policy, existing test files are never edited -&gt; diagnosis-only for human review.</span></div>
+        </div>
+      </div>
+  </section>
+
+    
+  <section class="panel" aria-label="Failure and Rejection Events">
+    <div class="section-head">
+      <div>
+        <h2>Failure &amp; Rejection Events (9)</h2>
+        <div class="subline">Per-event failures and rejections across runs (includes intermediate or recovered failures on runs that later verified, terminal run failures, and human rejections).</div>
+      </div>
+    </div>
+    <div class="rejected-list">
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Blocked by Test Setup</span>
+            <span class="mini-pill">run: <code>job-a573857f83d015c5</code></span>
+            <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+            
+            <span class="mini-pill">finding: <code>sonar_typescript_s7773__src_lib_prisma_ts__getsessionp</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-23 05:09:12 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</div>
+        <div class="muted small">Head: <code>f1d9314c4d</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Blocked by Test Setup</span>
+            <span class="mini-pill">run: <code>job-8aba11e391a70ae4</code></span>
+            <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+            
+            <span class="mini-pill">finding: <code>sonar_typescript_s7773__src_lib_prisma_ts__geteventpro</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-23 05:07:16 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</div>
+        <div class="muted small">Head: <code>1b3a568de6</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Blocked by Test Setup</span>
+            <span class="mini-pill">run: <code>job-9f05d556d312b19c</code></span>
+            <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+            
+            <span class="mini-pill">finding: <code>sonar_typescript_s7773__src_lib_prisma_ts__getproperty</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-23 05:05:21 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</div>
+        <div class="muted small">Head: <code>83bfd524f0</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Blocked by Test Setup</span>
+            <span class="mini-pill">run: <code>job-3cd63d5fed05d3f3</code></span>
+            <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+            
+            <span class="mini-pill">finding: <code>sonar_typescript_s8786__src_lib_prisma_ts__parsefilter</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-23 05:03:25 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</div>
+        <div class="muted small">Head: <code>59bb9998dd</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Repair Attempt Failed</span>
+            <span class="mini-pill">run: <code>job-94e366c8c08661e1-a1</code></span>
+            <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_bug_1b1fe4af385890d0f738e850</code></span>
+          </div>
+          <div class="muted small">
+            $0.040227 · 
+            5 steps · 
+            2026-12-23 04:59:07 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_1b1fe4af385890d0f738e850&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/components/metrics/ListTable.tsx: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;no unambiguous repair of the flagged expression in its enclosing function&quot;}]}</div>
+        <div class="muted small">Session: <code>sess_7ac51ebca3f0d965</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Tirion Step Limit</span>
+            <span class="mini-pill">run: <code>job-663fd0a1cc2e99e4-a1</code></span>
+            <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_bug_da113befc7af494b412c974c</code></span>
+          </div>
+          <div class="muted small">
+            $0.071011 · 
+            12 steps · 
+            2026-12-23 04:53:45 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">ents/input/LanguageMenu.tsx
+tool: grep, useLocale
+tool: read_slice, src/components/hooks/useLocale.ts
+tool: grep, saveLocale\(
+tool: read_slice, src/app/(main)/settings/preferences/LanguageSetting.tsx
+tool: grep, \.catch\(|\.then\(
+tool: grep, async.*handleSelect|handleSelect.*async
+tool: grep, onAction.*=&gt;.*\.catch|onPress.*=&gt;.*\.catch
+tool: grep, \.catch\(
+tool: apply_patch
+tool: apply_patch, failed: key must be a string at line 1 column 402
+tool: apply_patch, src/components/input/LanguageMenu.tsx
+tool: apply_patch, src/components/input/LanguageMenu.tsx
+tool: shell, git add src/components/input/LanguageMenu.tsx &amp;&amp; git commit -m &#39;Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect&#39; &amp;&amp; git status --short
+tool: shell, git add src/components/input/LanguageMenu.tsx &amp;&amp; git commit -m &#39;Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect&#39; &amp;&amp; git status --short, denied: `shell` is denied for this run by the `--deny-tool` / `denyTools` pattern &quot;shell*&quot;. Run restrictions are fixed before the run starts and cannot be widened from inside it: use the tools you have, or report what is blocked and why it is needed.
+tirion: incomplete after 50s, 13 tool calls, 2 incomplete, 3 files, claude-haiku-4-5-20251001, 219,526 input and 3,187 output tokens, $0.07, session sess_60523092f314dcdc
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again</div>
+        <div class="muted small">Session: <code>sess_60523092f314dcdc</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Tirion Step Limit</span>
+            <span class="mini-pill">run: <code>job-0d18ac0b7be7d8f1-a1</code></span>
+            <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_bug_d840393d7a6801ab8d9786b2</code></span>
+          </div>
+          <div class="muted small">
+            $0.067221 · 
+            12 steps · 
+            2026-12-23 04:39:05 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_2db3210ad1fee855
+tool: read_slice, src/app/(main)/UpdateNotice.tsx
+tool: grep, checkVersion
+tool: read_slice, src/store/version.ts
+tool: grep, useEffect.*async|useEffect.*await
+tool: grep, \(\s*async\s*\(\)
+tool: grep, \.catch\(|\.then\(.*=&gt;|await.*\|try
+tool: apply_patch, src/app/(main)/UpdateNotice.tsx
+tool: read_slice, src/app/(main)/UpdateNotice.tsx
+tool: grep, pnpm.*typecheck|typescript
+tool: read_slice, package.json
+tool: read_slice, src/app/(main)/UpdateNotice.tsx
+tool: apply_patch
+tool: apply_patch, failed: expected `:` at line 1 column 47
+tirion: incomplete after 53s, 12 tool calls, 1 failed, 3 files, claude-haiku-4-5-20251001, 226,961 input and 3,637 output tokens, $0.07, session sess_2db3210ad1fee855
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn · invalid apply_patch arguments, run it again</div>
+        <div class="muted small">Session: <code>sess_2db3210ad1fee855</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Repair Attempt Failed</span>
+            <span class="mini-pill">run: <code>job-622409a15b43f04a-a1</code></span>
+            <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_bug_6ee5f9383bde0231d3b71a64</code></span>
+          </div>
+          <div class="muted small">
+            $0.042706 · 
+            7 steps · 
+            2026-12-23 04:33:29 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_6ee5f9383bde0231d3b71a64&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/lib/react.ts: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;no unambiguous repair of the flagged expression in its enclosing function&quot;}]}</div>
+        <div class="muted small">Session: <code>sess_dc717abfe45b43d9</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Tirion Step Limit</span>
+            <span class="mini-pill">run: <code>job-54713353b98984fa-a1</code></span>
+            <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_bug_388819c7abae4096dc536bb6</code></span>
+          </div>
+          <div class="muted small">
+            $0.071751 · 
+            12 steps · 
+            2026-12-23 04:30:39 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_896b7d1bac7d8a25
+tool: read_slice, src/tracker/index.ts
+tool: grep, const send =
+tool: read_slice, src/tracker/index.ts
+tool: grep, send\(
+tool: grep, flushPerformance
+tool: grep, \.catch\(
+tool: grep, \.then\(
+tool: read_slice, src/tracker/index.ts
+tool: grep, console\.|error\(
+tool: apply_patch, src/tracker/index.ts
+tool: grep, typescript:S9383
+tirion: incomplete after 1m 02s, 11 tool calls, 1 file, claude-haiku-4-5-20251001, 221,219 input and 4,583 output tokens, $0.07, session sess_896b7d1bac7d8a25
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again</div>
+        <div class="muted small">Session: <code>sess_896b7d1bac7d8a25</code></div>
+      </div></div>
+  </section>
+  </div>
+  <script>
+  (function () {
+    const mode = "static";
+    const csrfMeta = document.querySelector('meta[name="nightwatch-csrf"]');
+    const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') || '' : '';
+
+    const filterBtns = Array.from(document.querySelectorAll('.js-filter-btn'));
+    const cards = Array.from(document.querySelectorAll('.candidate-card'));
+    for (const btn of filterBtns) {
+      btn.addEventListener('click', function () {
+        const targetBucket = btn.getAttribute('data-filter');
+        const targetKind = btn.getAttribute('data-filter-kind');
+        for (const b of filterBtns) b.classList.toggle('is-active', b === btn);
+        for (const c of cards) {
+          const bucket = c.getAttribute('data-bucket') || '';
+          const kind = c.getAttribute('data-evidence-kind') || '';
+          if (targetKind) {
+            c.hidden = kind !== targetKind;
+          } else {
+            c.hidden = targetBucket !== 'all' && bucket !== targetBucket;
+          }
+        }
+      });
+    }
+
+    function showStatus(actionsEl, message, isError) {
+      const box = actionsEl.querySelector('.js-action-status');
+      if (!box) return;
+      box.hidden = false;
+      box.className = 'action-status js-action-status ' + (isError ? 'status-err' : 'status-ok');
+      box.textContent = message;
+    }
+
+    async function postAction(url, bodyObj) {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Nightwatch-CSRF': csrfToken,
+        },
+        body: JSON.stringify(bodyObj),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || ('HTTP ' + resp.status));
+      }
+      return data;
+    }
+
+    for (const actionsEl of Array.from(document.querySelectorAll('.card-actions'))) {
+      const approveDrawer = actionsEl.querySelector('.js-approve-drawer');
+      const rejectDrawer = actionsEl.querySelector('.js-reject-drawer');
+      const replayBtn = actionsEl.querySelector('.js-replay-btn');
+      const approveToggle = actionsEl.querySelector('.js-approve-toggle');
+      const rejectToggle = actionsEl.querySelector('.js-reject-toggle');
+      const approveSubmit = actionsEl.querySelector('.js-approve-submit');
+      const rejectSubmit = actionsEl.querySelector('.js-reject-submit');
+
+      for (const cancelBtn of Array.from(actionsEl.querySelectorAll('.js-drawer-cancel'))) {
+        cancelBtn.addEventListener('click', function () {
+          if (approveDrawer) approveDrawer.hidden = true;
+          if (rejectDrawer) rejectDrawer.hidden = true;
+        });
+      }
+
+      if (approveToggle && approveDrawer) {
+        approveToggle.addEventListener('click', function () {
+          if (rejectDrawer) rejectDrawer.hidden = true;
+          approveDrawer.hidden = !approveDrawer.hidden;
+        });
+      }
+
+      if (rejectToggle && rejectDrawer) {
+        rejectToggle.addEventListener('click', function () {
+          if (approveDrawer) approveDrawer.hidden = true;
+          rejectDrawer.hidden = !rejectDrawer.hidden;
+        });
+      }
+
+      if (replayBtn) {
+        replayBtn.addEventListener('click', async function () {
+          const key = replayBtn.getAttribute('data-key') || '';
+          const runId = actionsEl.getAttribute('data-run-id') || key;
+          if (mode === 'static' || window.location.protocol === 'file:') {
+            showStatus(
+              actionsEl,
+              'Offline static report. Run locally: npx tsx src/cli.ts replay --state-dir <stateDir> --run-id ' + runId,
+              false,
+            );
+            return;
+          }
+          replayBtn.disabled = true;
+          const cardKind = actionsEl.getAttribute('data-evidence-kind') || 'behavioral_replay';
+          showStatus(
+            actionsEl,
+            cardKind === 'behavioral_replay'
+              ? 'Running live behavioral replay on frozen evidence bundle...'
+              : 'Running frozen static re-check and public tests...',
+            false,
+          );
+          try {
+            const data = await postAction('/api/morning/replay/' + encodeURIComponent(key), {});
+            const r = data.replay;
+            const isBeh = (r.evidenceKind || 'behavioral_replay') === 'behavioral_replay';
+            const summary = isBeh
+              ? 'Behavioral replay ' + r.replayId +
+                ' complete · verdict: ' + r.differentialVerdict +
+                ' · receipt valid: ' + String(data.receiptVerification.valid) +
+                ' · base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
+                ' · head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
+                ' · public tests: ' + ((r.head.publicTestsOutcome === 'not_run' || String(r.head.publicTestsSummary || '').indexOf('No test files specified') === 0 || String(r.head.publicTestsSummary || '').indexOf('No matching test files') === 0) ? 'NOT RUN' : (r.head.publicTestsPassed ? 'PASS' : 'FAIL'))
+              : 'Static re-check ' + r.replayId +
+                ' complete · flagged construct ' + (r.head.independentEvidencePassed ? 'removed' : 'still present') +
+                ' · receipt valid: ' + String(data.receiptVerification.valid) +
+                ' · public tests: ' + ((r.head.publicTestsOutcome === 'not_run' || String(r.head.publicTestsSummary || '').indexOf('No test files specified') === 0 || String(r.head.publicTestsSummary || '').indexOf('No matching test files') === 0) ? 'NOT RUN' : (r.head.publicTestsPassed ? 'PASS' : 'FAIL'));
+            showStatus(actionsEl, summary, r.differentialVerdict !== 'fixed');
+          } catch (err) {
+            showStatus(actionsEl, 'Replay failed: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            replayBtn.disabled = false;
+          }
+        });
+      }
+
+      if (approveSubmit) {
+        approveSubmit.addEventListener('click', async function () {
+          const check = actionsEl.querySelector('.js-approve-check');
+          const noteInput = actionsEl.querySelector('.js-approve-note');
+          if (!check || !check.checked) {
+            showStatus(actionsEl, 'Please tick the confirmation checkbox before marking the PR ready.', true);
+            return;
+          }
+          const key = approveSubmit.getAttribute('data-key') || '';
+          const head = approveSubmit.getAttribute('data-head') || '';
+          approveSubmit.disabled = true;
+          showStatus(actionsEl, 'Verifying live PR head SHA against receipt and marking draft PR ready...', false);
+          try {
+            const data = await postAction('/api/morning/approve/' + encodeURIComponent(key), {
+              confirm: true,
+              expectedHeadCommit: head,
+              note: noteInput ? noteInput.value : '',
+            });
+            showStatus(
+              actionsEl,
+              'Approved: PR #' + data.prNumber + ' marked ready for review (never merged). Audit ID: ' + data.decision.decisionId,
+              false,
+            );
+            if (approveDrawer) approveDrawer.hidden = true;
+            setTimeout(function () { window.location.reload(); }, 900);
+          } catch (err) {
+            showStatus(actionsEl, 'Approve refused: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            approveSubmit.disabled = false;
+          }
+        });
+      }
+
+      if (rejectSubmit) {
+        rejectSubmit.addEventListener('click', async function () {
+          const reasonEl = actionsEl.querySelector('.js-reject-reason');
+          const reason = reasonEl ? String(reasonEl.value || '').trim() : '';
+          if (!reason) {
+            showStatus(actionsEl, 'Please enter a rejection reason.', true);
+            return;
+          }
+          const key = rejectSubmit.getAttribute('data-key') || '';
+          rejectSubmit.disabled = true;
+          showStatus(actionsEl, 'Recording rejection in SQLite audit ledger...', false);
+          try {
+            const data = await postAction('/api/morning/reject/' + encodeURIComponent(key), {
+              reason: reason,
+            });
+            showStatus(
+              actionsEl,
+              'Rejected (PR stays ' + data.prState + '). Audit ID: ' + data.decision.decisionId,
+              false,
+            );
+            if (rejectDrawer) rejectDrawer.hidden = true;
+            setTimeout(function () { window.location.reload(); }, 900);
+          } catch (err) {
+            showStatus(actionsEl, 'Reject failed: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            rejectSubmit.disabled = false;
+          }
+        });
+      }
+    }
+  })();
+  </script>
+</body>
+</html>

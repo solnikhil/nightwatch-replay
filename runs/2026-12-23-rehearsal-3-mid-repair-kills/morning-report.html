@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  
+  <title>Nightwatch Replay — 9 AM Morning Report</title>
+  <style>
+  :root {
+    --bg: #0a0f1d;
+    --panel: #11182c;
+    --panel-alt: #16203a;
+    --border: #253459;
+    --text: #e8eefb;
+    --muted: #98a7c7;
+    --accent: #60a5fa;
+    --action: #38bdf8;
+    --pass: #22c55e;
+    --warn: #f59e0b;
+    --fail: #ef4444;
+    --draft: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; max-width: 100%; }
+  body {
+    margin: 0;
+    max-width: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  .wrap { width: 100%; max-width: 1220px; margin: 0 auto; padding: 16px 12px 48px; overflow-wrap: anywhere; }
+  .topbar {
+    display: flex; flex-direction: column; gap: 12px;
+    border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px;
+    min-width: 0; max-width: 100%;
+  }
+  .topbar > div, .section-head > div, .card-title-wrap { min-width: 0; max-width: 100%; }
+  h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.02em; line-height: 1.25; overflow-wrap: anywhere; }
+  h2 { margin: 0 0 8px; font-size: 16px; color: #dbeafe; overflow-wrap: anywhere; }
+  h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .subline { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .missing { color: #cbd5e1; font-style: italic; opacity: 0.85; }
+  .text-fail { color: #fca5a5; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; margin-bottom: 16px; min-width: 0; max-width: 100%;
+  }
+  .attention { border-color: var(--accent); padding: 18px; }
+  .attention h2 { font-size: 22px; line-height: 1.3; margin: 0 0 12px; }
+  .attention .attention-facts { margin: -6px 0 14px; color: var(--muted); }
+  .attention ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .attention li { border-left: 4px solid var(--muted); padding: 4px 0 4px 12px; }
+  .attention li span { display: block; color: var(--muted); }
+  .attention .attention-stop { border-left-color: var(--fail); }
+  .attention .attention-look { border-left-color: var(--warn); }
+  .section-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; min-width: 0; max-width: 100%; }
+  .kpi-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; min-width: 0; }
+  .kpi-card {
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    min-width: 0; max-width: 100%; overflow-wrap: anywhere;
+  }
+  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+  .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .meter { height: 5px; background: #0a1224; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+  .meter > span { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); }
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .filter-btn {
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; min-height: 40px; max-width: 100%; white-space: normal; text-align: center;
+  }
+  .filter-btn.is-active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+  .pill-row, .source-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
+  .pill {
+    display: inline-block; padding: 3px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    max-width: 100%; overflow-wrap: anywhere;
+  }
+  .mini-pill {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px;
+    background: rgba(148, 163, 184, 0.12); border: 1px solid var(--border); color: var(--muted);
+    max-width: 100%; overflow-wrap: anywhere;
+  }
+  .rank-chip {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700;
+    background: rgba(96, 165, 250, 0.2); color: #bfdbfe; border: 1px solid rgba(96, 165, 250, 0.45);
+  }
+  .badge-action { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+  .badge-pass { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.42); }
+  .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.42); }
+  .badge-fail { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.42); }
+  .badge-draft { background: rgba(167, 139, 250, 0.18); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.42); }
+  .badge-neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
+  .card-head { margin-bottom: 12px; min-width: 0; }
+  .card-title { margin: 8px 0 4px; font-size: 17px; color: #f8fafc; overflow-wrap: anywhere; }
+  .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 10px; min-width: 0; }
+  .detail-box {
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    overflow-wrap: anywhere; min-width: 0; max-width: 100%;
+  }
+  .kv-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; margin-top: 6px; min-width: 0; }
+  .kv-list > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; min-width: 0; max-width: 100%; }
+  .kv-list > div > * { min-width: 0; max-width: 100%; }
+  .kv-k { color: var(--muted); min-width: 0; flex: 0 0 auto; font-size: 12px; }
+  .replay-compare { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0 8px; min-width: 0; }
+  .replay-col { background: #0c1324; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; max-width: 100%; }
+  .replay-role { font-size: 12px; font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
+  pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; max-width: 100%; overflow-x: auto; }
+  .code-fail { color: #fca5a5; background: rgba(239, 68, 68, 0.12); padding: 1px 5px; border-radius: 4px; }
+  .code-pass { color: #86efac; background: rgba(34, 197, 94, 0.12); padding: 1px 5px; border-radius: 4px; }
+  .code-pre {
+    background: #080d1a; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; max-width: 100%; overflow-x: auto; white-space: pre; word-break: normal;
+    margin: 8px 0 0; color: #cfe2ff;
+  }
+  .mono-excerpt {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    margin-top: 8px; padding: 6px 8px; background: #0c1324; border-radius: 6px;
+    border: 1px solid var(--border); max-width: 100%; overflow-x: auto; overflow-wrap: anywhere;
+  }
+  a.ext-link { color: #93c5fd; text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+  a.ext-link:hover { text-decoration: underline; }
+  .disclosure {
+    margin-top: 8px; border: 1px solid var(--border); border-radius: 8px;
+    background: rgba(10, 15, 29, 0.5); padding: 8px 10px; min-width: 0; max-width: 100%;
+  }
+  .disclosure.compact { margin-top: 8px; padding: 6px 8px; }
+  .disclosure summary { cursor: pointer; font-weight: 600; font-size: 13px; color: #cbd5e1; overflow-wrap: anywhere; }
+  .disclosure-body { margin-top: 8px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .event-list { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 0; }
+  .event-list li { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .audit-box {
+    background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; min-width: 0; max-width: 100%;
+  }
+  .audit-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #7dd3fc; margin-bottom: 4px; }
+  .card-actions { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%; }
+  .action-buttons { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 14px;
+    cursor: pointer; border: 1px solid transparent; text-decoration: none;
+    max-width: 100%; white-space: normal; text-align: center;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; }
+  .btn-approve { background: #15803d; color: #fff; border-color: #22c55e; }
+  .btn-reject { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: rgba(239, 68, 68, 0.45); }
+  .btn-ghost { background: var(--panel-alt); color: var(--text); border-color: var(--border); }
+  .blockers-note { font-size: 12px; color: #fcd34d; overflow-wrap: anywhere; }
+  .confirm-drawer {
+    background: #0c1324; border: 1px solid #3b82f6; border-radius: 10px; padding: 12px;
+    display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%;
+  }
+  .drawer-title { font-weight: 700; font-size: 14px; color: #dbeafe; overflow-wrap: anywhere; }
+  .warning-line { font-size: 12px; color: #fcd34d; background: rgba(245, 158, 11, 0.12); padding: 6px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+  .field-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; max-width: 100%; }
+  .text-input {
+    width: 100%; max-width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; font-size: 14px; font-family: inherit;
+  }
+  .check-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; min-width: 0; max-width: 100%; }
+  .check-row > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .drawer-btns { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .action-status { padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; max-width: 100%; }
+  .status-ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+  .status-err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; }
+  .rejected-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .rejected-item {
+    background: var(--panel-alt); border: 1px solid var(--border); border-left: 3px solid var(--fail);
+    border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    min-width: 0; max-width: 100%;
+  }
+  .rejected-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+  .rejected-head > * { min-width: 0; max-width: 100%; }
+  .rejected-cause { font-size: 13px; color: #f1f5f9; overflow-wrap: anywhere; }
+  .empty-queue { text-align: center; padding: 28px 14px; color: var(--muted); }
+
+  @media (min-width: 640px) {
+    .wrap { padding: 20px 18px 56px; }
+    h1 { font-size: 26px; }
+    .kv-k { min-width: 112px; }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .replay-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .action-buttons { flex-direction: row; flex-wrap: wrap; }
+    .section-head { flex-direction: row; justify-content: space-between; align-items: flex-start; }
+    .rejected-head { flex-direction: row; justify-content: space-between; align-items: center; }
+  }
+
+  @media (min-width: 1024px) {
+    .wrap { padding: 28px 24px 64px; }
+    .topbar { flex-direction: row; justify-content: space-between; align-items: flex-end; }
+    .kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .detail-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <div class="pill-row">
+          <span class="pill badge-neutral">Static Export · Self-Contained · No Secrets</span>
+          <span class="mini-pill">Generated 2026-12-23 13:56:30 UTC</span>
+        </div>
+        <h1>Nightwatch Replay — 9 AM Morning Report</h1>
+        <div class="subline">Autonomous repair decision queue · commit-bound Replay Receipts · human-in-the-loop approval (never merges)</div>
+      </div>
+      <nav class="filter-bar" aria-label="Filter decision queue">
+        <button type="button" class="filter-btn is-active js-filter-btn" data-filter="all">All (3)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="action_needed">Action Needed (0)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="review_or_blocked">Review / Blocked (3)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="decided">Decided (0)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="behavioral_replay">Behavioral Replay (0)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="static_recheck">Static Re-check (3)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="rerun_statistics">Rerun Statistics (0)</button>
+      </nav>
+    </header>
+
+    
+  <section class="panel attention" aria-label="What needs you">
+    <h2>Good morning. Nothing is ready to merge, and here is why.</h2>
+    <p class="attention-facts">Ran for 0h 30m · 2 restarts · about $0.60 of a $1.50 limit spent on AI</p>
+    <ul><li class="attention-info"><strong>3 repairs in the queue, 0 ready to approve</strong><span>SonarQube passed 3 of 3 on the exact commit. No public test ran for 3 of 3, so those stay in draft.</span></li></ul>
+  </section>
+
+    <section aria-label="Crew Activity">
+    <h2>Crew Activity</h2>
+    <p>Run crew-20261222225100732 · ended: deadline · started 2026-12-22T22:51:00.732Z · deadline 2026-12-22T23:21:00.732Z · elapsed 30m 0s · repair window 26m 6s</p>
+    <h3>Problems first</h3>
+    <details><summary>Every recorded problem (27)</summary><ul><li><strong>fix_failed</strong> · job-160c792801216592 — The independent check rejected the patch: the promise chain has an empty or unproven rejection handler.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_66b45efd7167a2a3e9116a89&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/tracker/index.ts: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;the promise chain has an empty or unproven rejection handler&quot;}]}</pre></details></li><li><strong>fix_failed</strong> · job-54713353b98984fa — Tirion used all 12 model requests before it finished.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_f26c232a3c616729
+tool: read_slice, src/tracker/index.ts
+tool: grep, send\(\s*\{
+tool: read_slice, src/tracker/index.ts
+tool: grep, const send =|function send
+tool: read_slice, src/tracker/index.ts
+tool: read_slice, src/tracker/index.ts
+tool: grep, \.catch\(
+tool: grep, \.then\(
+tool: grep, flushPerformance
+tool: grep, console\.|log\(|error
+tool: apply_patch, src/tracker/index.ts
+tool: grep, typescript:S9383
+tirion: incomplete after 1m 21s, 12 tool calls, 1 file, claude-haiku-4-5-20251001, 237,055 input and 6,977 output tokens, $0.09, session sess_f26c232a3c616729
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
+</pre></details></li><li><strong>fix_failed</strong> · job-c7153f2c7f43e9ec — Tirion used all 12 model requests before it finished.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_ffbae36042d7926c
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: grep, window\.umami\.track
+tool: grep, \.catch\(|\.then\(|await
+tool: grep, \.catch\s*\(
+tool: grep, import.*log|from.*log
+tool: read_slice, src/lib/auth.ts
+tool: grep, const log =
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tirion: incomplete after 59s, 11 tool calls, 2 files, claude-haiku-4-5-20251001, 268,902 input and 5,339 output tokens, $0.09, session sess_ffbae36042d7926c
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
+</pre></details></li><li><strong>fix_failed</strong> · job-23e4ce336a332608 — Tirion used all 12 model requests before it finished.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_2645413bf6c35bb5
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: grep, window\.umami\.track
+tool: grep, onClick=\{.*\}
+tool: grep, onClick=\{async
+tool: grep, \.catch\(
+tool: read_slice, src/lib/auth.ts
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: grep, pnpm lint
+tool: read_slice, package.json
+tool: read_slice, package.json
+tool: apply_patch, .test-commit.sh
+tirion: incomplete after 49s, 12 tool calls, 4 files, claude-haiku-4-5-20251001, 266,797 input and 3,121 output tokens, $0.08, session sess_2645413bf6c35bb5
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
+</pre></details></li><li><strong>pr_blocked</strong> · PR #34 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #35 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #36 — public tests not_run; left as draft</li><li><strong>unfinished_job</strong> · job-622409a15b43f04a — last step: verifier: candidate (49651 ms): retry_job: rejected once: evidence check fail: new TypeScript errors: src/lib/react.ts: TS2554: Expected 3 arguments, but got 1. [return cloneChildren(items.map((item) =&gt; chi...<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">last step: verifier: candidate (49651 ms): retry_job: rejected once: evidence check fail: new TypeScript errors: src/lib/react.ts: TS2554: Expected 3 arguments, but got 1. [return cloneChildren(items.map((item) =&gt; children(item)), handler, options);]; fixer retry_job (queued)</pre></details></li><li><strong>unfinished_job</strong> · job-4eebc110a4e98183 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-7b9710d59a49448c — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-897bddca833f2cf8 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-19ad632a34d88bc7 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-3f2018dbff4645b2 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-5b882696788f79da — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-34ef1a3bc56d46f2 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-156d728a5f006ac1 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-0d18ac0b7be7d8f1 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-23dd12389f5058db — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-d7d17717b3cc5a32 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-77c0d9e9701b01bb — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-72ac033c8feb62f6 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-2fc35991fce1d7bc — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-9bb6a65eeb94ade1 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-663fd0a1cc2e99e4 — last step: job; fixer fix_job (queued)</li><li><strong>unfinished_job</strong> · job-b61e684c495d83b2 — last step: job; fixer fix_job (queued)</li><li><strong>unsettled_spend</strong> · budget — 1 unsettled reservations ($0.35 charged at their reserved amounts)</li><li><strong>deadline_overrun</strong> · run — stopped 234 ms after deadline</li></ul></details>
+    <h3>Time totals</h3><p>Repair 1060155 ms (incl. Scout scans and SonarQube polling); drift 107211 ms; flaky 349985 ms; idle 134524 ms. Overhead (controller and restarts) 148359 ms (2m 28s); tracked + overhead = 1800234 ms (30m 0s).</p>
+    <h3>Controller restarts &amp; recovery</h3>
+    <p>2 automated controller restart(s); what was interrupted is recorded for 2.</p>
+    <ul><li>2026-12-22T23:01:09.818Z · <strong>controller_restart</strong> · Controller restart #2 (taskkill PID 5860): cut off fixer step &quot;fix_job&quot;, which was started again after the restart; work in flight finished after the restart (mailbox:d-c039d5d2bd36de3152d37e73).</li><li>2026-12-22T22:54:32.674Z · <strong>controller_restart</strong> · Controller restart #1 (taskkill PID 15444): cut off fixer step &quot;fix_job&quot;, which was started again after the restart; work in flight finished after the restart (mailbox:d-482bee69b4f867177eaac686).</li></ul>
+    <h3>Watcher activity</h3><p>5 Scout refreshes, 0 SonarQube rechecks, 9 flaky rounds, 0 flaky diagnoses queued, 0 drift alarms; 5 upstream fetches (0 failed), 11 backlog and 0 new drift steps (6 total Scout scans incl. initial; 4 Publisher SonarQube PR checks; 45 flaky trials).</p>
+    <h3>Pull requests — latest recorded state</h3>
+    <article class="panel">
+    <h4>PR #34 — pr_blocked</h4>
+    <p><code>8eda6962cbfeba4d6bf58e4cbd524aab74c38c00</code> · SonarQube: <strong>passed</strong> · public tests not_run; left as draft</p>
+    <p>Public tests: not_run · Additive tests: not_run</p>
+    <details><summary>SonarQube and Publisher history</summary>
+      <ul><li>2026-12-22T23:12:00.308Z · <code>8eda6962cbfeba4d6bf58e4cbd524aab74c38c00</code> · evaluation 1: passed — Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</li></ul>
+      <ul><li>2026-12-22T23:12:04.310Z · <code>8eda6962cbfeba4d6bf58e4cbd524aab74c38c00</code> · pr_blocked — public tests not_run; left as draft</li></ul>
+    </details>
+  </article><article class="panel">
+    <h4>PR #35 — pr_blocked</h4>
+    <p><code>4fbeef85f1fae32e04ca53e90813f343fb6f25e4</code> · SonarQube: <strong>passed</strong> · public tests not_run; left as draft</p>
+    <p>Public tests: not_run · Additive tests: not_run</p>
+    <details><summary>SonarQube and Publisher history</summary>
+      <ul><li>2026-12-22T23:15:22.324Z · <code>4fbeef85f1fae32e04ca53e90813f343fb6f25e4</code> · evaluation 1: passed — Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</li></ul>
+      <ul><li>2026-12-22T23:15:26.193Z · <code>4fbeef85f1fae32e04ca53e90813f343fb6f25e4</code> · pr_blocked — public tests not_run; left as draft</li></ul>
+    </details>
+  </article><article class="panel">
+    <h4>PR #36 — pr_blocked</h4>
+    <p><code>8029fa38920ea119c642ec71fa181f0847ae6fdb</code> · SonarQube: <strong>passed</strong> · public tests not_run; left as draft</p>
+    <p>Public tests: not_run · Additive tests: not_run</p>
+    <details><summary>SonarQube and Publisher history</summary>
+      <ul><li>2026-12-22T23:19:09.231Z · <code>8029fa38920ea119c642ec71fa181f0847ae6fdb</code> · evaluation 1: pending — Sonar returned no PR candidate analysis graph (status NONE); PR candidate kept in draft state.</li><li>2026-12-22T23:19:46.629Z · <code>8029fa38920ea119c642ec71fa181f0847ae6fdb</code> · evaluation 2: passed — Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</li></ul>
+      <ul><li>2026-12-22T23:19:50.558Z · <code>8029fa38920ea119c642ec71fa181f0847ae6fdb</code> · pr_blocked — public tests not_run; left as draft</li></ul>
+    </details>
+  </article>
+    <h3>Service-limit pauses</h3>
+    <p>No service-limit pauses recorded.</p>
+    <details><summary>Job handoffs (25)</summary>
+    <details class="panel"><summary>job-160c792801216592 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/tracker/index.ts</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_66b45efd7167a2a3e9116a89&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/tracker/index.ts: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;the promise chain has an empty or unproven rejection handler&quot;}]}</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.503Z · job: succeeded</li><li>2026-12-22T22:53:55.117Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-54713353b98984fa · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (cancelled) — sonarqube typescript:S9383 in src/tracker/index.ts; requeued: controller restart</li><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/tracker/index.ts</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_f26c232a3c616729
+tool: read_slice, src/tracker/index.ts
+tool: grep, send\(\s*\{
+tool: read_slice, src/tracker/index.ts
+tool: grep, const send =|function send
+tool: read_slice, src/tracker/index.ts
+tool: read_slice, src/tracker/index.ts
+tool: grep, \.catch\(
+tool: grep, \.then\(
+tool: grep, flushPerformance
+tool: grep, console\.|log\(|error
+tool: apply_patch, src/tracker/index.ts
+tool: grep, typescript:S9383
+tirion: incomplete after 1m 21s, 12 tool calls, 1 file, claude-haiku-4-5-20251001, 237,055 input and 6,977 output tokens, $0.09, session sess_f26c232a3c616729
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
+</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.524Z · job: succeeded</li><li>2026-12-22T22:56:27.841Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-622409a15b43f04a · Do not pass function `children` directly to `.map(…)`.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S7727 in src/lib/react.ts</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → fixer: <strong>retry_job</strong> · attempt 2 (queued) — rejected once: evidence check fail: new TypeScript errors: src/lib/react.ts: TS2554: Expected 3 arguments, but got 1. [return cloneChildren(items.map((item) =&gt; children(item)), handler, options);]; evidence check fail: new TypeScript errors: src/lib/react.ts: TS2554: Expected 3 arguments, but got 1. [return cloneChildren(items.map((item) =&gt; children(item)), handler, options);]</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.545Z · job: succeeded</li><li>2026-12-22T22:57:42.580Z · fix-a1: succeeded</li><li>2026-12-22T22:58:55.469Z · verify-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-2f83918685c35f57 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (cancelled) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx; requeued: controller restart</li><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → publisher: <strong>verified</strong> · attempt 1 (acknowledged) — verified from a clean checkout; public tests not_run; public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)</li><li>publisher → reporter: <strong>pr_blocked</strong> · attempt 1 (queued) — public tests not_run; left as draft</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.566Z · job: succeeded</li><li>2026-12-22T23:05:10.347Z · fix-a1: succeeded</li><li>2026-12-22T23:06:01.103Z · verify-a1: succeeded</li><li>2026-12-22T23:08:49.751Z · published: succeeded</li><li>2026-12-22T23:12:01.327Z · sonar-decision:initial-34-8eda6962cbfeba4d6bf58e4cbd524aab74c38c00: succeeded</li><li>2026-12-22T23:12:04.293Z · outcome:initial-34-8eda6962cbfeba4d6bf58e4cbd524aab74c38c00: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-39d9f8b2764babf1 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → publisher: <strong>verified</strong> · attempt 1 (acknowledged) — verified from a clean checkout; public tests not_run; public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)</li><li>publisher → reporter: <strong>pr_blocked</strong> · attempt 1 (queued) — public tests not_run; left as draft</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.586Z · job: succeeded</li><li>2026-12-22T23:08:02.178Z · fix-a1: succeeded</li><li>2026-12-22T23:09:43.314Z · verify-a1: succeeded</li><li>2026-12-22T23:12:55.237Z · published: succeeded</li><li>2026-12-22T23:15:23.324Z · sonar-decision:initial-35-4fbeef85f1fae32e04ca53e90813f343fb6f25e4: succeeded</li><li>2026-12-22T23:15:26.179Z · outcome:initial-35-4fbeef85f1fae32e04ca53e90813f343fb6f25e4: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-c7153f2c7f43e9ec · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_ffbae36042d7926c
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: grep, window\.umami\.track
+tool: grep, \.catch\(|\.then\(|await
+tool: grep, \.catch\s*\(
+tool: grep, import.*log|from.*log
+tool: read_slice, src/lib/auth.ts
+tool: grep, const log =
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tirion: incomplete after 59s, 11 tool calls, 2 files, claude-haiku-4-5-20251001, 268,902 input and 5,339 output tokens, $0.09, session sess_ffbae36042d7926c
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
+</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.606Z · job: succeeded</li><li>2026-12-22T23:11:53.067Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-6443a73b374e989b · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li><li>fixer → verifier: <strong>candidate</strong> · attempt 1 (acknowledged) — attempt 1 committed</li><li>verifier → publisher: <strong>verified</strong> · attempt 1 (acknowledged) — verified from a clean checkout; public tests not_run; public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)</li><li>publisher → reporter: <strong>pr_blocked</strong> · attempt 1 (queued) — public tests not_run; left as draft</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.625Z · job: succeeded</li><li>2026-12-22T23:14:39.701Z · fix-a1: succeeded</li><li>2026-12-22T23:16:56.449Z · verify-a1: succeeded</li><li>2026-12-22T23:18:35.383Z · published: succeeded</li><li>2026-12-22T23:19:47.587Z · sonar-decision:initial-36-8029fa38920ea119c642ec71fa181f0847ae6fdb: succeeded</li><li>2026-12-22T23:19:50.542Z · outcome:initial-36-8029fa38920ea119c642ec71fa181f0847ae6fdb: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-23e4ce336a332608 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_2645413bf6c35bb5
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: grep, window\.umami\.track
+tool: grep, onClick=\{.*\}
+tool: grep, onClick=\{async
+tool: grep, \.catch\(
+tool: read_slice, src/lib/auth.ts
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: grep, pnpm lint
+tool: read_slice, package.json
+tool: read_slice, package.json
+tool: apply_patch, .test-commit.sh
+tirion: incomplete after 49s, 12 tool calls, 4 files, claude-haiku-4-5-20251001, 266,797 input and 3,121 output tokens, $0.08, session sess_2645413bf6c35bb5
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
+</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.644Z · job: succeeded</li><li>2026-12-22T23:18:23.569Z · fix-a1: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-4eebc110a4e98183 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.664Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-7b9710d59a49448c · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.683Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-897bddca833f2cf8 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.702Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-19ad632a34d88bc7 · Use `Math.trunc` instead of `~~`.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S7767 in src/components/metrics/MetricCard.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.721Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-3f2018dbff4645b2 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.741Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-5b882696788f79da · Use `Math.trunc` instead of `~~`.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S7767 in src/app/(main)/websites/[websiteId]/(reports)/breakdown/Breakdown.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.761Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-34ef1a3bc56d46f2 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.781Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-156d728a5f006ac1 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.801Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-0d18ac0b7be7d8f1 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/app/(main)/UpdateNotice.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.822Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-23dd12389f5058db · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.842Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-d7d17717b3cc5a32 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/app/logout/LogoutPage.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.861Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-77c0d9e9701b01bb · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/components/hooks/useCountryNames.ts</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.880Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-72ac033c8feb62f6 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/components/hooks/useLanguageNames.ts</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.900Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-2fc35991fce1d7bc · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/components/hooks/useLocale.ts</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.920Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-9bb6a65eeb94ade1 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/components/hooks/useLocale.ts</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.940Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-663fd0a1cc2e99e4 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/components/input/LanguageMenu.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.959Z · job: succeeded</li></ul></details>
+  </details><details class="panel"><summary>job-b61e684c495d83b2 · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
+    <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (queued) — sonarqube typescript:S9383 in src/components/modals/TwoFactorSetupModal.tsx</li></ol>
+    <details><summary>Journal steps</summary><ul><li>2026-12-22T22:51:20.979Z · job: succeeded</li></ul></details>
+  </details></details>
+    <p>Budget: $0.954779 committed of $1.5; 1 unsettled reservations.</p>
+    <p>PR states above include later evaluations. Evidence receipts in the decision queue remain as originally issued.</p>
+  </section>
+
+    
+
+    
+  <section class="panel summary-section" aria-label="Shift Summary">
+    <div class="section-head">
+      <div>
+        <h2>Shift Summary</h2>
+        <div class="subline">Window: 2026-12-22 22:51:00 UTC → 2026-12-22 23:21:00 UTC · Elapsed: <strong>30m 0s</strong> · Repair Window: 2026-12-22 22:52:17 UTC → 2026-12-22 23:18:23 UTC (<strong>26m 6s</strong>) · State dir: nightwatch-rehearsal-3</div>
+      </div>
+      <div class="source-chips">
+        <span class="mini-pill">state: nightwatch-rehearsal-3</span>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Scouted Findings</div>
+        <div class="kpi-val">66 candidates</div>
+        <div class="kpi-sub">25 admitted · 13 covered by open PRs · 6 scans</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Runs Attempted</div>
+        <div class="kpi-val">8 runs</div>
+        <div class="kpi-sub">3 verified · 5 failed/incomplete</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">9 AM Decision Queue</div>
+        <div class="kpi-val">0 ready of 3</div>
+        <div class="kpi-sub">0 behavioral replay · 3 static re-check · 0 rerun stats · 0 flaky diagnoses · 3 blocked/local</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tirion Spend vs Cap</div>
+        <div class="kpi-val">$0.604779</div>
+        <div class="kpi-sub">$1.50 cap · 8 Tirion attempts · 1 unsettled ($0.35)</div>
+        <div class="meter" aria-hidden="true"><span style="width:63.7%"></span></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Recoveries Performed</div>
+        <div class="kpi-val">2</div>
+        <div class="kpi-sub">2 automated restarts · interrupted work recorded for 2</div>
+      </div>
+    </div>
+
+    <details class="disclosure">
+      <summary>SonarCloud Scout Breakdown (solnikhil_umami @ Missing · 71b7be5424)</summary>
+      <div class="disclosure-body">
+        <div class="subline">Source: <code>nightwatch-rehearsal-3/crew-scout</code> · Fetched: 2026-12-22 22:51:01 UTC</div>
+        <div class="pill-row"><span class="mini-pill">already covered by open pr: <strong>13</strong></span></div>
+      </div>
+    </details>
+
+    
+
+    <details class="disclosure">
+      <summary>Omega Recovery Events (2)</summary>
+      <div class="disclosure-body">
+        <ul class="event-list"><li>
+              <span class="pill badge-action">Controller Restart</span>
+              <code>crew-20261222225100732</code> (nightwatch-rehearsal-3) · <code>Controller restart #2 (taskkill PID 5860): cut off fixer step &quot;fix_job&quot;, which was started again after the restart; work in flight finished after the restart (mailbox:d-c039d5d2bd36de3152d37e73).</code> · <span class="muted">2026-12-22 23:01:09 UTC</span>
+            </li><li>
+              <span class="pill badge-action">Controller Restart</span>
+              <code>crew-20261222225100732</code> (nightwatch-rehearsal-3) · <code>Controller restart #1 (taskkill PID 15444): cut off fixer step &quot;fix_job&quot;, which was started again after the restart; work in flight finished after the restart (mailbox:d-482bee69b4f867177eaac686).</code> · <span class="muted">2026-12-22 22:54:32 UTC</span>
+            </li></ul>
+      </div>
+    </details>
+  </section>
+
+    
+  <section class="panel" aria-label="Where the shift time went">
+    <div class="section-head"><div><h2>Where the shift time went</h2>
+    <div class="subline">Overhead is elapsed time minus the tracked timers: controller work and restarts. Repair time includes Scout scans and SonarQube polling. Idle waiting is time spent waiting, not work.</div></div></div>
+    <div class="kv-list">
+      <div><span class="kv-k">Elapsed wall time</span><strong>30m 0s</strong> (1800234 ms)</div>
+      <div><span class="kv-k">Repairs (incl. Scout scans and SonarQube polling)</span>17m 40s (1060155 ms)</div>
+      <div><span class="kv-k">Drift checks</span>1m 47s (107211 ms)</div>
+      <div><span class="kv-k">Flaky reruns</span>5m 50s (349985 ms)</div>
+      <div><span class="kv-k">Idle waiting (not work)</span>2m 15s (134524 ms)</div>
+      <div><span class="kv-k">Overhead (controller and restarts)</span>2m 28s (148359 ms)</div>
+      <div><span class="kv-k"><code>src/tracker/index.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/5 failed over 1 round(s) · 95% Wilson CI [0.0%, 43.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/index.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/5 failed over 1 round(s) · 95% Wilson CI [0.0%, 43.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/index.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/5 failed over 1 round(s) · 95% Wilson CI [0.0%, 43.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/5 failed over 1 round(s) · 95% Wilson CI [0.0%, 43.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/5 failed over 1 round(s) · 95% Wilson CI [0.0%, 43.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/5 failed over 1 round(s) · 95% Wilson CI [0.0%, 43.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate-hash.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/5 failed over 1 round(s) · 95% Wilson CI [0.0%, 43.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate-hash.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/5 failed over 1 round(s) · 95% Wilson CI [0.0%, 43.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate-hash.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/5 failed over 1 round(s) · 95% Wilson CI [0.0%, 43.5%] · consistently_passing</div>
+    </div>
+  </section>
+
+    <section aria-label="Decision Queue">
+      <div class="section-head">
+        <div>
+          <h2>Decision Queue (3)</h2>
+          <div class="subline">Ordered by what needs a human decision first: SHA-bound ready candidates before blocked/local drafts and settled decisions.</div>
+        </div>
+      </div>
+      
+  <article class="panel candidate-card" data-bucket="review_or_blocked" data-evidence-kind="static_recheck" data-candidate-key="job-6443a73b374e989b">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#1</span>
+          <span class="pill badge-warn">Review / Blocked</span>
+          <span class="pill badge-draft">Static Re-check</span>
+          
+          
+          
+          <span class="mini-pill">run: <code>job-6443a73b374e989b</code></span>
+          <span class="mini-pill">state: nightwatch-rehearsal-3</span>
+        </div>
+        <h2 class="card-title">Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</h2>
+        <div class="subline">Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S9383</code></div>
+        <div><span class="kv-k">Location</span><code>src/app/(main)/console/[websiteId]/TestConsolePage.tsx:43</code> · <code>TestConsolePage.handleRunRevenue</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsmUvgEq35w5fd6P&amp;open=AaKZUsmUvgEq35w5fd6P" target="_blank" rel="noopener noreferrer">AaKZUsmUvgEq35w5fd6P ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="missing">Missing — no input minimization provenance recorded for this run.</div>
+    </div>
+  </div>
+    
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Static Re-check (Base vs Candidate)</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-warn">FLAGGED CONSTRUCT PRESENT</span>
+          <div class="muted small">exit 1 · 19s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>8029fa3892</code></div>
+          <span class="pill badge-pass">CONSTRUCT REMOVED</span>
+          <div class="muted small">exit 0 · 19s</div>
+        </div>
+      </div>
+      <div class="small muted">static re-check: flagged construct removed; public tests not run; Sonar gate OK · check <code>rpl_f98f4595588648</code></div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-warn">NOT RUN</span> <span>Not run</span></div>
+        <div><span class="kv-k">Test Files</span><span><span class="missing">Missing</span></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Not run: no public test files selected</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>8029fa3892</code> vs <code>8029fa3892</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.3.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_578b1d47db106bc0</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>8029fa3892</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-fb8b03ee0987ff94</code></div>
+          <div>Evidence SHA-256: <code>02504c7e7b6f31c81947e3a4a08e81ac533c854d88c8d7d6cb0502f5fcce046d</code></div>
+          <div>Patch SHA-256: <code>f830dbccdafa6c0af9935188348e727950459b005e0950ba68a2469036e95fbc</code></div>
+          <div>Receipt Digest: <code>106cb010de72c28ad4f0ad70c05b130107030f1b6d2cf159ab2f23ea5125363e</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>Missing</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/36" target="_blank" rel="noopener noreferrer">solnikhil/umami #36 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.071103 (1 attempt(s))</span></div>
+      </div>
+      
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="job-6443a73b374e989b" data-head-commit="8029fa38920ea119c642ec71fa181f0847ae6fdb" data-run-id="job-6443a73b374e989b" data-evidence-kind="static_recheck">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="job-6443a73b374e989b">▶ Re-run Static Check</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="job-6443a73b374e989b" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="job-6443a73b374e989b" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    <div class="blockers-note">Approve blocked: Public tests were not run on candidate head (not evidence of a pass).</div>
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #36 (https://github.com/solnikhil/umami/pull/36)</strong> · Head SHA <code>8029fa3892</code> · Receipt <code>rcpt_578b1d47db106bc0</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified static re-check, public tests, and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>8029fa3892</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="job-6443a73b374e989b" data-head="8029fa38920ea119c642ec71fa181f0847ae6fdb">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="job-6443a73b374e989b">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="review_or_blocked" data-evidence-kind="static_recheck" data-candidate-key="job-39d9f8b2764babf1">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#2</span>
+          <span class="pill badge-warn">Review / Blocked</span>
+          <span class="pill badge-draft">Static Re-check</span>
+          
+          
+          
+          <span class="mini-pill">run: <code>job-39d9f8b2764babf1</code></span>
+          <span class="mini-pill">state: nightwatch-rehearsal-3</span>
+        </div>
+        <h2 class="card-title">Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</h2>
+        <div class="subline">Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S9383</code></div>
+        <div><span class="kv-k">Location</span><code>src/app/(main)/console/[websiteId]/TestConsolePage.tsx:21</code> · <code>TestConsolePage.handleRunScript</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsmUvgEq35w5fd6N&amp;open=AaKZUsmUvgEq35w5fd6N" target="_blank" rel="noopener noreferrer">AaKZUsmUvgEq35w5fd6N ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="missing">Missing — no input minimization provenance recorded for this run.</div>
+    </div>
+  </div>
+    
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Static Re-check (Base vs Candidate)</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-warn">FLAGGED CONSTRUCT PRESENT</span>
+          <div class="muted small">exit 1 · 19s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>4fbeef85f1</code></div>
+          <span class="pill badge-pass">CONSTRUCT REMOVED</span>
+          <div class="muted small">exit 0 · 19s</div>
+        </div>
+      </div>
+      <div class="small muted">static re-check: flagged construct removed; public tests not run; Sonar gate OK · check <code>rpl_50a6195bd37748</code></div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-warn">NOT RUN</span> <span>Not run</span></div>
+        <div><span class="kv-k">Test Files</span><span><span class="missing">Missing</span></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Not run: no public test files selected</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>4fbeef85f1</code> vs <code>4fbeef85f1</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.3.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_c5b39ad28a43c0a8</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>4fbeef85f1</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-d989e41c65a6a02a</code></div>
+          <div>Evidence SHA-256: <code>1a4615330e8bec4941682b2252b30eb8193131d5ec2f222382d761aa72f7e10e</code></div>
+          <div>Patch SHA-256: <code>ddf01779227d1f65e8e637fd518f9d7eb0a72844cc3774cc098943d16f815f76</code></div>
+          <div>Receipt Digest: <code>1dfabba4f55a5acee29161ccdb9ea7751dd1bd8bf263675ea4c471e1e5e4a631</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>Missing</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/35" target="_blank" rel="noopener noreferrer">solnikhil/umami #35 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.071157 (1 attempt(s))</span></div>
+      </div>
+      
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="job-39d9f8b2764babf1" data-head-commit="4fbeef85f1fae32e04ca53e90813f343fb6f25e4" data-run-id="job-39d9f8b2764babf1" data-evidence-kind="static_recheck">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="job-39d9f8b2764babf1">▶ Re-run Static Check</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="job-39d9f8b2764babf1" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="job-39d9f8b2764babf1" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    <div class="blockers-note">Approve blocked: Public tests were not run on candidate head (not evidence of a pass).</div>
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #35 (https://github.com/solnikhil/umami/pull/35)</strong> · Head SHA <code>4fbeef85f1</code> · Receipt <code>rcpt_c5b39ad28a43c0a8</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified static re-check, public tests, and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>4fbeef85f1</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="job-39d9f8b2764babf1" data-head="4fbeef85f1fae32e04ca53e90813f343fb6f25e4">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="job-39d9f8b2764babf1">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+
+  <article class="panel candidate-card" data-bucket="review_or_blocked" data-evidence-kind="static_recheck" data-candidate-key="job-2f83918685c35f57">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#3</span>
+          <span class="pill badge-warn">Review / Blocked</span>
+          <span class="pill badge-draft">Static Re-check</span>
+          
+          
+          
+          <span class="mini-pill">run: <code>job-2f83918685c35f57</code></span>
+          <span class="mini-pill">state: nightwatch-rehearsal-3</span>
+        </div>
+        <h2 class="card-title">Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</h2>
+        <div class="subline">Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S9383</code></div>
+        <div><span class="kv-k">Location</span><code>src/app/(main)/console/[websiteId]/TestConsolePage.tsx:16</code> · <code>TestConsolePage.handleRunScript</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsmUvgEq35w5fd6M&amp;open=AaKZUsmUvgEq35w5fd6M" target="_blank" rel="noopener noreferrer">AaKZUsmUvgEq35w5fd6M ↗</a></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="missing">Missing — no input minimization provenance recorded for this run.</div>
+    </div>
+  </div>
+    
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Static Re-check (Base vs Candidate)</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-warn">FLAGGED CONSTRUCT PRESENT</span>
+          <div class="muted small">exit 1 · 19s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>8eda6962cb</code></div>
+          <span class="pill badge-pass">CONSTRUCT REMOVED</span>
+          <div class="muted small">exit 0 · 19s</div>
+        </div>
+      </div>
+      <div class="small muted">static re-check: flagged construct removed; public tests not run; Sonar gate OK · check <code>rpl_4ced7ab214f242</code></div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-warn">NOT RUN</span> <span>Not run</span></div>
+        <div><span class="kv-k">Test Files</span><span><span class="missing">Missing</span></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Not run: no public test files selected</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>8eda6962cb</code> vs <code>8eda6962cb</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.3.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_439596508de7c8f9</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>8eda6962cb</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-ca1149054a033447</code></div>
+          <div>Evidence SHA-256: <code>4119d0c04b025e31ca9e551dd1f05b9d99350a17ee527f79442ae317ab215fe5</code></div>
+          <div>Patch SHA-256: <code>f830dbccdafa6c0af9935188348e727950459b005e0950ba68a2469036e95fbc</code></div>
+          <div>Receipt Digest: <code>8b431c4f89017f8da51666b735c7b141bf09a01aeeb06e938d9749a4950d09dc</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>Missing</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/34" target="_blank" rel="noopener noreferrer">solnikhil/umami #34 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.076752 (2 attempt(s))</span></div>
+      </div>
+      
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="job-2f83918685c35f57" data-head-commit="8eda6962cbfeba4d6bf58e4cbd524aab74c38c00" data-run-id="job-2f83918685c35f57" data-evidence-kind="static_recheck">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="job-2f83918685c35f57">▶ Re-run Static Check</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="job-2f83918685c35f57" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="job-2f83918685c35f57" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    <div class="blockers-note">Approve blocked: Public tests were not run on candidate head (not evidence of a pass).</div>
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #34 (https://github.com/solnikhil/umami/pull/34)</strong> · Head SHA <code>8eda6962cb</code> · Receipt <code>rcpt_439596508de7c8f9</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified static re-check, public tests, and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>8eda6962cb</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="job-2f83918685c35f57" data-head="8eda6962cbfeba4d6bf58e4cbd524aab74c38c00">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="job-2f83918685c35f57">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+    </section>
+
+    
+  <section class="panel" aria-label="Upstream Drift">
+    <div class="section-head">
+      <div>
+        <h2>Upstream Drift</h2>
+        <div class="subline">Upstream commits checked: 11 backlog (already upstream when the shift began), 0 arrived during the shift. Drift only reports. Nothing was merged, closed or marked ready because of it.</div>
+      </div>
+    </div>
+    
+    
+    <div class="subline">32 PR(s) unchanged or undecided (32 unchanged).</div>
+  </section>
+
+    
+
+    
+  <section class="panel" aria-label="Failure and Rejection Events">
+    <div class="section-head">
+      <div>
+        <h2>Failure &amp; Rejection Events (6)</h2>
+        <div class="subline">Per-event failures and rejections across runs (includes intermediate or recovered failures on runs that later verified, terminal run failures, and human rejections).</div>
+      </div>
+    </div>
+    <div class="rejected-list">
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Tirion Step Limit</span>
+            <span class="mini-pill">run: <code>job-23e4ce336a332608-a1</code></span>
+            <span class="mini-pill">state: nightwatch-rehearsal-3</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_bug_554eac8f1fb2f224d5ed208f</code></span>
+          </div>
+          <div class="muted small">
+            $0.077606 · 
+            12 steps · 
+            2026-12-22 23:18:23 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_2645413bf6c35bb5
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: grep, window\.umami\.track
+tool: grep, onClick=\{.*\}
+tool: grep, onClick=\{async
+tool: grep, \.catch\(
+tool: read_slice, src/lib/auth.ts
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: grep, pnpm lint
+tool: read_slice, package.json
+tool: read_slice, package.json
+tool: apply_patch, .test-commit.sh
+tirion: incomplete after 49s, 12 tool calls, 4 files, claude-haiku-4-5-20251001, 266,797 input and 3,121 output tokens, $0.08, session sess_2645413bf6c35bb5
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again</div>
+        <div class="muted small">Session: <code>sess_2645413bf6c35bb5</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Tirion Step Limit</span>
+            <span class="mini-pill">run: <code>job-c7153f2c7f43e9ec-a1</code></span>
+            <span class="mini-pill">state: nightwatch-rehearsal-3</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_bug_9b4ae09d799dcea0d06b7ee0</code></span>
+          </div>
+          <div class="muted small">
+            $0.092011 · 
+            12 steps · 
+            2026-12-22 23:11:53 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_ffbae36042d7926c
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: grep, window\.umami\.track
+tool: grep, \.catch\(|\.then\(|await
+tool: grep, \.catch\s*\(
+tool: grep, import.*log|from.*log
+tool: read_slice, src/lib/auth.ts
+tool: grep, const log =
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx
+tirion: incomplete after 59s, 11 tool calls, 2 files, claude-haiku-4-5-20251001, 268,902 input and 5,339 output tokens, $0.09, session sess_ffbae36042d7926c
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again</div>
+        <div class="muted small">Session: <code>sess_ffbae36042d7926c</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Interrupted / Crash Before Completion</span>
+            <span class="mini-pill">run: <code>job-2f83918685c35f57-a1</code></span>
+            <span class="mini-pill">state: nightwatch-rehearsal-3</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_bug_a78aa8d9b251b990ccf767a0</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-22 22:59:53 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Spend reservation res_66ddfe0f00544685 ($0.35) was never settled because the run was interrupted or crashed mid-attempt.</div>
+        
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Static Re-check Rejected</span>
+            <span class="mini-pill">run: <code>job-622409a15b43f04a</code></span>
+            <span class="mini-pill">state: nightwatch-rehearsal-3</span>
+            
+            <span class="mini-pill">finding: <code>sonar_bug_6ee5f9383bde0231d3b71a64</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-22 22:58:54 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Static re-check rpl_9415847d936145 on head 677bd2a281fa returned verdict &quot;regressed&quot; (base construct present=true, head construct removed=true, public tests=not run).</div>
+        <div class="muted small">Head: <code>677bd2a281</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Tirion Step Limit</span>
+            <span class="mini-pill">run: <code>job-54713353b98984fa-a1</code></span>
+            <span class="mini-pill">state: nightwatch-rehearsal-3</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_bug_388819c7abae4096dc536bb6</code></span>
+          </div>
+          <div class="muted small">
+            $0.093437 · 
+            12 steps · 
+            2026-12-22 22:56:27 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
+warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
+tirion: session sess_f26c232a3c616729
+tool: read_slice, src/tracker/index.ts
+tool: grep, send\(\s*\{
+tool: read_slice, src/tracker/index.ts
+tool: grep, const send =|function send
+tool: read_slice, src/tracker/index.ts
+tool: read_slice, src/tracker/index.ts
+tool: grep, \.catch\(
+tool: grep, \.then\(
+tool: grep, flushPerformance
+tool: grep, console\.|log\(|error
+tool: apply_patch, src/tracker/index.ts
+tool: grep, typescript:S9383
+tirion: incomplete after 1m 21s, 12 tool calls, 1 file, claude-haiku-4-5-20251001, 237,055 input and 6,977 output tokens, $0.09, session sess_f26c232a3c616729
+warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again</div>
+        <div class="muted small">Session: <code>sess_f26c232a3c616729</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Repair Attempt Failed</span>
+            <span class="mini-pill">run: <code>job-160c792801216592-a1</code></span>
+            <span class="mini-pill">state: nightwatch-rehearsal-3</span>
+            <span class="mini-pill">attempt #1</span>
+            <span class="mini-pill">finding: <code>sonar_bug_66b45efd7167a2a3e9116a89</code></span>
+          </div>
+          <div class="muted small">
+            $0.093236 · 
+            11 steps · 
+            2026-12-22 22:53:55 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_66b45efd7167a2a3e9116a89&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/tracker/index.ts: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;the promise chain has an empty or unproven rejection handler&quot;}]}</div>
+        <div class="muted small">Session: <code>sess_c39bb974e5beea23</code></div>
+      </div></div>
+  </section>
+  </div>
+  <script>
+  (function () {
+    const mode = "static";
+    const csrfMeta = document.querySelector('meta[name="nightwatch-csrf"]');
+    const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') || '' : '';
+
+    const filterBtns = Array.from(document.querySelectorAll('.js-filter-btn'));
+    const cards = Array.from(document.querySelectorAll('.candidate-card'));
+    for (const btn of filterBtns) {
+      btn.addEventListener('click', function () {
+        const targetBucket = btn.getAttribute('data-filter');
+        const targetKind = btn.getAttribute('data-filter-kind');
+        for (const b of filterBtns) b.classList.toggle('is-active', b === btn);
+        for (const c of cards) {
+          const bucket = c.getAttribute('data-bucket') || '';
+          const kind = c.getAttribute('data-evidence-kind') || '';
+          if (targetKind) {
+            c.hidden = kind !== targetKind;
+          } else {
+            c.hidden = targetBucket !== 'all' && bucket !== targetBucket;
+          }
+        }
+      });
+    }
+
+    function showStatus(actionsEl, message, isError) {
+      const box = actionsEl.querySelector('.js-action-status');
+      if (!box) return;
+      box.hidden = false;
+      box.className = 'action-status js-action-status ' + (isError ? 'status-err' : 'status-ok');
+      box.textContent = message;
+    }
+
+    async function postAction(url, bodyObj) {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Nightwatch-CSRF': csrfToken,
+        },
+        body: JSON.stringify(bodyObj),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || ('HTTP ' + resp.status));
+      }
+      return data;
+    }
+
+    for (const actionsEl of Array.from(document.querySelectorAll('.card-actions'))) {
+      const approveDrawer = actionsEl.querySelector('.js-approve-drawer');
+      const rejectDrawer = actionsEl.querySelector('.js-reject-drawer');
+      const replayBtn = actionsEl.querySelector('.js-replay-btn');
+      const approveToggle = actionsEl.querySelector('.js-approve-toggle');
+      const rejectToggle = actionsEl.querySelector('.js-reject-toggle');
+      const approveSubmit = actionsEl.querySelector('.js-approve-submit');
+      const rejectSubmit = actionsEl.querySelector('.js-reject-submit');
+
+      for (const cancelBtn of Array.from(actionsEl.querySelectorAll('.js-drawer-cancel'))) {
+        cancelBtn.addEventListener('click', function () {
+          if (approveDrawer) approveDrawer.hidden = true;
+          if (rejectDrawer) rejectDrawer.hidden = true;
+        });
+      }
+
+      if (approveToggle && approveDrawer) {
+        approveToggle.addEventListener('click', function () {
+          if (rejectDrawer) rejectDrawer.hidden = true;
+          approveDrawer.hidden = !approveDrawer.hidden;
+        });
+      }
+
+      if (rejectToggle && rejectDrawer) {
+        rejectToggle.addEventListener('click', function () {
+          if (approveDrawer) approveDrawer.hidden = true;
+          rejectDrawer.hidden = !rejectDrawer.hidden;
+        });
+      }
+
+      if (replayBtn) {
+        replayBtn.addEventListener('click', async function () {
+          const key = replayBtn.getAttribute('data-key') || '';
+          const runId = actionsEl.getAttribute('data-run-id') || key;
+          if (mode === 'static' || window.location.protocol === 'file:') {
+            showStatus(
+              actionsEl,
+              'Offline static report. Run locally: npx tsx src/cli.ts replay --state-dir <stateDir> --run-id ' + runId,
+              false,
+            );
+            return;
+          }
+          replayBtn.disabled = true;
+          const cardKind = actionsEl.getAttribute('data-evidence-kind') || 'behavioral_replay';
+          showStatus(
+            actionsEl,
+            cardKind === 'behavioral_replay'
+              ? 'Running live behavioral replay on frozen evidence bundle...'
+              : 'Running frozen static re-check and public tests...',
+            false,
+          );
+          try {
+            const data = await postAction('/api/morning/replay/' + encodeURIComponent(key), {});
+            const r = data.replay;
+            const isBeh = (r.evidenceKind || 'behavioral_replay') === 'behavioral_replay';
+            const summary = isBeh
+              ? 'Behavioral replay ' + r.replayId +
+                ' complete · verdict: ' + r.differentialVerdict +
+                ' · receipt valid: ' + String(data.receiptVerification.valid) +
+                ' · base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
+                ' · head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
+                ' · public tests: ' + ((r.head.publicTestsOutcome === 'not_run' || String(r.head.publicTestsSummary || '').indexOf('No test files specified') === 0 || String(r.head.publicTestsSummary || '').indexOf('No matching test files') === 0) ? 'NOT RUN' : (r.head.publicTestsPassed ? 'PASS' : 'FAIL'))
+              : 'Static re-check ' + r.replayId +
+                ' complete · flagged construct ' + (r.head.independentEvidencePassed ? 'removed' : 'still present') +
+                ' · receipt valid: ' + String(data.receiptVerification.valid) +
+                ' · public tests: ' + ((r.head.publicTestsOutcome === 'not_run' || String(r.head.publicTestsSummary || '').indexOf('No test files specified') === 0 || String(r.head.publicTestsSummary || '').indexOf('No matching test files') === 0) ? 'NOT RUN' : (r.head.publicTestsPassed ? 'PASS' : 'FAIL'));
+            showStatus(actionsEl, summary, r.differentialVerdict !== 'fixed');
+          } catch (err) {
+            showStatus(actionsEl, 'Replay failed: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            replayBtn.disabled = false;
+          }
+        });
+      }
+
+      if (approveSubmit) {
+        approveSubmit.addEventListener('click', async function () {
+          const check = actionsEl.querySelector('.js-approve-check');
+          const noteInput = actionsEl.querySelector('.js-approve-note');
+          if (!check || !check.checked) {
+            showStatus(actionsEl, 'Please tick the confirmation checkbox before marking the PR ready.', true);
+            return;
+          }
+          const key = approveSubmit.getAttribute('data-key') || '';
+          const head = approveSubmit.getAttribute('data-head') || '';
+          approveSubmit.disabled = true;
+          showStatus(actionsEl, 'Verifying live PR head SHA against receipt and marking draft PR ready...', false);
+          try {
+            const data = await postAction('/api/morning/approve/' + encodeURIComponent(key), {
+              confirm: true,
+              expectedHeadCommit: head,
+              note: noteInput ? noteInput.value : '',
+            });
+            showStatus(
+              actionsEl,
+              'Approved: PR #' + data.prNumber + ' marked ready for review (never merged). Audit ID: ' + data.decision.decisionId,
+              false,
+            );
+            if (approveDrawer) approveDrawer.hidden = true;
+            setTimeout(function () { window.location.reload(); }, 900);
+          } catch (err) {
+            showStatus(actionsEl, 'Approve refused: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            approveSubmit.disabled = false;
+          }
+        });
+      }
+
+      if (rejectSubmit) {
+        rejectSubmit.addEventListener('click', async function () {
+          const reasonEl = actionsEl.querySelector('.js-reject-reason');
+          const reason = reasonEl ? String(reasonEl.value || '').trim() : '';
+          if (!reason) {
+            showStatus(actionsEl, 'Please enter a rejection reason.', true);
+            return;
+          }
+          const key = rejectSubmit.getAttribute('data-key') || '';
+          rejectSubmit.disabled = true;
+          showStatus(actionsEl, 'Recording rejection in SQLite audit ledger...', false);
+          try {
+            const data = await postAction('/api/morning/reject/' + encodeURIComponent(key), {
+              reason: reason,
+            });
+            showStatus(
+              actionsEl,
+              'Rejected (PR stays ' + data.prState + '). Audit ID: ' + data.decision.decisionId,
+              false,
+            );
+            if (rejectDrawer) rejectDrawer.hidden = true;
+            setTimeout(function () { window.location.reload(); }, 900);
+          } catch (err) {
+            showStatus(actionsEl, 'Reject failed: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            rejectSubmit.disabled = false;
+          }
+        });
+      }
+    }
+  })();
+  </script>
+</body>
+</html>

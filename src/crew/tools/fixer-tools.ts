@@ -10,7 +10,8 @@ import type { RepairOutcome } from '../../types.js';
 import { runIndependentEvidenceCheck } from '../../verifier.js';
 import { prepareCleanLocalWorktree } from '../../worktree-manager.js';
 import { limitFrom } from '../limits.js';
-import type { FixerTools, FixInput } from '../roles/fixer.js';
+import type { FixerTools, FixCheckInput, FixCheck } from '../roles/fixer.js';
+import { checkBase } from './base-check.js';
 import {
   abortable,
   analysisOf,
@@ -25,6 +26,7 @@ import {
 export interface FixerDeps {
   readonly prepare?: typeof prepareStageTwoEvidence;
   readonly repair?: typeof executeBoundedRepair;
+  readonly baseEvidenceCheck?: typeof runIndependentEvidenceCheck;
 }
 
 export interface Intent {
@@ -43,13 +45,14 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
       .reservations.reduce((sum, r) => sum + (r.status === 'reserved' ? r.reservedUsd : (r.settledUsd ?? r.reservedUsd)), 0);
 
   /** Frozen once per job, before any repair worker, so both attempts and the Verifier use the same evidence. */
-  async function freeze(input: FixInput): Promise<{ prepared: Prepared; spendUsd: number } | { failed: string }> {
-    const stored = state.read<Prepared>('prepared', input.jobId);
+  async function freeze(input: FixCheckInput, capUsd = 0, deferPaidAuthoring = false): Promise<{ prepared: Prepared; spendUsd: number } | { failed: string }> {
+    const stored = state.read<Prepared>('prepared', input.jobId) ??
+      (deferPaidAuthoring ? state.read<Prepared>('baseline-draft', input.jobId) : undefined);
     if (stored) return { prepared: stored, spendUsd: 0 };
     // An authoring run cut off by a limit is not an interrupted one: the next try gets its own run id.
     const cutOff = state.read<number>('author-limited', input.jobId) ?? 0;
     const authorRun = `${input.jobId}_lane_a_author${cutOff ? `_${cutOff}` : ''}`;
-    if (state.ledger.getSpendSummary(authorRun).attemptsUsed > 0) {
+    if (!deferPaidAuthoring && state.ledger.getSpendSummary(authorRun).attemptsUsed > 0) {
       return { failed: 'additive test authoring was interrupted; not spending on it again' };
     }
     const analysis = analysisOf(input);
@@ -58,6 +61,8 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
       (deps.prepare ?? prepareStageTwoEvidence)({
         runId: input.jobId,
         authorRunId: authorRun,
+        deferPaidAuthoring,
+        flakyDiagnosisId: typeof input.finding.data?.['flakyDiagnosisId'] === 'string' ? input.finding.data['flakyDiagnosisId'] : undefined,
         repoRoot,
         stateDir,
         analysis,
@@ -69,7 +74,7 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
         },
         repairDriver: config.repairDriver,
         // Half the job's cap for authoring a test, so the repair keeps the rest.
-        perAttemptReserveUsd: input.capUsd / 2,
+        perAttemptReserveUsd: capUsd / 2,
         tirionProviderProfile: config.tirionProviderProfile,
         tirionModel: config.tirionModel,
         maxModelRequests: config.maxModelRequests,
@@ -78,17 +83,30 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
         processRegistry,
       }),
     ).catch((error: unknown) => {
+      input.signal.throwIfAborted();
       const limit = limitFrom('claude', error instanceof Error ? error.message : String(error), spent(authorRun));
       if (!limit) throw error;
       state.write('author-limited', input.jobId, cutOff + 1);
       throw limit;
     });
     input.signal.throwIfAborted();
-    state.write('prepared', input.jobId, prepared);
-    return { prepared, spendUsd: spent(authorRun) };
+    state.write(prepared.paidAuthoringDeferred ? 'baseline-draft' : 'prepared', input.jobId, prepared);
+    return { prepared, spendUsd: deferPaidAuthoring ? 0 : spent(authorRun) };
+  }
+
+  async function precheck(input: FixCheckInput): Promise<FixCheck | undefined> {
+    const frozen = await freeze(input, 0, true);
+    if ('failed' in frozen) return frozen;
+    const { prepared } = frozen;
+    if (prepared.diagnosisOnly) {
+      return { failed: `diagnosis only: ${prepared.analysis.selectedFinding.flakyDiagnosis?.summary ?? 'not repairable'}` };
+    }
+    const reason = await checkBase(input, prepared, repoRoot, state, deps.baseEvidenceCheck);
+    if (reason) return reason.startsWith('not_run: ') ? { failed: reason } : { notReproduced: reason };
   }
 
   return {
+    precheck,
     async findCommit(jobId, attempt) {
       const run = attemptRunId(jobId, attempt);
       const intent = state.read<Intent>('intent', run);
@@ -105,13 +123,14 @@ export function fixerTools(config: CrewToolsConfig, state: ToolState, deps: Fixe
     },
 
     async repair(input) {
-      const frozen = await freeze(input);
+      const gate = await precheck(input);
+      if (gate) return { ...gate, spendUsd: 0 };
+      const frozen = await freeze(input, input.capUsd);
       if ('failed' in frozen) return { failed: frozen.failed, spendUsd: 0 };
       const { prepared, spendUsd: authoringUsd } = frozen;
-      if (prepared.diagnosisOnly) {
-        const summary = prepared.analysis.selectedFinding.flakyDiagnosis?.summary ?? 'not repairable';
-        return { failed: `diagnosis only: ${summary}`, spendUsd: authoringUsd };
-      }
+      // If paid authoring was needed, the final bundle still has to fail on base before repair.
+      const reason = await checkBase(input, prepared, repoRoot, state, deps.baseEvidenceCheck);
+      if (reason) return { notReproduced: reason, spendUsd: authoringUsd };
       const capUsd = input.capUsd - authoringUsd;
       if (!(capUsd > 0)) return { failed: 'authoring the test used the whole cap', spendUsd: authoringUsd };
 

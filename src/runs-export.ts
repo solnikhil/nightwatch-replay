@@ -19,7 +19,8 @@ export function redactForExport(text: string): string {
   }
   out = out
     .replace(/[A-Za-z]:(?:\\\\|\\|\/)Users(?:\\\\|\\|\/)[^\\/\s"'`<>|:*?]+/gi, '~')
-    .replace(/\/(?:Users|home)\/[^/\s"'`<>|:*?]+/g, '~');
+    .replace(/\/(?:Users|home)\/[^/\s"'`<>|:*?]+/g, '~')
+    .replace(/~(?:\\\\|\\|\/)\.t3(?:\\\\|\\|\/)scratch(?:\\\\|\\|\/)[^\\/\s"'`<>|:*?]+/gi, '<workspace>');
   return out;
 }
 
@@ -43,6 +44,8 @@ export interface RunsExportInput {
   readonly summaryMarkdown: string;
   readonly morningReportHtmlPath: string | null;
   readonly morningReportJsonPath: string | null;
+  readonly recoveryProofJson?: string | null;
+  readonly recoveryProofMarkdown?: string | null;
 }
 
 /** Writes the readable run log, a short summary and the Morning Report, all redacted, to `runsDir`. */
@@ -70,6 +73,12 @@ export function exportRunsDir(input: RunsExportInput): string[] {
   }
   if (input.morningReportJsonPath && fs.existsSync(input.morningReportJsonPath)) {
     put('morning-report.json', fs.readFileSync(input.morningReportJsonPath, 'utf8'));
+  }
+  if (input.recoveryProofJson) {
+    put('recovery-proof-report.json', input.recoveryProofJson);
+  }
+  if (input.recoveryProofMarkdown) {
+    put('recovery-proof-report.md', input.recoveryProofMarkdown);
   }
   return written;
 }

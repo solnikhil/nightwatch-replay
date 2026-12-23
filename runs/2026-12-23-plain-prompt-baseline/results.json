@@ -1,0 +1,387 @@
+[
+  {
+    "job": "job-0d18ac0b7be7d8f1",
+    "arm": "plain",
+    "rule": "typescript:S9383",
+    "file": "src/app/(main)/UpdateNotice.tsx",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "pass",
+    "publicTests": "not_run",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_d840393d7a6801ab8d9786b2\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/app/(main)/UpdateNotice.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise is discarded without a substantive rejection handler\"}]}",
+    "usage": {
+      "session": "sess_ba6d1073ab9901dd",
+      "estimatedUsd": 0.042793,
+      "modelSteps": 3
+    }
+  },
+  {
+    "job": "job-23dd12389f5058db",
+    "arm": "crew",
+    "rule": "typescript:S9383",
+    "file": "src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx",
+    "commit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+    "crewCheck": "pass",
+    "typeCheck": "pass",
+    "publicTests": "not_run",
+    "verdict": "fixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_5f429e03075170d9f484247a\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx: project types loaded\",\"total\":1,\"passed\":1,\"failed\":0,\"results\":[{\"kind\":\"defect\",\"passed\":true}]}"
+  },
+  {
+    "job": "job-23dd12389f5058db",
+    "arm": "plain",
+    "rule": "typescript:S9383",
+    "file": "src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "pass",
+    "publicTests": "not_run",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_5f429e03075170d9f484247a\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise is discarded without a substantive rejection handler\"}]}",
+    "usage": {
+      "session": "sess_d27d1184525ca9e7",
+      "estimatedUsd": 0.046226,
+      "modelSteps": 8
+    }
+  },
+  {
+    "job": "job-23e4ce336a332608",
+    "arm": "crew",
+    "rule": "typescript:S9383",
+    "file": "src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+    "commit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+    "crewCheck": "pass",
+    "typeCheck": "pass",
+    "publicTests": "not_run",
+    "verdict": "fixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_554eac8f1fb2f224d5ed208f\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/app/(main)/console/[websiteId]/TestConsolePage.tsx: project types loaded\",\"total\":1,\"passed\":1,\"failed\":0,\"results\":[{\"kind\":\"defect\",\"passed\":true}]}"
+  },
+  {
+    "job": "job-23e4ce336a332608",
+    "arm": "plain",
+    "rule": "typescript:S9383",
+    "file": "src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "pass",
+    "publicTests": "not_run",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_554eac8f1fb2f224d5ed208f\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/app/(main)/console/[websiteId]/TestConsolePage.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise is discarded without a substantive rejection handler\"}]}",
+    "usage": {
+      "session": "sess_553ee72d565e8230",
+      "estimatedUsd": 0.082925,
+      "modelSteps": 12
+    }
+  },
+  {
+    "job": "job-2fc35991fce1d7bc",
+    "arm": "plain",
+    "rule": "typescript:S9383",
+    "file": "src/components/hooks/useLocale.ts",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "pass",
+    "publicTests": "pass",
+    "verdict": "not_reproduced_on_base",
+    "checkDetail": "{\"findingId\":\"sonar_bug_61259aa27593f2128769177b\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/components/hooks/useLocale.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the original promise expression is absent or ambiguous in its enclosing function\"}]}",
+    "usage": {
+      "session": "sess_edbeeafccceff76f",
+      "estimatedUsd": 0.065937,
+      "modelSteps": 5
+    }
+  },
+  {
+    "job": "job-3cd63d5fed05d3f3",
+    "arm": "crew",
+    "rule": "typescript:S8786",
+    "file": "src/lib/prisma.ts",
+    "commit": "59bb9998dd210b6b76ac54b4991b0ff406a0ab16",
+    "crewCheck": "pass",
+    "typeCheck": "not applicable to this rule",
+    "publicTests": "pass (19 of 19, run separately with the generated Prisma client present)",
+    "verdict": "fixed",
+    "checkDetail": "{\n  \"findingId\": \"sonar_typescript_s8786__src_lib_prisma_ts__parsefilter\",\n  \"ruleId\": \"typescript:S8786\",\n  \"evidenceKind\": \"static_recheck\",\n  \"source\": \"sonarcloud\",\n  \"total\": 2,\n  \"passed\": 2,\n  \"failed\": 0,\n  \"results\": [\n    {\n      \"name\": \"typescript:S8786 static rule check at finding location\",\n      \"kind\": \"defect\",\n      \"passed\": true\n    },\n    {\n      \"name\": \"module imports and loads without errors\",\n      \"kind\": \"regression\",\n      \"passed\": true\n    }\n  ]\n}"
+  },
+  {
+    "job": "job-3cd63d5fed05d3f3",
+    "arm": "plain",
+    "rule": "typescript:S8786",
+    "file": "src/lib/prisma.ts",
+    "commit": null,
+    "crewCheck": "pass",
+    "typeCheck": "not applicable to this rule",
+    "publicTests": "pass (19 of 19, run separately with the generated Prisma client present)",
+    "verdict": "fixed",
+    "checkDetail": "{\n  \"findingId\": \"sonar_typescript_s8786__src_lib_prisma_ts__parsefilter\",\n  \"ruleId\": \"typescript:S8786\",\n  \"evidenceKind\": \"static_recheck\",\n  \"source\": \"sonarcloud\",\n  \"total\": 2,\n  \"passed\": 2,\n  \"failed\": 0,\n  \"results\": [\n    {\n      \"name\": \"typescript:S8786 static rule check at finding location\",\n      \"kind\": \"defect\",\n      \"passed\": true\n    },\n    {\n      \"name\": \"module imports and loads without errors\",\n      \"kind\": \"regression\",\n      \"passed\": true\n    }\n  ]\n}",
+    "usage": {
+      "session": "sess_9fb4f03440ba6538",
+      "estimatedUsd": 0.090965,
+      "modelSteps": 12
+    }
+  },
+  {
+    "job": "job-4bbf91875c48c38f",
+    "arm": "plain",
+    "rule": "typescript:S6638",
+    "file": "src/tracker/index.ts",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "pass",
+    "publicTests": "fail",
+    "verdict": "not_reproduced_on_base",
+    "checkDetail": "{\"findingId\":\"sonar_bug_8dd19f0e8469b764dd638b91\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/tracker/index.ts: project types loaded; src/declaration.d.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the frozen expression does not demonstrate the rule\"}]}",
+    "usage": {
+      "session": "sess_fbfd328875e10a6c",
+      "estimatedUsd": 0.073416,
+      "modelSteps": 12
+    }
+  },
+  {
+    "job": "job-54713353b98984fa",
+    "arm": "plain",
+    "rule": "typescript:S9383",
+    "file": "src/tracker/index.ts",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "pass",
+    "publicTests": "pass",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_388819c7abae4096dc536bb6\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/tracker/index.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise is discarded without a substantive rejection handler\"}]}",
+    "usage": {
+      "session": "sess_9357cc245490e68b",
+      "estimatedUsd": 0.080012,
+      "modelSteps": 12
+    }
+  },
+  {
+    "job": "job-622409a15b43f04a",
+    "arm": "plain",
+    "rule": "typescript:S7727",
+    "file": "src/lib/react.ts",
+    "commit": null,
+    "crewCheck": "pass",
+    "typeCheck": "fail",
+    "publicTests": "not_run",
+    "verdict": "regressed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_6ee5f9383bde0231d3b71a64\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/lib/react.ts: project types loaded\",\"total\":1,\"passed\":1,\"failed\":0,\"results\":[{\"kind\":\"defect\",\"passed\":true}]}",
+    "usage": {
+      "session": "sess_b15d1f5db3c5dca0",
+      "estimatedUsd": 0.032702,
+      "modelSteps": 5
+    }
+  },
+  {
+    "job": "job-663fd0a1cc2e99e4",
+    "arm": "plain",
+    "rule": "typescript:S9383",
+    "file": "src/components/input/LanguageMenu.tsx",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "pass",
+    "publicTests": "not_run",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_da113befc7af494b412c974c\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/components/input/LanguageMenu.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise is discarded without a substantive rejection handler\"}]}",
+    "usage": {
+      "session": "sess_647990731c0d2239",
+      "estimatedUsd": 0.037677,
+      "modelSteps": 6
+    }
+  },
+  {
+    "job": "job-8aba11e391a70ae4",
+    "arm": "crew",
+    "rule": "typescript:S7773",
+    "file": "src/lib/prisma.ts",
+    "commit": "1b3a568de68612d2ae15970dc88a7c7b8c1c95dc",
+    "crewCheck": "pass",
+    "typeCheck": "not applicable to this rule",
+    "publicTests": "pass (19 of 19, run separately with the generated Prisma client present)",
+    "verdict": "fixed",
+    "checkDetail": "{\n  \"findingId\": \"sonar_typescript_s7773__src_lib_prisma_ts__geteventpro\",\n  \"ruleId\": \"typescript:S7773\",\n  \"evidenceKind\": \"static_recheck\",\n  \"source\": \"sonarcloud\",\n  \"total\": 2,\n  \"passed\": 2,\n  \"failed\": 0,\n  \"results\": [\n    {\n      \"name\": \"typescript:S7773 static rule check at finding location\",\n      \"kind\": \"defect\",\n      \"passed\": true\n    },\n    {\n      \"name\": \"module imports and loads without errors\",\n      \"kind\": \"regression\",\n      \"passed\": true\n    }\n  ]\n}"
+  },
+  {
+    "job": "job-8aba11e391a70ae4",
+    "arm": "plain",
+    "rule": "typescript:S7773",
+    "file": "src/lib/prisma.ts",
+    "commit": null,
+    "crewCheck": "pass",
+    "typeCheck": "not applicable to this rule",
+    "publicTests": "pass (19 of 19, run separately with the generated Prisma client present)",
+    "verdict": "fixed",
+    "checkDetail": "{\n  \"findingId\": \"sonar_typescript_s7773__src_lib_prisma_ts__geteventpro\",\n  \"ruleId\": \"typescript:S7773\",\n  \"evidenceKind\": \"static_recheck\",\n  \"source\": \"sonarcloud\",\n  \"total\": 2,\n  \"passed\": 2,\n  \"failed\": 0,\n  \"results\": [\n    {\n      \"name\": \"typescript:S7773 static rule check at finding location\",\n      \"kind\": \"defect\",\n      \"passed\": true\n    },\n    {\n      \"name\": \"module imports and loads without errors\",\n      \"kind\": \"regression\",\n      \"passed\": true\n    }\n  ]\n}",
+    "usage": {
+      "session": "sess_5e3e9eafeb1165f7",
+      "estimatedUsd": 0.044554,
+      "modelSteps": 8
+    }
+  },
+  {
+    "job": "job-94e366c8c08661e1",
+    "arm": "plain",
+    "rule": "typescript:S7727",
+    "file": "src/components/metrics/ListTable.tsx",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "pass",
+    "publicTests": "pass",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_1b1fe4af385890d0f738e850\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/components/metrics/ListTable.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"no unambiguous repair of the flagged expression in its enclosing function\"}]}",
+    "usage": {
+      "session": "sess_da8baeea14f10c79",
+      "estimatedUsd": 0.052629,
+      "modelSteps": 10
+    }
+  },
+  {
+    "job": "job-9bb6a65eeb94ade1",
+    "arm": "plain",
+    "rule": "typescript:S9383",
+    "file": "src/components/hooks/useLocale.ts",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "not_run",
+    "publicTests": "pass",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_dcfbc74687f7fd55f4f19d2c\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"project types not loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"TypeScript worker did not complete (exit 1): \\n[nightwatch] command timed out after 60000ms\"}]}",
+    "usage": {
+      "session": "sess_edf41f57a4286335",
+      "estimatedUsd": 0.038006,
+      "modelSteps": 5
+    }
+  },
+  {
+    "job": "job-9f05d556d312b19c",
+    "arm": "crew",
+    "rule": "typescript:S7773",
+    "file": "src/lib/prisma.ts",
+    "commit": "83bfd524f072e525d1369c05e4869a139b533452",
+    "crewCheck": "pass",
+    "typeCheck": "not applicable to this rule",
+    "publicTests": "pass (19 of 19, run separately with the generated Prisma client present)",
+    "verdict": "fixed",
+    "checkDetail": "{\n  \"findingId\": \"sonar_typescript_s7773__src_lib_prisma_ts__getproperty\",\n  \"ruleId\": \"typescript:S7773\",\n  \"evidenceKind\": \"static_recheck\",\n  \"source\": \"sonarcloud\",\n  \"total\": 2,\n  \"passed\": 2,\n  \"failed\": 0,\n  \"results\": [\n    {\n      \"name\": \"typescript:S7773 static rule check at finding location\",\n      \"kind\": \"defect\",\n      \"passed\": true\n    },\n    {\n      \"name\": \"module imports and loads without errors\",\n      \"kind\": \"regression\",\n      \"passed\": true\n    }\n  ]\n}"
+  },
+  {
+    "job": "job-9f05d556d312b19c",
+    "arm": "plain",
+    "rule": "typescript:S7773",
+    "file": "src/lib/prisma.ts",
+    "commit": null,
+    "crewCheck": "pass",
+    "typeCheck": "not applicable to this rule",
+    "publicTests": "pass (19 of 19, run separately with the generated Prisma client present)",
+    "verdict": "fixed",
+    "checkDetail": "{\n  \"findingId\": \"sonar_typescript_s7773__src_lib_prisma_ts__getproperty\",\n  \"ruleId\": \"typescript:S7773\",\n  \"evidenceKind\": \"static_recheck\",\n  \"source\": \"sonarcloud\",\n  \"total\": 2,\n  \"passed\": 2,\n  \"failed\": 0,\n  \"results\": [\n    {\n      \"name\": \"typescript:S7773 static rule check at finding location\",\n      \"kind\": \"defect\",\n      \"passed\": true\n    },\n    {\n      \"name\": \"module imports and loads without errors\",\n      \"kind\": \"regression\",\n      \"passed\": true\n    }\n  ]\n}",
+    "usage": {
+      "session": "sess_96d85ef736b42c77",
+      "estimatedUsd": 0.042242,
+      "modelSteps": 8
+    }
+  },
+  {
+    "job": "job-a573857f83d015c5",
+    "arm": "crew",
+    "rule": "typescript:S7773",
+    "file": "src/lib/prisma.ts",
+    "commit": "f1d9314c4d4816b2111bd3eb9f6ec4a2ae45053d",
+    "crewCheck": "pass",
+    "typeCheck": "not applicable to this rule",
+    "publicTests": "pass (19 of 19, run separately with the generated Prisma client present)",
+    "verdict": "fixed",
+    "checkDetail": "{\n  \"findingId\": \"sonar_typescript_s7773__src_lib_prisma_ts__getsessionp\",\n  \"ruleId\": \"typescript:S7773\",\n  \"evidenceKind\": \"static_recheck\",\n  \"source\": \"sonarcloud\",\n  \"total\": 2,\n  \"passed\": 2,\n  \"failed\": 0,\n  \"results\": [\n    {\n      \"name\": \"typescript:S7773 static rule check at finding location\",\n      \"kind\": \"defect\",\n      \"passed\": true\n    },\n    {\n      \"name\": \"module imports and loads without errors\",\n      \"kind\": \"regression\",\n      \"passed\": true\n    }\n  ]\n}"
+  },
+  {
+    "job": "job-a573857f83d015c5",
+    "arm": "plain",
+    "rule": "typescript:S7773",
+    "file": "src/lib/prisma.ts",
+    "commit": null,
+    "crewCheck": "pass",
+    "typeCheck": "not applicable to this rule",
+    "publicTests": "pass (19 of 19, run separately with the generated Prisma client present)",
+    "verdict": "fixed",
+    "checkDetail": "{\n  \"findingId\": \"sonar_typescript_s7773__src_lib_prisma_ts__getsessionp\",\n  \"ruleId\": \"typescript:S7773\",\n  \"evidenceKind\": \"static_recheck\",\n  \"source\": \"sonarcloud\",\n  \"total\": 2,\n  \"passed\": 2,\n  \"failed\": 0,\n  \"results\": [\n    {\n      \"name\": \"typescript:S7773 static rule check at finding location\",\n      \"kind\": \"defect\",\n      \"passed\": true\n    },\n    {\n      \"name\": \"module imports and loads without errors\",\n      \"kind\": \"regression\",\n      \"passed\": true\n    }\n  ]\n}",
+    "usage": {
+      "session": "sess_886d28519261d5cd",
+      "estimatedUsd": 0.037492,
+      "modelSteps": 8
+    }
+  },
+  {
+    "job": "job-d17cf66cefc33d7e",
+    "arm": "plain",
+    "rule": "typescript:S3923",
+    "file": "packages/mcp/tsup.config.ts",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "not_run",
+    "publicTests": "not_run",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_d39e377bd611e3b50734e897\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"project types not loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"TypeScript compiler unavailable: TS5103: Invalid value for '--ignoreDeprecations'.\"}]}",
+    "usage": {
+      "session": "sess_625079eca8cea3ed",
+      "estimatedUsd": 0.047126,
+      "modelSteps": 10
+    }
+  },
+  {
+    "job": "job-d7d17717b3cc5a32",
+    "arm": "crew",
+    "rule": "typescript:S9383",
+    "file": "src/app/logout/LogoutPage.tsx",
+    "commit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+    "crewCheck": "pass",
+    "typeCheck": "not_run",
+    "publicTests": "not_run",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_d3bae32f22f1df141a55ae32\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/app/logout/LogoutPage.tsx: project types loaded\",\"total\":1,\"passed\":1,\"failed\":0,\"results\":[{\"kind\":\"defect\",\"passed\":true}]}"
+  },
+  {
+    "job": "job-d7d17717b3cc5a32",
+    "arm": "plain",
+    "rule": "typescript:S9383",
+    "file": "src/app/logout/LogoutPage.tsx",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "not_run",
+    "publicTests": "not_run",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_d3bae32f22f1df141a55ae32\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/app/logout/LogoutPage.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise is discarded without a substantive rejection handler\"}]}",
+    "usage": {
+      "session": "sess_1add7aa04e093da6",
+      "estimatedUsd": 0.046603,
+      "modelSteps": 9
+    }
+  },
+  {
+    "job": "job-f23d246733095826",
+    "arm": "crew",
+    "rule": "typescript:S9383",
+    "file": "src/components/share/SimpleShareEditForm.tsx",
+    "commit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+    "crewCheck": "pass",
+    "typeCheck": "pass",
+    "publicTests": "not_run",
+    "verdict": "fixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_0a25eb04830adc326b881ade\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/components/share/SimpleShareEditForm.tsx: project types loaded\",\"total\":1,\"passed\":1,\"failed\":0,\"results\":[{\"kind\":\"defect\",\"passed\":true}]}"
+  },
+  {
+    "job": "job-f23d246733095826",
+    "arm": "plain",
+    "rule": "typescript:S9383",
+    "file": "src/components/share/SimpleShareEditForm.tsx",
+    "commit": null,
+    "crewCheck": "fail",
+    "typeCheck": "pass",
+    "publicTests": "not_run",
+    "verdict": "unfixed",
+    "checkDetail": "{\"findingId\":\"sonar_bug_0a25eb04830adc326b881ade\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/components/share/SimpleShareEditForm.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise is discarded without a substantive rejection handler\"}]}",
+    "usage": {
+      "session": "sess_4e1e4a199c0fb7ab",
+      "estimatedUsd": 0.040587,
+      "modelSteps": 6
+    }
+  }
+]

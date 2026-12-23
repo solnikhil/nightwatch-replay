@@ -384,7 +384,7 @@ export function listOpenGitHubPrs(params: {
       '--state',
       'open',
       '--limit',
-      '100',
+      '1000',
       '--json',
       'number,url,headRefName,headRefOid,isDraft,state,title,body',
     ],

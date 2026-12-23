@@ -15,7 +15,7 @@ export interface World {
 
 export interface FakeOptions {
   /** Evidence check outcomes, one per Verifier run; the last repeats. */
-  checks?: Array<'pass' | 'fail' | 'not_run'>;
+  checks?: Array<'pass' | 'fail' | 'not_run' | 'not_reproduced_on_base'>;
   gate?: 'passed' | 'never_analysed';
   publicOutcome?: 'pass' | 'not_run';
   barrier?: string;
@@ -60,7 +60,7 @@ export function fakeTools(dir: string, options: FakeOptions = {}): CrewTools {
         await hold('scout');
         return { repoBase: 'b'.repeat(40), findings: [finding] };
       },
-      openPrFor: async () => null,
+      openPrLookup: async () => () => null,
     },
     fixer: {
       findCommit: async (jobId, attempt) => {
@@ -83,6 +83,7 @@ export function fakeTools(dir: string, options: FakeOptions = {}): CrewTools {
         await hold('verifier');
         const checks = options.checks ?? ['pass'];
         const outcome = checks[Math.min(run, checks.length) - 1]!;
+        if (outcome === 'not_reproduced_on_base') return { run: { outcome: 'fail', reason: outcome }, detail: { verdict: outcome } };
         return { run: outcome === 'pass' ? { outcome } : { outcome, reason: 'still broken' }, detail: {} };
       },
       publicTests: async () =>
@@ -112,7 +113,7 @@ export function fakeTools(dir: string, options: FakeOptions = {}): CrewTools {
       async gate() {
         count('gate');
         await hold('publisher-waiting');
-        return options.gate === 'never_analysed' ? { status: 'unavailable' } : { status: 'passed' };
+        return options.gate === 'never_analysed' ? { status: 'unavailable', qualityGateStatus: 'NONE' } : { status: 'passed' };
       },
     },
   };

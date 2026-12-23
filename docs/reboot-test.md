@@ -8,7 +8,7 @@
 
 1. Build the latest CLI and verify `preflight` passes (`Overall: READY (fail=0)`):
    ```powershell
-   Set-Location '<home>\.t3\scratch\<workspace-id>\nightwatch-replay'
+   # Start in the nightwatch-replay repository root.
    npm run build
 
    $stateDir = '.\.nightwatch-reboot-test'
@@ -77,7 +77,7 @@ Get-Content .\.nightwatch-reboot-test\shift.log -Wait -Tail 20
 While the shift is mid-flight, open a second PowerShell window and capture the pre-reboot snapshot:
 
 ```powershell
-Set-Location '<home>\.t3\scratch\<workspace-id>\nightwatch-replay'
+# Start in the nightwatch-replay repository root.
 
 node dist/cli.js recovery-proof snapshot `
   --state-dir .\.nightwatch-reboot-test `
@@ -100,7 +100,7 @@ Perform a real Windows reboot (Start -> Restart, or `Restart-Computer`).
 Log back into Windows and verify the scheduled task automatically resumed the **same** shift ID and original deadline:
 
 ```powershell
-Set-Location '<home>\.t3\scratch\<workspace-id>\nightwatch-replay'
+# Start in the nightwatch-replay repository root.
 
 Get-ScheduledTaskInfo -TaskName NightwatchReplayOvernightShift
 Get-Content .\.nightwatch-reboot-test\shift.log -Tail 25
@@ -115,7 +115,7 @@ Look for:
 
 ## Step 6 — Run `recovery-proof verify`
 
-Once the interrupted run finishes recovering (or after the shift stops cleanly via a `STOP` file: `Set-Content .\.nightwatch-reboot-test\STOP 'reboot test complete'`), verify all 5 pull-the-plug recovery invariants:
+After the shift restarts, verify all 5 pull-the-plug recovery invariants. The proof waits up to 20 minutes per restart for interrupted work to finish (`--recovery-timeout-sec <seconds>` overrides the bound). Work still stuck at the bound fails the proof. A kill between jobs does not test resumption of interrupted work.
 
 ```powershell
 node dist/cli.js recovery-proof verify `

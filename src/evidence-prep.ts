@@ -26,6 +26,7 @@ import type {
   PipelineConfig,
   StaticFinding,
 } from './types.js';
+import { isBugRule } from './sonar-bug-target.js';
 import type { ProcessTreeRegistry } from './win-process-tree.js';
 
 export type EvidencePrepConfig = Pick<
@@ -37,6 +38,10 @@ export interface EvidencePrepParams {
   readonly runId: string;
   /** Override the authoring ledger/result ID without changing the evidence ID. */
   readonly authorRunId?: string;
+  /** Prepare free evidence only, so a controller can check the base before allocating a paid session. */
+  readonly deferPaidAuthoring?: boolean;
+  /** A Scout diagnosis already recorded in the ledger; enrich that same row with its evidence path. */
+  readonly flakyDiagnosisId?: string;
   readonly repoRoot: string;
   readonly stateDir: string;
   readonly analysis: AnalysisResult;
@@ -55,6 +60,7 @@ export interface PreparedEvidence {
   readonly evidence: FrozenEvidenceBundle;
   readonly analysis: AnalysisResult;
   readonly diagnosisOnly: boolean;
+  readonly paidAuthoringDeferred?: boolean;
 }
 
 export async function prepareStageTwoEvidence(params: EvidencePrepParams): Promise<PreparedEvidence> {
@@ -63,6 +69,7 @@ export async function prepareStageTwoEvidence(params: EvidencePrepParams): Promi
     return prepareFlaky(params, selected.flakyDetection, selected.flakyDiagnosis);
   }
   if (selected.workLane === 'lane_a_additive_test') return prepareAdditive(params, selected);
+  if (isBugRule(selected.ruleId)) return freezeStatic(params, undefined);
 
   const minimization = await minimizeIndependentInput({
     repoRoot: params.repoRoot,
@@ -109,7 +116,7 @@ function prepareFlaky(
 
   const diagnosisOnly = !diagnosis.repairEligible;
   const diagRecord: FlakyDiagnosisRecord = {
-    diagnosisId: `diag_${crypto.randomBytes(6).toString('hex')}`,
+    diagnosisId: params.flakyDiagnosisId ?? `diag_${crypto.randomBytes(6).toString('hex')}`,
     runId: params.runId,
     suiteFile: detection.suiteFile,
     baseCommit: params.analysis.baseCommit,
@@ -140,6 +147,11 @@ async function prepareAdditive(params: EvidencePrepParams, selected: StaticFindi
   }
 
   const draft = await resolveLaneADraft(params);
+  if (draft === 'deferred') {
+    const reason = 'Free static baseline check before any paid Lane A authoring.';
+    return { ...freezeStatic({ ...params, runId: `${params.runId}_base_gate` }, makeNotApplicableMinimization(selected, reason)),
+      paidAuthoringDeferred: true };
+  }
   if (!draft) return downgradeToStatic('Lane A additive test could not be authored -> downgraded to static_recheck.');
 
   assertProvenanceAllowed(params, draft);
@@ -208,7 +220,7 @@ function assertProvenanceAllowed(
   });
 }
 
-async function resolveLaneADraft(params: EvidencePrepParams): Promise<AuthoredAdditiveTestDraft | null> {
+async function resolveLaneADraft(params: EvidencePrepParams): Promise<AuthoredAdditiveTestDraft | 'deferred' | null> {
   const selected = params.analysis.selectedFinding;
   const supplied = params.config.laneAAuthoredTest;
   if (supplied) {
@@ -231,6 +243,7 @@ async function resolveLaneADraft(params: EvidencePrepParams): Promise<AuthoredAd
   }
   const templateDraft = generateRuleGenericAdditiveTest(params.repoRoot, selected);
   if (params.repairDriver === 'deterministic_test_patch' || templateDraft) return templateDraft;
+  if (params.deferPaidAuthoring) return 'deferred';
   return authorAdditiveTestWithTirion({
     runId: params.runId,
     authorRunId: params.authorRunId,

@@ -13,6 +13,7 @@ export type RepairDriver = 'tirion' | 'deterministic_test_patch';
 export interface CrewToolsConfig {
   readonly repoRoot: string;
   readonly stateDir: string;
+  readonly deadlineMs?: number;
   readonly publishMode?: PublishTargetMode;
   readonly githubPublishRepo?: string;
   readonly githubBaseBranch?: string;
@@ -36,7 +37,7 @@ export interface CrewToolsConfig {
 }
 
 /** Local mode is anything that may not write to GitHub. */
-export const publishesToGitHub = (config: CrewToolsConfig): boolean =>
+export const publishesToGitHub = (config: Pick<CrewToolsConfig, 'publishMode' | 'githubPublishRepo'>): boolean =>
   config.publishMode !== 'local' && Boolean(config.githubPublishRepo);
 
 /** Frozen before any repair worker starts; the Verifier reads this, never the Fixer's messages. */
@@ -44,6 +45,7 @@ export interface Prepared {
   readonly analysis: AnalysisResult;
   readonly evidence: FrozenEvidenceBundle;
   readonly diagnosisOnly: boolean;
+  readonly paidAuthoringDeferred?: boolean;
 }
 
 export const attemptRunId = (jobId: string, attempt: number): string => `${jobId}-a${attempt}`;
@@ -53,6 +55,16 @@ export function analysisOf(job: JobRecord): AnalysisResult {
   const analysis = job.finding.data?.['analysis'] as AnalysisResult | undefined;
   if (!analysis?.selectedFinding) throw new Error(`job for ${job.finding.findingId} carries no analysis`);
   return analysis;
+}
+
+/** Bound the legacy synchronous publishing CLI so it cannot hide the deadline from the controller. */
+export function crewNetworkRunner(executable: 'git' | 'gh', deadlineMs?: number): (args: string[], cwd: string) => string {
+  return (args, cwd) => {
+    const remaining = deadlineMs === undefined ? 2 ** 31 - 1 : deadlineMs - Date.now();
+    if (remaining <= 0) throw new Error('crew deadline reached before starting a network command');
+    return execFileSync(resolveExecutable(executable), args, { cwd, encoding: 'utf8', windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024, timeout: Math.min(2 ** 31 - 1, remaining), killSignal: 'SIGKILL' });
+  };
 }
 
 export function git(args: readonly string[], cwd?: string): string {
@@ -110,11 +122,13 @@ export class ToolState {
 export async function abortable<T>(signal: AbortSignal, work: (registry: ProcessTreeRegistry) => Promise<T>): Promise<T> {
   signal.throwIfAborted();
   const registry = new ProcessTreeRegistry();
-  const stop = () => void registry.terminateAll('crew-abort');
+  let cleanup: Promise<void> | undefined;
+  const stop = () => { cleanup = registry.abort('crew-abort'); };
   signal.addEventListener('abort', stop, { once: true });
   try {
     return await work(registry);
   } finally {
     signal.removeEventListener('abort', stop);
+    await cleanup;
   }
 }

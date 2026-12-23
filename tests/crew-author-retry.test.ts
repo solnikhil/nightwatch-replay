@@ -71,11 +71,23 @@ it('retries rate-limited Lane A authoring under a fresh ledger ID and keeps evid
         passed: true, preExistingCount: 0, modifiedFiles: [], deletedFiles: [], additiveTestFiles: [], snapshotDigest: '',
       },
     }));
-    const tools = fixerTools({
-      repoRoot, stateDir: state.stateDir, publishMode: 'local', repairDriver: 'tirion',
+    const config = {
+      repoRoot, stateDir: state.stateDir, publishMode: 'local' as const, repairDriver: 'tirion' as const,
       tirionProviderProfile: 'unused', tirionModel: 'unused', maxModelRequests: 1, attemptTimeoutSec: 1,
-      lanes: ['lane_a_additive_test'],
-    }, state, { repair });
+      lanes: ['lane_a_additive_test' as const],
+    };
+    const gateClosed = fixerTools(config, state, { repair,
+      baseEvidenceCheck: async () => ({ exitCode: 0, passed: true, durationMs: 0, output: '{}' }) });
+    await expect(gateClosed.repair({ ...input, jobId: 'absent-base-defect' })).resolves.toMatchObject({
+      notReproduced: 'the frozen check passes on base', spendUsd: 0,
+    });
+    expect(author).not.toHaveBeenCalled();
+    expect(repair).not.toHaveBeenCalled();
+
+    const tools = fixerTools(config, state, { repair, baseEvidenceCheck: async ({ evidence }) => ({
+      exitCode: 1, passed: false, durationMs: 0, output: JSON.stringify({ findingId: evidence.findingId, total: 1,
+        results: [{ kind: 'defect', passed: false, error: 'fixture reproduces' }] }),
+    }) });
 
     await expect(tools.repair(input)).rejects.toMatchObject({ name: 'ServiceLimitError', spendUsd: 0.125 });
     expect(repair).not.toHaveBeenCalled();

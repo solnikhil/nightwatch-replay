@@ -1,0 +1,1921 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-23T13:56:30.885Z",
+  "shiftSummary": {
+    "isShift": true,
+    "shiftWindow": {
+      "startedAt": "2026-12-22T22:51:00.732Z",
+      "endedAt": "2026-12-22T23:21:00.966Z",
+      "durationMs": 1800234
+    },
+    "repairWindow": {
+      "startedAt": "2026-12-22T22:52:17.779Z",
+      "endedAt": "2026-12-22T23:18:23.553Z",
+      "durationMs": 1565774
+    },
+    "scout": {
+      "available": true,
+      "sourceLabel": "nightwatch-rehearsal-3/crew-scout",
+      "projectKey": "solnikhil_umami",
+      "branch": null,
+      "analyzedBranchSha": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "fetchedAt": "2026-12-22T22:51:01.696Z",
+      "totalOpenIssues": null,
+      "replayableIssues": 66,
+      "skippedIssues": 13,
+      "admittedJobs": 25,
+      "scoutScansCompleted": 6,
+      "skipReasonBreakdown": {
+        "already_covered_by_open_pr": 13
+      }
+    },
+    "counts": {
+      "attemptedRuns": 8,
+      "verifiedRuns": 3,
+      "failedOrIncompleteRuns": 5,
+      "verifiedCandidates": 3,
+      "behavioralReplayCandidates": 0,
+      "staticRecheckCandidates": 3,
+      "rerunStatisticsCandidates": 0,
+      "flakyDiagnosesCount": 0,
+      "readyForApproval": 0,
+      "needsReviewOrBlocked": 3,
+      "failureEventsCount": 6,
+      "humanApproved": 0,
+      "humanRejected": 0
+    },
+    "spend": {
+      "totalSettledUsd": 0.604779,
+      "totalReservedUsd": 3.15,
+      "activeUnsettledUsd": 0.35,
+      "totalCapUsd": 1.5,
+      "capSource": "override",
+      "reservationCount": 9,
+      "unsettledReservationCount": 1,
+      "attemptCount": 8
+    },
+    "recoveries": {
+      "totalCount": 2,
+      "crashRecoveryCount": 0,
+      "requeueCount": 0,
+      "controllerRestartCount": 2,
+      "explainedRestartCount": 2,
+      "proofMode": "automated_taskkill",
+      "proofPassed": true,
+      "events": [
+        {
+          "runId": "crew-20261222225100732",
+          "stateLabel": "nightwatch-rehearsal-3",
+          "kind": "controller_restart",
+          "reason": "Controller restart #2 (taskkill PID 5860): cut off fixer step \"fix_job\", which was started again after the restart; work in flight finished after the restart (mailbox:d-c039d5d2bd36de3152d37e73).",
+          "timestamp": "2026-12-22T23:01:09.818Z"
+        },
+        {
+          "runId": "crew-20261222225100732",
+          "stateLabel": "nightwatch-rehearsal-3",
+          "kind": "controller_restart",
+          "reason": "Controller restart #1 (taskkill PID 15444): cut off fixer step \"fix_job\", which was started again after the restart; work in flight finished after the restart (mailbox:d-482bee69b4f867177eaac686).",
+          "timestamp": "2026-12-22T22:54:32.674Z"
+        }
+      ]
+    },
+    "stateSources": [
+      "nightwatch-rehearsal-3"
+    ]
+  },
+  "decisionQueue": [
+    {
+      "candidateKey": "job-6443a73b374e989b",
+      "runId": "job-6443a73b374e989b",
+      "stateDir": "",
+      "stateLabel": "nightwatch-rehearsal-3",
+      "priorityRank": 1,
+      "priorityBucket": "review_or_blocked",
+      "priorityReason": "Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).",
+      "evidenceKind": "static_recheck",
+      "workLane": null,
+      "isFixtureRepair": false,
+      "additiveTestProvenance": null,
+      "rerunStatistics": null,
+      "supersededByRunId": null,
+      "finding": {
+        "findingId": "sonar_bug_2c8e958e045bf8049c45a824",
+        "ruleId": "typescript:S9383",
+        "source": "sonarcloud",
+        "file": "src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+        "line": 43,
+        "symbol": "TestConsolePage.handleRunRevenue",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "severity": "medium",
+        "sonarIssueKey": "AaKZUsmUvgEq35w5fd6P",
+        "relatedIssueCount": 0,
+        "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUsmUvgEq35w5fd6P&open=AaKZUsmUvgEq35w5fd6P"
+      },
+      "minimization": {
+        "available": false,
+        "status": "not_applicable",
+        "notApplicableReason": null,
+        "probeMode": null,
+        "strategy": null,
+        "seedInput": null,
+        "minimalInput": null,
+        "boundaryNeighbor": null,
+        "evaluationsCount": null,
+        "pathConfirmed": null,
+        "pathLinesHit": [],
+        "baseObservedFailure": null
+      },
+      "replay": {
+        "available": true,
+        "replayId": "rpl_f98f4595588648",
+        "executedAt": "2026-12-22T23:16:55.365Z",
+        "historyCount": 1,
+        "verdict": "fixed",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+        "baseEvidencePassed": false,
+        "baseExitCode": 1,
+        "baseDurationMs": 19097,
+        "headEvidencePassed": true,
+        "headExitCode": 0,
+        "headDurationMs": 18941
+      },
+      "publicTests": {
+        "available": true,
+        "passed": false,
+        "outcome": "not_run",
+        "testFiles": [],
+        "summaryExcerpt": "Not run: no public test files selected",
+        "parsedPassedCount": null,
+        "parsedFailedCount": null,
+        "protectedPreserved": true,
+        "preExistingCount": 251,
+        "additiveCount": 0
+      },
+      "sonarGate": {
+        "status": "passed",
+        "graphAvailable": true,
+        "commitBound": true,
+        "qualityGateStatus": "OK",
+        "newIssuesCount": 0,
+        "expectedHeadCommit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+        "analyzedCommitSha": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+        "pullRequestKey": "36",
+        "analysisDate": "2026-12-22T23:18:45+0000",
+        "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+      },
+      "receipt": {
+        "receiptId": "rcpt_578b1d47db106bc0",
+        "omegaProofReceiptId": "opr-fb8b03ee0987ff94",
+        "verifierVersion": "nightwatch-replay/0.3.0",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+        "evidenceSha256": "02504c7e7b6f31c81947e3a4a08e81ac533c854d88c8d7d6cb0502f5fcce046d",
+        "patchSha256": "f830dbccdafa6c0af9935188348e727950459b005e0950ba68a2469036e95fbc",
+        "receiptDigest": "106cb010de72c28ad4f0ad70c05b130107030f1b6d2cf159ab2f23ea5125363e",
+        "issuedAt": "2026-12-22T23:16:55.537Z",
+        "digestValid": true,
+        "commitsPresent": null,
+        "valid": true,
+        "issues": [],
+        "headMatchesSonar": true
+      },
+      "diffSize": {
+        "available": false,
+        "filesChanged": null,
+        "insertions": null,
+        "deletions": null,
+        "totalChangedLines": null,
+        "diffStat": null
+      },
+      "pr": {
+        "available": true,
+        "idempotencyKey": "ad60b623d81c833b8824329977f56040352c8d78369b8e06d21fa95a4bf33913",
+        "publishMode": "github_draft_pr",
+        "prState": "draft",
+        "prNumber": 36,
+        "prUrl": "https://github.com/solnikhil/umami/pull/36",
+        "repoFullName": "solnikhil/umami",
+        "branchName": "nightwatch/job-6443a73b374e989b",
+        "headCommit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+        "reconciled": false
+      },
+      "spendUsd": 0.071103,
+      "attemptsUsed": 1,
+      "approvalEligibility": {
+        "canApprove": false,
+        "blockers": [
+          "Public tests were not run on candidate head (not evidence of a pass)."
+        ]
+      },
+      "latestDecision": null,
+      "decisionHistory": []
+    },
+    {
+      "candidateKey": "job-39d9f8b2764babf1",
+      "runId": "job-39d9f8b2764babf1",
+      "stateDir": "",
+      "stateLabel": "nightwatch-rehearsal-3",
+      "priorityRank": 2,
+      "priorityBucket": "review_or_blocked",
+      "priorityReason": "Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).",
+      "evidenceKind": "static_recheck",
+      "workLane": null,
+      "isFixtureRepair": false,
+      "additiveTestProvenance": null,
+      "rerunStatistics": null,
+      "supersededByRunId": null,
+      "finding": {
+        "findingId": "sonar_bug_e20b72a9d96e9b113e33be51",
+        "ruleId": "typescript:S9383",
+        "source": "sonarcloud",
+        "file": "src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+        "line": 21,
+        "symbol": "TestConsolePage.handleRunScript",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "severity": "medium",
+        "sonarIssueKey": "AaKZUsmUvgEq35w5fd6N",
+        "relatedIssueCount": 0,
+        "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUsmUvgEq35w5fd6N&open=AaKZUsmUvgEq35w5fd6N"
+      },
+      "minimization": {
+        "available": false,
+        "status": "not_applicable",
+        "notApplicableReason": null,
+        "probeMode": null,
+        "strategy": null,
+        "seedInput": null,
+        "minimalInput": null,
+        "boundaryNeighbor": null,
+        "evaluationsCount": null,
+        "pathConfirmed": null,
+        "pathLinesHit": [],
+        "baseObservedFailure": null
+      },
+      "replay": {
+        "available": true,
+        "replayId": "rpl_50a6195bd37748",
+        "executedAt": "2026-12-22T23:09:42.235Z",
+        "historyCount": 1,
+        "verdict": "fixed",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+        "baseEvidencePassed": false,
+        "baseExitCode": 1,
+        "baseDurationMs": 19059,
+        "headEvidencePassed": true,
+        "headExitCode": 0,
+        "headDurationMs": 19036
+      },
+      "publicTests": {
+        "available": true,
+        "passed": false,
+        "outcome": "not_run",
+        "testFiles": [],
+        "summaryExcerpt": "Not run: no public test files selected",
+        "parsedPassedCount": null,
+        "parsedFailedCount": null,
+        "protectedPreserved": true,
+        "preExistingCount": 251,
+        "additiveCount": 0
+      },
+      "sonarGate": {
+        "status": "passed",
+        "graphAvailable": true,
+        "commitBound": true,
+        "qualityGateStatus": "OK",
+        "newIssuesCount": 0,
+        "expectedHeadCommit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+        "analyzedCommitSha": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+        "pullRequestKey": "35",
+        "analysisDate": "2026-12-22T23:13:04+0000",
+        "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+      },
+      "receipt": {
+        "receiptId": "rcpt_c5b39ad28a43c0a8",
+        "omegaProofReceiptId": "opr-d989e41c65a6a02a",
+        "verifierVersion": "nightwatch-replay/0.3.0",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+        "evidenceSha256": "1a4615330e8bec4941682b2252b30eb8193131d5ec2f222382d761aa72f7e10e",
+        "patchSha256": "ddf01779227d1f65e8e637fd518f9d7eb0a72844cc3774cc098943d16f815f76",
+        "receiptDigest": "1dfabba4f55a5acee29161ccdb9ea7751dd1bd8bf263675ea4c471e1e5e4a631",
+        "issuedAt": "2026-12-22T23:09:42.410Z",
+        "digestValid": true,
+        "commitsPresent": null,
+        "valid": true,
+        "issues": [],
+        "headMatchesSonar": true
+      },
+      "diffSize": {
+        "available": false,
+        "filesChanged": null,
+        "insertions": null,
+        "deletions": null,
+        "totalChangedLines": null,
+        "diffStat": null
+      },
+      "pr": {
+        "available": true,
+        "idempotencyKey": "f0595a1426a4b9e8cdc665ef0752fcc73ff46fe57f04e1262f701d770ab239cf",
+        "publishMode": "github_draft_pr",
+        "prState": "draft",
+        "prNumber": 35,
+        "prUrl": "https://github.com/solnikhil/umami/pull/35",
+        "repoFullName": "solnikhil/umami",
+        "branchName": "nightwatch/job-39d9f8b2764babf1",
+        "headCommit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+        "reconciled": false
+      },
+      "spendUsd": 0.071157,
+      "attemptsUsed": 1,
+      "approvalEligibility": {
+        "canApprove": false,
+        "blockers": [
+          "Public tests were not run on candidate head (not evidence of a pass)."
+        ]
+      },
+      "latestDecision": null,
+      "decisionHistory": []
+    },
+    {
+      "candidateKey": "job-2f83918685c35f57",
+      "runId": "job-2f83918685c35f57",
+      "stateDir": "",
+      "stateLabel": "nightwatch-rehearsal-3",
+      "priorityRank": 3,
+      "priorityBucket": "review_or_blocked",
+      "priorityReason": "Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).",
+      "evidenceKind": "static_recheck",
+      "workLane": null,
+      "isFixtureRepair": false,
+      "additiveTestProvenance": null,
+      "rerunStatistics": null,
+      "supersededByRunId": null,
+      "finding": {
+        "findingId": "sonar_bug_a78aa8d9b251b990ccf767a0",
+        "ruleId": "typescript:S9383",
+        "source": "sonarcloud",
+        "file": "src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+        "line": 16,
+        "symbol": "TestConsolePage.handleRunScript",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "severity": "medium",
+        "sonarIssueKey": "AaKZUsmUvgEq35w5fd6M",
+        "relatedIssueCount": 0,
+        "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUsmUvgEq35w5fd6M&open=AaKZUsmUvgEq35w5fd6M"
+      },
+      "minimization": {
+        "available": false,
+        "status": "not_applicable",
+        "notApplicableReason": null,
+        "probeMode": null,
+        "strategy": null,
+        "seedInput": null,
+        "minimalInput": null,
+        "boundaryNeighbor": null,
+        "evaluationsCount": null,
+        "pathConfirmed": null,
+        "pathLinesHit": [],
+        "baseObservedFailure": null
+      },
+      "replay": {
+        "available": true,
+        "replayId": "rpl_4ced7ab214f242",
+        "executedAt": "2026-12-22T23:05:59.994Z",
+        "historyCount": 1,
+        "verdict": "fixed",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+        "baseEvidencePassed": false,
+        "baseExitCode": 1,
+        "baseDurationMs": 18996,
+        "headEvidencePassed": true,
+        "headExitCode": 0,
+        "headDurationMs": 18859
+      },
+      "publicTests": {
+        "available": true,
+        "passed": false,
+        "outcome": "not_run",
+        "testFiles": [],
+        "summaryExcerpt": "Not run: no public test files selected",
+        "parsedPassedCount": null,
+        "parsedFailedCount": null,
+        "protectedPreserved": true,
+        "preExistingCount": 251,
+        "additiveCount": 0
+      },
+      "sonarGate": {
+        "status": "passed",
+        "graphAvailable": true,
+        "commitBound": true,
+        "qualityGateStatus": "OK",
+        "newIssuesCount": 0,
+        "expectedHeadCommit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+        "analyzedCommitSha": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+        "pullRequestKey": "34",
+        "analysisDate": "2026-12-22T23:08:58+0000",
+        "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+      },
+      "receipt": {
+        "receiptId": "rcpt_439596508de7c8f9",
+        "omegaProofReceiptId": "opr-ca1149054a033447",
+        "verifierVersion": "nightwatch-replay/0.3.0",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+        "evidenceSha256": "4119d0c04b025e31ca9e551dd1f05b9d99350a17ee527f79442ae317ab215fe5",
+        "patchSha256": "f830dbccdafa6c0af9935188348e727950459b005e0950ba68a2469036e95fbc",
+        "receiptDigest": "8b431c4f89017f8da51666b735c7b141bf09a01aeeb06e938d9749a4950d09dc",
+        "issuedAt": "2026-12-22T23:06:00.188Z",
+        "digestValid": true,
+        "commitsPresent": null,
+        "valid": true,
+        "issues": [],
+        "headMatchesSonar": true
+      },
+      "diffSize": {
+        "available": false,
+        "filesChanged": null,
+        "insertions": null,
+        "deletions": null,
+        "totalChangedLines": null,
+        "diffStat": null
+      },
+      "pr": {
+        "available": true,
+        "idempotencyKey": "67fb242dde39eb898914eaf63ba14d5df103c3d6f23fb7c81e7d8f68805934d1",
+        "publishMode": "github_draft_pr",
+        "prState": "draft",
+        "prNumber": 34,
+        "prUrl": "https://github.com/solnikhil/umami/pull/34",
+        "repoFullName": "solnikhil/umami",
+        "branchName": "nightwatch/job-2f83918685c35f57",
+        "headCommit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+        "reconciled": false
+      },
+      "spendUsd": 0.076752,
+      "attemptsUsed": 2,
+      "approvalEligibility": {
+        "canApprove": false,
+        "blockers": [
+          "Public tests were not run on candidate head (not evidence of a pass)."
+        ]
+      },
+      "latestDecision": null,
+      "decisionHistory": []
+    }
+  ],
+  "flakyDiagnoses": [],
+  "rejectedAttempts": [
+    {
+      "id": "nightwatch-rehearsal-3:job-23e4ce336a332608-a1:attempt-1",
+      "runId": "job-23e4ce336a332608-a1",
+      "stateLabel": "nightwatch-rehearsal-3",
+      "findingId": "sonar_bug_554eac8f1fb2f224d5ed208f",
+      "attemptIndex": 1,
+      "category": "step_limit",
+      "categoryLabel": "Tirion Step Limit",
+      "status": "failed",
+      "rootCause": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_2645413bf6c35bb5\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, window\\.umami\\.track\ntool: grep, onClick=\\{.*\\}\ntool: grep, onClick=\\{async\ntool: grep, \\.catch\\(\ntool: read_slice, src/lib/auth.ts\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, pnpm lint\ntool: read_slice, package.json\ntool: read_slice, package.json\ntool: apply_patch, .test-commit.sh\ntirion: incomplete after 49s, 12 tool calls, 4 files, claude-haiku-4-5-20251001, 266,797 input and 3,121 output tokens, $0.08, session sess_2645413bf6c35bb5\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again",
+      "costUsd": 0.077606,
+      "timestamp": "2026-12-22T23:18:23.553Z",
+      "tirionSessionId": "sess_2645413bf6c35bb5",
+      "modelSteps": 12,
+      "worktreeHead": null
+    },
+    {
+      "id": "nightwatch-rehearsal-3:job-c7153f2c7f43e9ec-a1:attempt-1",
+      "runId": "job-c7153f2c7f43e9ec-a1",
+      "stateLabel": "nightwatch-rehearsal-3",
+      "findingId": "sonar_bug_9b4ae09d799dcea0d06b7ee0",
+      "attemptIndex": 1,
+      "category": "step_limit",
+      "categoryLabel": "Tirion Step Limit",
+      "status": "failed",
+      "rootCause": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_ffbae36042d7926c\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, window\\.umami\\.track\ntool: grep, \\.catch\\(|\\.then\\(|await\ntool: grep, \\.catch\\s*\\(\ntool: grep, import.*log|from.*log\ntool: read_slice, src/lib/auth.ts\ntool: grep, const log =\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntirion: incomplete after 59s, 11 tool calls, 2 files, claude-haiku-4-5-20251001, 268,902 input and 5,339 output tokens, $0.09, session sess_ffbae36042d7926c\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again",
+      "costUsd": 0.092011,
+      "timestamp": "2026-12-22T23:11:53.052Z",
+      "tirionSessionId": "sess_ffbae36042d7926c",
+      "modelSteps": 12,
+      "worktreeHead": null
+    },
+    {
+      "id": "nightwatch-rehearsal-3:job-2f83918685c35f57-a1:unsettled-1",
+      "runId": "job-2f83918685c35f57-a1",
+      "stateLabel": "nightwatch-rehearsal-3",
+      "findingId": "sonar_bug_a78aa8d9b251b990ccf767a0",
+      "attemptIndex": 1,
+      "category": "interrupted_crash",
+      "categoryLabel": "Interrupted / Crash Before Completion",
+      "status": "interrupted",
+      "rootCause": "Spend reservation res_66ddfe0f00544685 ($0.35) was never settled because the run was interrupted or crashed mid-attempt.",
+      "costUsd": null,
+      "timestamp": "2026-12-22T22:59:53.063Z",
+      "tirionSessionId": null,
+      "modelSteps": null,
+      "worktreeHead": null
+    },
+    {
+      "id": "nightwatch-rehearsal-3:job-622409a15b43f04a:replay-rpl_9415847d936145",
+      "runId": "job-622409a15b43f04a",
+      "stateLabel": "nightwatch-rehearsal-3",
+      "findingId": "sonar_bug_6ee5f9383bde0231d3b71a64",
+      "attemptIndex": null,
+      "category": "replay_failed",
+      "categoryLabel": "Static Re-check Rejected",
+      "status": "regressed",
+      "rootCause": "Static re-check rpl_9415847d936145 on head 677bd2a281fa returned verdict \"regressed\" (base construct present=true, head construct removed=true, public tests=not run).",
+      "costUsd": null,
+      "timestamp": "2026-12-22T22:58:54.555Z",
+      "tirionSessionId": null,
+      "modelSteps": null,
+      "worktreeHead": "677bd2a281fabb6046a64cfbafb917d4f5b6e941"
+    },
+    {
+      "id": "nightwatch-rehearsal-3:job-54713353b98984fa-a1:attempt-1",
+      "runId": "job-54713353b98984fa-a1",
+      "stateLabel": "nightwatch-rehearsal-3",
+      "findingId": "sonar_bug_388819c7abae4096dc536bb6",
+      "attemptIndex": 1,
+      "category": "step_limit",
+      "categoryLabel": "Tirion Step Limit",
+      "status": "failed",
+      "rootCause": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_f26c232a3c616729\ntool: read_slice, src/tracker/index.ts\ntool: grep, send\\(\\s*\\{\ntool: read_slice, src/tracker/index.ts\ntool: grep, const send =|function send\ntool: read_slice, src/tracker/index.ts\ntool: read_slice, src/tracker/index.ts\ntool: grep, \\.catch\\(\ntool: grep, \\.then\\(\ntool: grep, flushPerformance\ntool: grep, console\\.|log\\(|error\ntool: apply_patch, src/tracker/index.ts\ntool: grep, typescript:S9383\ntirion: incomplete after 1m 21s, 12 tool calls, 1 file, claude-haiku-4-5-20251001, 237,055 input and 6,977 output tokens, $0.09, session sess_f26c232a3c616729\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again",
+      "costUsd": 0.093437,
+      "timestamp": "2026-12-22T22:56:27.814Z",
+      "tirionSessionId": "sess_f26c232a3c616729",
+      "modelSteps": 12,
+      "worktreeHead": null
+    },
+    {
+      "id": "nightwatch-rehearsal-3:job-160c792801216592-a1:attempt-1",
+      "runId": "job-160c792801216592-a1",
+      "stateLabel": "nightwatch-rehearsal-3",
+      "findingId": "sonar_bug_66b45efd7167a2a3e9116a89",
+      "attemptIndex": 1,
+      "category": "other_failure",
+      "categoryLabel": "Repair Attempt Failed",
+      "status": "failed",
+      "rootCause": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_66b45efd7167a2a3e9116a89\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/tracker/index.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise chain has an empty or unproven rejection handler\"}]}",
+      "costUsd": 0.093236,
+      "timestamp": "2026-12-22T22:53:55.094Z",
+      "tirionSessionId": "sess_c39bb974e5beea23",
+      "modelSteps": 11,
+      "worktreeHead": null
+    }
+  ],
+  "attention": {
+    "headline": "Good morning. Nothing is ready to merge, and here is why.",
+    "facts": "Ran for 0h 30m · 2 restarts · about $0.60 of a $1.50 limit spent on AI",
+    "items": [
+      {
+        "tone": "info",
+        "title": "3 repairs in the queue, 0 ready to approve",
+        "detail": "SonarQube passed 3 of 3 on the exact commit. No public test ran for 3 of 3, so those stay in draft."
+      }
+    ]
+  },
+  "drift": {
+    "needsHuman": [],
+    "stillValid": [],
+    "unchanged": {
+      "count": 32,
+      "line": "32 PR(s) unchanged or undecided (32 unchanged)."
+    },
+    "backlogSteps": 11,
+    "arrivedSteps": 0,
+    "note": "Drift only reports. Nothing was merged, closed or marked ready because of it."
+  },
+  "timeAccounting": {
+    "repairMs": 1060155,
+    "driftMs": 107211,
+    "flakyMs": 349985,
+    "idleMs": 134524,
+    "elapsedMs": 1800234,
+    "trackedMs": 1651875,
+    "overheadMs": 148359,
+    "note": "Overhead is elapsed time minus the tracked timers: controller work and restarts. Repair time includes Scout scans and SonarQube polling. Idle waiting is time spent waiting, not work."
+  },
+  "watchFlaky": {
+    "counts": [
+      {
+        "suite": "src/tracker/index.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "runs": 5,
+        "failures": 0,
+        "rounds": 1,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.4345
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/index.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "Asia/Kolkata",
+        "runs": 5,
+        "failures": 0,
+        "rounds": 1,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.4345
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/index.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "America/New_York",
+        "runs": 5,
+        "failures": 0,
+        "rounds": 1,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.4345
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "runs": 5,
+        "failures": 0,
+        "rounds": 1,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.4345
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "Asia/Kolkata",
+        "runs": 5,
+        "failures": 0,
+        "rounds": 1,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.4345
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "America/New_York",
+        "runs": 5,
+        "failures": 0,
+        "rounds": 1,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.4345
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate-hash.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "runs": 5,
+        "failures": 0,
+        "rounds": 1,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.4345
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate-hash.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "Asia/Kolkata",
+        "runs": 5,
+        "failures": 0,
+        "rounds": 1,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.4345
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate-hash.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "America/New_York",
+        "runs": 5,
+        "failures": 0,
+        "rounds": 1,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.4345
+        ],
+        "classification": "consistently_passing"
+      }
+    ]
+  },
+  "crewActivity": {
+    "runId": "crew-20261222225100732",
+    "ended": "deadline",
+    "startedAtMs": 1797979860732,
+    "deadlineMs": 1797981660732,
+    "endedAtMs": 1797981660966,
+    "problems": [
+      {
+        "kind": "fix_failed",
+        "target": "job-160c792801216592",
+        "reason": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_66b45efd7167a2a3e9116a89\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/tracker/index.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise chain has an empty or unproven rejection handler\"}]}"
+      },
+      {
+        "kind": "fix_failed",
+        "target": "job-54713353b98984fa",
+        "reason": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_f26c232a3c616729\ntool: read_slice, src/tracker/index.ts\ntool: grep, send\\(\\s*\\{\ntool: read_slice, src/tracker/index.ts\ntool: grep, const send =|function send\ntool: read_slice, src/tracker/index.ts\ntool: read_slice, src/tracker/index.ts\ntool: grep, \\.catch\\(\ntool: grep, \\.then\\(\ntool: grep, flushPerformance\ntool: grep, console\\.|log\\(|error\ntool: apply_patch, src/tracker/index.ts\ntool: grep, typescript:S9383\ntirion: incomplete after 1m 21s, 12 tool calls, 1 file, claude-haiku-4-5-20251001, 237,055 input and 6,977 output tokens, $0.09, session sess_f26c232a3c616729\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n"
+      },
+      {
+        "kind": "fix_failed",
+        "target": "job-c7153f2c7f43e9ec",
+        "reason": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_ffbae36042d7926c\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, window\\.umami\\.track\ntool: grep, \\.catch\\(|\\.then\\(|await\ntool: grep, \\.catch\\s*\\(\ntool: grep, import.*log|from.*log\ntool: read_slice, src/lib/auth.ts\ntool: grep, const log =\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntirion: incomplete after 59s, 11 tool calls, 2 files, claude-haiku-4-5-20251001, 268,902 input and 5,339 output tokens, $0.09, session sess_ffbae36042d7926c\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n"
+      },
+      {
+        "kind": "fix_failed",
+        "target": "job-23e4ce336a332608",
+        "reason": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_2645413bf6c35bb5\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, window\\.umami\\.track\ntool: grep, onClick=\\{.*\\}\ntool: grep, onClick=\\{async\ntool: grep, \\.catch\\(\ntool: read_slice, src/lib/auth.ts\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, pnpm lint\ntool: read_slice, package.json\ntool: read_slice, package.json\ntool: apply_patch, .test-commit.sh\ntirion: incomplete after 49s, 12 tool calls, 4 files, claude-haiku-4-5-20251001, 266,797 input and 3,121 output tokens, $0.08, session sess_2645413bf6c35bb5\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n"
+      },
+      {
+        "kind": "pr_blocked",
+        "target": "PR #34",
+        "reason": "public tests not_run; left as draft"
+      },
+      {
+        "kind": "pr_blocked",
+        "target": "PR #35",
+        "reason": "public tests not_run; left as draft"
+      },
+      {
+        "kind": "pr_blocked",
+        "target": "PR #36",
+        "reason": "public tests not_run; left as draft"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-622409a15b43f04a",
+        "reason": "last step: verifier: candidate (49651 ms): retry_job: rejected once: evidence check fail: new TypeScript errors: src/lib/react.ts: TS2554: Expected 3 arguments, but got 1. [return cloneChildren(items.map((item) => children(item)), handler, options);]; fixer retry_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-4eebc110a4e98183",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-7b9710d59a49448c",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-897bddca833f2cf8",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-19ad632a34d88bc7",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-3f2018dbff4645b2",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-5b882696788f79da",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-34ef1a3bc56d46f2",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-156d728a5f006ac1",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-0d18ac0b7be7d8f1",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-23dd12389f5058db",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-d7d17717b3cc5a32",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-77c0d9e9701b01bb",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-72ac033c8feb62f6",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-2fc35991fce1d7bc",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-9bb6a65eeb94ade1",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-663fd0a1cc2e99e4",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unfinished_job",
+        "target": "job-b61e684c495d83b2",
+        "reason": "last step: job; fixer fix_job (queued)"
+      },
+      {
+        "kind": "unsettled_spend",
+        "target": "budget",
+        "reason": "1 unsettled reservations ($0.35 charged at their reserved amounts)"
+      },
+      {
+        "kind": "deadline_overrun",
+        "target": "run",
+        "reason": "stopped 234 ms after deadline"
+      }
+    ],
+    "jobs": [
+      {
+        "jobId": "job-160c792801216592",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:20.994Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/tracker/index.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T22:53:55.131Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "fix_failed",
+            "attempt": 1,
+            "detail": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_66b45efd7167a2a3e9116a89\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/tracker/index.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise chain has an empty or unproven rejection handler\"}]}",
+            "why": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_66b45efd7167a2a3e9116a89\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/tracker/index.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"the promise chain has an empty or unproven rejection handler\"}]}",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-160c792801216592",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.503Z"
+          },
+          {
+            "jobId": "job-160c792801216592",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T22:53:55.117Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-54713353b98984fa",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.013Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/tracker/index.ts",
+            "status": "cancelled",
+            "acknowledgement": "requeued: controller restart"
+          },
+          {
+            "at": "2026-12-22T22:54:32.628Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/tracker/index.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T22:56:27.857Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "fix_failed",
+            "attempt": 1,
+            "detail": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_f26c232a3c616729\ntool: read_slice, src/tracker/index.ts\ntool: grep, send\\(\\s*\\{\ntool: read_slice, src/tracker/index.ts\ntool: grep, const send =|function send\ntool: read_slice, src/tracker/index.ts\ntool: read_slice, src/tracker/index.ts\ntool: grep, \\.catch\\(\ntool: grep, \\.then\\(\ntool: grep, flushPerformance\ntool: grep, console\\.|log\\(|error\ntool: apply_patch, src/tracker/index.ts\ntool: grep, typescript:S9383\ntirion: incomplete after 1m 21s, 12 tool calls, 1 file, claude-haiku-4-5-20251001, 237,055 input and 6,977 output tokens, $0.09, session sess_f26c232a3c616729\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n",
+            "why": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_f26c232a3c616729\ntool: read_slice, src/tracker/index.ts\ntool: grep, send\\(\\s*\\{\ntool: read_slice, src/tracker/index.ts\ntool: grep, const send =|function send\ntool: read_slice, src/tracker/index.ts\ntool: read_slice, src/tracker/index.ts\ntool: grep, \\.catch\\(\ntool: grep, \\.then\\(\ntool: grep, flushPerformance\ntool: grep, console\\.|log\\(|error\ntool: apply_patch, src/tracker/index.ts\ntool: grep, typescript:S9383\ntirion: incomplete after 1m 21s, 12 tool calls, 1 file, claude-haiku-4-5-20251001, 237,055 input and 6,977 output tokens, $0.09, session sess_f26c232a3c616729\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-54713353b98984fa",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.524Z"
+          },
+          {
+            "jobId": "job-54713353b98984fa",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T22:56:27.841Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-622409a15b43f04a",
+        "title": "Do not pass function `children` directly to `.map(…)`.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.030Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S7727 in src/lib/react.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T22:57:42.595Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "677bd2a281fabb6046a64cfbafb917d4f5b6e941",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T22:58:55.485Z",
+            "from": "verifier",
+            "to": "fixer",
+            "kind": "retry_job",
+            "attempt": 2,
+            "detail": "evidence check fail: new TypeScript errors: src/lib/react.ts: TS2554: Expected 3 arguments, but got 1. [return cloneChildren(items.map((item) => children(item)), handler, options);]",
+            "why": "rejected once: evidence check fail: new TypeScript errors: src/lib/react.ts: TS2554: Expected 3 arguments, but got 1. [return cloneChildren(items.map((item) => children(item)), handler, options);]",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-622409a15b43f04a",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.545Z"
+          },
+          {
+            "jobId": "job-622409a15b43f04a",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T22:57:42.580Z"
+          },
+          {
+            "jobId": "job-622409a15b43f04a",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T22:58:55.469Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-2f83918685c35f57",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.047Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "cancelled",
+            "acknowledgement": "requeued: controller restart"
+          },
+          {
+            "at": "2026-12-22T23:01:09.777Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:05:10.363Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:06:01.121Z",
+            "from": "verifier",
+            "to": "publisher",
+            "kind": "verified",
+            "attempt": 1,
+            "commit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+            "detail": "public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)",
+            "why": "verified from a clean checkout; public tests not_run",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:12:04.310Z",
+            "from": "publisher",
+            "to": "reporter",
+            "kind": "pr_blocked",
+            "attempt": 1,
+            "commit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+            "detail": "public tests not_run; left as draft",
+            "why": "public tests not_run; left as draft",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-2f83918685c35f57",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.566Z"
+          },
+          {
+            "jobId": "job-2f83918685c35f57",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T23:05:10.347Z"
+          },
+          {
+            "jobId": "job-2f83918685c35f57",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T23:06:01.103Z"
+          },
+          {
+            "jobId": "job-2f83918685c35f57",
+            "stepId": "published",
+            "status": "succeeded",
+            "at": "2026-12-22T23:08:49.751Z"
+          },
+          {
+            "jobId": "job-2f83918685c35f57",
+            "stepId": "sonar-decision:initial-34-8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+            "status": "succeeded",
+            "at": "2026-12-22T23:12:01.327Z"
+          },
+          {
+            "jobId": "job-2f83918685c35f57",
+            "stepId": "outcome:initial-34-8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+            "status": "succeeded",
+            "at": "2026-12-22T23:12:04.293Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-39d9f8b2764babf1",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.064Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:08:02.194Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:09:43.329Z",
+            "from": "verifier",
+            "to": "publisher",
+            "kind": "verified",
+            "attempt": 1,
+            "commit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+            "detail": "public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)",
+            "why": "verified from a clean checkout; public tests not_run",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:15:26.193Z",
+            "from": "publisher",
+            "to": "reporter",
+            "kind": "pr_blocked",
+            "attempt": 1,
+            "commit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+            "detail": "public tests not_run; left as draft",
+            "why": "public tests not_run; left as draft",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-39d9f8b2764babf1",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.586Z"
+          },
+          {
+            "jobId": "job-39d9f8b2764babf1",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T23:08:02.178Z"
+          },
+          {
+            "jobId": "job-39d9f8b2764babf1",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T23:09:43.314Z"
+          },
+          {
+            "jobId": "job-39d9f8b2764babf1",
+            "stepId": "published",
+            "status": "succeeded",
+            "at": "2026-12-22T23:12:55.237Z"
+          },
+          {
+            "jobId": "job-39d9f8b2764babf1",
+            "stepId": "sonar-decision:initial-35-4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+            "status": "succeeded",
+            "at": "2026-12-22T23:15:23.324Z"
+          },
+          {
+            "jobId": "job-39d9f8b2764babf1",
+            "stepId": "outcome:initial-35-4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+            "status": "succeeded",
+            "at": "2026-12-22T23:15:26.179Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-c7153f2c7f43e9ec",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.080Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:11:53.082Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "fix_failed",
+            "attempt": 1,
+            "detail": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_ffbae36042d7926c\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, window\\.umami\\.track\ntool: grep, \\.catch\\(|\\.then\\(|await\ntool: grep, \\.catch\\s*\\(\ntool: grep, import.*log|from.*log\ntool: read_slice, src/lib/auth.ts\ntool: grep, const log =\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntirion: incomplete after 59s, 11 tool calls, 2 files, claude-haiku-4-5-20251001, 268,902 input and 5,339 output tokens, $0.09, session sess_ffbae36042d7926c\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n",
+            "why": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_ffbae36042d7926c\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, window\\.umami\\.track\ntool: grep, \\.catch\\(|\\.then\\(|await\ntool: grep, \\.catch\\s*\\(\ntool: grep, import.*log|from.*log\ntool: read_slice, src/lib/auth.ts\ntool: grep, const log =\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntirion: incomplete after 59s, 11 tool calls, 2 files, claude-haiku-4-5-20251001, 268,902 input and 5,339 output tokens, $0.09, session sess_ffbae36042d7926c\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-c7153f2c7f43e9ec",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.606Z"
+          },
+          {
+            "jobId": "job-c7153f2c7f43e9ec",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T23:11:53.067Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-6443a73b374e989b",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.098Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:14:39.716Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:16:56.464Z",
+            "from": "verifier",
+            "to": "publisher",
+            "kind": "verified",
+            "attempt": 1,
+            "commit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+            "detail": "public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)",
+            "why": "verified from a clean checkout; public tests not_run",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:19:50.558Z",
+            "from": "publisher",
+            "to": "reporter",
+            "kind": "pr_blocked",
+            "attempt": 1,
+            "commit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+            "detail": "public tests not_run; left as draft",
+            "why": "public tests not_run; left as draft",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-6443a73b374e989b",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.625Z"
+          },
+          {
+            "jobId": "job-6443a73b374e989b",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T23:14:39.701Z"
+          },
+          {
+            "jobId": "job-6443a73b374e989b",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T23:16:56.449Z"
+          },
+          {
+            "jobId": "job-6443a73b374e989b",
+            "stepId": "published",
+            "status": "succeeded",
+            "at": "2026-12-22T23:18:35.383Z"
+          },
+          {
+            "jobId": "job-6443a73b374e989b",
+            "stepId": "sonar-decision:initial-36-8029fa38920ea119c642ec71fa181f0847ae6fdb",
+            "status": "succeeded",
+            "at": "2026-12-22T23:19:47.587Z"
+          },
+          {
+            "jobId": "job-6443a73b374e989b",
+            "stepId": "outcome:initial-36-8029fa38920ea119c642ec71fa181f0847ae6fdb",
+            "status": "succeeded",
+            "at": "2026-12-22T23:19:50.542Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-23e4ce336a332608",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.116Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-22T23:18:23.584Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "fix_failed",
+            "attempt": 1,
+            "detail": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_2645413bf6c35bb5\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, window\\.umami\\.track\ntool: grep, onClick=\\{.*\\}\ntool: grep, onClick=\\{async\ntool: grep, \\.catch\\(\ntool: read_slice, src/lib/auth.ts\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, pnpm lint\ntool: read_slice, package.json\ntool: read_slice, package.json\ntool: apply_patch, .test-commit.sh\ntirion: incomplete after 49s, 12 tool calls, 4 files, claude-haiku-4-5-20251001, 266,797 input and 3,121 output tokens, $0.08, session sess_2645413bf6c35bb5\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n",
+            "why": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_2645413bf6c35bb5\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, window\\.umami\\.track\ntool: grep, onClick=\\{.*\\}\ntool: grep, onClick=\\{async\ntool: grep, \\.catch\\(\ntool: read_slice, src/lib/auth.ts\ntool: apply_patch, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: read_slice, src/app/(main)/console/[websiteId]/TestConsolePage.tsx\ntool: grep, pnpm lint\ntool: read_slice, package.json\ntool: read_slice, package.json\ntool: apply_patch, .test-commit.sh\ntirion: incomplete after 49s, 12 tool calls, 4 files, claude-haiku-4-5-20251001, 266,797 input and 3,121 output tokens, $0.08, session sess_2645413bf6c35bb5\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-23e4ce336a332608",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.644Z"
+          },
+          {
+            "jobId": "job-23e4ce336a332608",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-22T23:18:23.569Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-4eebc110a4e98183",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.133Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-4eebc110a4e98183",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.664Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-7b9710d59a49448c",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.151Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-7b9710d59a49448c",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.683Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-897bddca833f2cf8",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.169Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-897bddca833f2cf8",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.702Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-19ad632a34d88bc7",
+        "title": "Use `Math.trunc` instead of `~~`.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.187Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S7767 in src/components/metrics/MetricCard.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-19ad632a34d88bc7",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.721Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-3f2018dbff4645b2",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.206Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-3f2018dbff4645b2",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.741Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-5b882696788f79da",
+        "title": "Use `Math.trunc` instead of `~~`.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.224Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S7767 in src/app/(main)/websites/[websiteId]/(reports)/breakdown/Breakdown.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-5b882696788f79da",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.761Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-34ef1a3bc56d46f2",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.243Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-34ef1a3bc56d46f2",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.781Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-156d728a5f006ac1",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.261Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-156d728a5f006ac1",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.801Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-0d18ac0b7be7d8f1",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.279Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/UpdateNotice.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-0d18ac0b7be7d8f1",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.822Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-23dd12389f5058db",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.297Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-23dd12389f5058db",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.842Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-d7d17717b3cc5a32",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.317Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/logout/LogoutPage.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-d7d17717b3cc5a32",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.861Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-77c0d9e9701b01bb",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.336Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/components/hooks/useCountryNames.ts",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-77c0d9e9701b01bb",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.880Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-72ac033c8feb62f6",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.354Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/components/hooks/useLanguageNames.ts",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-72ac033c8feb62f6",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.900Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-2fc35991fce1d7bc",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.373Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/components/hooks/useLocale.ts",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-2fc35991fce1d7bc",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.920Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-9bb6a65eeb94ade1",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.392Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/components/hooks/useLocale.ts",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-9bb6a65eeb94ade1",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.940Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-663fd0a1cc2e99e4",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.410Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/components/input/LanguageMenu.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-663fd0a1cc2e99e4",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.959Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-b61e684c495d83b2",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-22T22:51:21.429Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/components/modals/TwoFactorSetupModal.tsx",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-b61e684c495d83b2",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-22T22:51:20.979Z"
+          }
+        ]
+      }
+    ],
+    "prs": [
+      {
+        "pr": 34,
+        "commit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+        "sonar": "passed",
+        "state": "pr_blocked",
+        "reason": "public tests not_run; left as draft",
+        "publicTests": {
+          "outcome": "not_run",
+          "reason": "no public test files selected"
+        },
+        "additiveTests": {
+          "outcome": "not_run",
+          "reason": "no additive tests to run"
+        },
+        "history": [
+          {
+            "commit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+            "sequence": 1,
+            "at": "2026-12-22T23:12:00.308Z",
+            "sonar": "passed",
+            "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+          }
+        ],
+        "outcomes": [
+          {
+            "at": "2026-12-22T23:12:04.310Z",
+            "commit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+            "kind": "pr_blocked",
+            "outcomeId": "initial-34-8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+            "reason": "public tests not_run; left as draft"
+          }
+        ]
+      },
+      {
+        "pr": 35,
+        "commit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+        "sonar": "passed",
+        "state": "pr_blocked",
+        "reason": "public tests not_run; left as draft",
+        "publicTests": {
+          "outcome": "not_run",
+          "reason": "no public test files selected"
+        },
+        "additiveTests": {
+          "outcome": "not_run",
+          "reason": "no additive tests to run"
+        },
+        "history": [
+          {
+            "commit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+            "sequence": 1,
+            "at": "2026-12-22T23:15:22.324Z",
+            "sonar": "passed",
+            "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+          }
+        ],
+        "outcomes": [
+          {
+            "at": "2026-12-22T23:15:26.193Z",
+            "commit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+            "kind": "pr_blocked",
+            "outcomeId": "initial-35-4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+            "reason": "public tests not_run; left as draft"
+          }
+        ]
+      },
+      {
+        "pr": 36,
+        "commit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+        "sonar": "passed",
+        "state": "pr_blocked",
+        "reason": "public tests not_run; left as draft",
+        "publicTests": {
+          "outcome": "not_run",
+          "reason": "no public test files selected"
+        },
+        "additiveTests": {
+          "outcome": "not_run",
+          "reason": "no additive tests to run"
+        },
+        "history": [
+          {
+            "commit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+            "sequence": 1,
+            "at": "2026-12-22T23:19:09.231Z",
+            "sonar": "pending",
+            "reason": "Sonar returned no PR candidate analysis graph (status NONE); PR candidate kept in draft state."
+          },
+          {
+            "commit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+            "sequence": 2,
+            "at": "2026-12-22T23:19:46.629Z",
+            "sonar": "passed",
+            "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+          }
+        ],
+        "outcomes": [
+          {
+            "at": "2026-12-22T23:19:50.558Z",
+            "commit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+            "kind": "pr_blocked",
+            "outcomeId": "initial-36-8029fa38920ea119c642ec71fa181f0847ae6fdb",
+            "reason": "public tests not_run; left as draft"
+          }
+        ]
+      }
+    ],
+    "time": {
+      "repairMs": 1060155,
+      "driftMs": 107211,
+      "flakyMs": 349985,
+      "idleMs": 134524
+    },
+    "watcher": {
+      "scansQueued": 5,
+      "totalScoutScans": 6,
+      "sonarRechecks": 0,
+      "publisherSonarChecks": 4,
+      "flakyDiagnosesQueued": 0,
+      "driftAlarms": 0,
+      "flakyRounds": 9,
+      "flakyTrials": 45,
+      "driftAlarmPrCount": 0,
+      "drift": {
+        "initialUpstreamHead": "e7b57392d6db5d00dd5f7740200534ab929fb011",
+        "backlogSteps": 11,
+        "arrivedSteps": 0,
+        "fetches": 5,
+        "fetchFailures": 0,
+        "lastFetchAt": "2026-12-22T23:16:57.575Z",
+        "lastError": null
+      }
+    },
+    "pauses": [],
+    "budget": {
+      "capUsd": 1.5,
+      "committedUsd": 0.954779,
+      "unsettled": 1
+    },
+    "repairWindow": {
+      "startedAt": "2026-12-22T22:52:17.779Z",
+      "endedAt": "2026-12-22T23:18:23.553Z",
+      "durationMs": 1565774
+    },
+    "recoveries": {
+      "totalCount": 2,
+      "controllerRestartCount": 2,
+      "crashRecoveryCount": 0,
+      "explainedRestartCount": 2,
+      "summaryLine": "2 automated controller restart(s); what was interrupted is recorded for 2.",
+      "events": [
+        {
+          "runId": "crew-20261222225100732",
+          "stateLabel": "nightwatch-rehearsal-3",
+          "kind": "controller_restart",
+          "reason": "Controller restart #2 (taskkill PID 5860): cut off fixer step \"fix_job\", which was started again after the restart; work in flight finished after the restart (mailbox:d-c039d5d2bd36de3152d37e73).",
+          "timestamp": "2026-12-22T23:01:09.818Z"
+        },
+        {
+          "runId": "crew-20261222225100732",
+          "stateLabel": "nightwatch-rehearsal-3",
+          "kind": "controller_restart",
+          "reason": "Controller restart #1 (taskkill PID 15444): cut off fixer step \"fix_job\", which was started again after the restart; work in flight finished after the restart (mailbox:d-482bee69b4f867177eaac686).",
+          "timestamp": "2026-12-22T22:54:32.674Z"
+        }
+      ]
+    }
+  }
+}

@@ -5,10 +5,13 @@ import {
   interruptibleSleep,
 } from './rate-limit.js';
 import type { SonarGateResult } from './types.js';
+import type { SonarSettings } from './sonar-settings.js';
 
 export interface SonarGateOptions {
   /** Controller-only Sonar host URL (e.g. https://sonarcloud.io or self-hosted SonarQube). */
   readonly hostUrl?: string;
+  /** Already resolved by the controller. */
+  readonly settings?: SonarSettings;
   /** Controller-only Sonar project key. */
   readonly projectKey?: string;
   /**
@@ -63,10 +66,60 @@ interface SonarQualityGateResponse {
   readonly commitSha?: string;
 }
 
+function prGateUrl(hostUrl: string, projectKey: string, pr: string): string {
+  const url = new URL(`${hostUrl}/api/qualitygates/project_status`);
+  url.searchParams.set('projectKey', projectKey);
+  url.searchParams.set('pullRequest', pr);
+  return url.toString();
+}
+
+async function readPrGate(host: string, project: string, pr: string, get: (url: string) => Promise<Response>): Promise<SonarQualityGateResponse> {
+  const response = await get(prGateUrl(host, project, pr));
+  if (!response.ok) throw new Error(`Sonar PR gate returned HTTP ${response.status}`);
+  const body = (await response.json()) as SonarQualityGateResponse | null;
+  if (!['OK', 'ERROR', 'WARN', 'NONE'].includes(body?.projectStatus?.status ?? '')) {
+    throw new Error('invalid Sonar PR gate response: expected projectStatus.status');
+  }
+  return body!;
+}
+
+/** Prove access with an actual PR gate read, not a branch endpoint or an HTTP 404. */
+export async function probeSonarPrGate(settings: SonarSettings, options: {
+  readonly pullRequestKey?: string;
+  readonly fetchImpl?: typeof fetch;
+} = {}): Promise<string> {
+  const { sonarHostUrl: host, sonarProjectKey: project, sonarToken: token } = settings;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const signal = AbortSignal.timeout(10_000);
+  const get = async (url: string) => {
+    const response = await (options.fetchImpl ?? fetch)(url, { method: 'GET', headers, signal });
+    if (!response.ok) throw new Error(`Sonar PR API returned HTTP ${response.status}`);
+    return response;
+  };
+  let pr = options.pullRequestKey;
+  try {
+    if (!pr) {
+      const url = new URL(`${host}/api/project_pull_requests/list`);
+      url.searchParams.set('project', project);
+      const body = (await (await get(url.toString())).json()) as SonarPrListResponse;
+      const rows = body?.pullRequests;
+      if (!Array.isArray(rows)) throw new Error('invalid Sonar PR list response');
+      const known = rows.find((row) => row?.key && (row.analysisDate || row.commit?.sha || (row.status?.qualityGateStatus && row.status.qualityGateStatus !== 'NONE')));
+      pr = String(known?.key ?? rows.find((row) => row?.key)?.key ?? '');
+      if (!pr) throw new Error('no PR available to probe; supply --sonar-pr for an existing PR');
+    }
+    await readPrGate(host, project, pr, get);
+    return pr;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(redactSecrets(token ? message.replaceAll(token, '[redacted]') : message));
+  }
+}
+
 function shouldRetryAttempt(result: SonarGateResult): boolean {
-  // Retry only when analysis is still pending — no gate status yet, NONE, or SHA not bound
   return (
-    !result.commitBound ||
+    result.status === 'not_checked' || !result.commitBound ||
     !result.qualityGateStatus ||
     result.qualityGateStatus === 'NONE'
   );
@@ -157,33 +210,8 @@ async function executeOnceAttempt(params: {
     }
 
     // ── Step 2: /api/qualitygates/project_status (required) ──
-    const gateUrl = new URL('/api/qualitygates/project_status', hostUrl);
-    gateUrl.searchParams.set('projectKey', projectKey);
-    gateUrl.searchParams.set('pullRequest', pullRequestKey);
-
-    const gateResp = await rateLimitedGet(gateUrl.toString(), baseHeaders);
-
-    if (!gateResp.ok) {
-      return {
-        status: 'unavailable',
-        graphAvailable: false,
-        commitBound: false,
-        expectedHeadCommit,
-        analyzedCommitSha: null,
-        hostUrl,
-        projectKey,
-        pullRequestKey,
-        qualityGateStatus: null,
-        newIssuesCount: null,
-        analysisDate: prAnalysisDate,
-        reason: `Sonar PR candidate analysis graph unavailable (HTTP ${gateResp.status}); PR candidate kept in draft state.`,
-        recommendedPrState: 'draft',
-        checkedAt,
-      };
-    }
-
-    const body = (await gateResp.json()) as SonarQualityGateResponse;
-    const gateStatus = body.projectStatus?.status ?? null;
+    const body = await readPrGate(hostUrl, projectKey, pullRequestKey, (url) => rateLimitedGet(url, baseHeaders));
+    const gateStatus = body.projectStatus!.status!;
     const fallbackSha = body.revision?.trim() || body.commitSha?.trim() || null;
 
     // ── Step 3: Derive effective values ──
@@ -318,9 +346,10 @@ async function executeOnceAttempt(params: {
       checkedAt,
     };
   } catch (err) {
-    const safeMsg = redactSecrets(err instanceof Error ? err.message : String(err));
+    const message = err instanceof Error ? err.message : String(err);
+    const safeMsg = redactSecrets(token ? message.replaceAll(token, '[redacted]') : message);
     return {
-      status: 'unavailable',
+      status: 'not_checked',
       graphAvailable: false,
       commitBound: false,
       expectedHeadCommit,
@@ -342,9 +371,8 @@ async function executeOnceAttempt(params: {
  * Evaluates Sonar PR candidate analysis graph using controller-only credentials.
  *
  * Fail-closed rule:
- * - Whenever Sonar is unconfigured, unreachable, lacks a PR candidate analysis graph,
- *   or fails authentication/network, status is `unavailable` (`graphAvailable: false`)
- *   and `recommendedPrState` stays `draft`.
+ * - If the gate cannot be read, status is `not_checked`; a valid response without usable analysis
+ *   is `unavailable`. Both keep the candidate in draft.
  * - Only an explicit `OK` quality gate from an available PR analysis graph yields `ready`.
  * - token is OPTIONAL: public SonarCloud projects work without authentication.
  */
@@ -352,13 +380,13 @@ export async function evaluateSonarPrCandidateGate(
   options: SonarGateOptions = {},
 ): Promise<SonarGateResult> {
   const checkedAt = new Date().toISOString();
-  const hostUrl = options.hostUrl?.trim() || process.env['SONAR_HOST_URL']?.trim() || null;
-  const projectKey = options.projectKey?.trim() || process.env['SONAR_PROJECT_KEY']?.trim() || null;
-  // token is optional — omit for public SonarCloud projects
-  const token = options.token?.trim() || process.env['SONAR_TOKEN']?.trim() || null;
+  const { settings } = options;
+  const hostUrl = settings ? settings.sonarHostUrl : options.hostUrl?.trim() || process.env['SONAR_HOST_URL']?.trim() || null;
+  const projectKey = settings ? settings.sonarProjectKey : options.projectKey?.trim() || process.env['SONAR_PROJECT_KEY']?.trim() || null;
+  const token = settings ? settings.sonarToken ?? null : options.token?.trim() || process.env['SONAR_TOKEN']?.trim() || null;
   const pullRequestKey = options.pullRequestKey?.trim() || null;
   const expectedHeadCommit = options.expectedHeadCommit?.trim() || null;
-  const pollAttempts = options.pollAttempts ?? 1;
+  const pollAttempts = Math.max(1, options.pollAttempts ?? 1);
   const pollIntervalMs = options.pollIntervalMs ?? 5000;
   const timeoutMs = options.timeoutMs ?? 8000;
 
@@ -368,7 +396,7 @@ export async function evaluateSonarPrCandidateGate(
     if (!hostUrl) missing.push('SONAR_HOST_URL');
     if (!projectKey) missing.push('SONAR_PROJECT_KEY');
     return {
-      status: 'unavailable',
+      status: 'not_checked',
       graphAvailable: false,
       commitBound: false,
       expectedHeadCommit,
@@ -387,7 +415,7 @@ export async function evaluateSonarPrCandidateGate(
 
   if (!pullRequestKey) {
     return {
-      status: 'unavailable',
+      status: 'not_checked',
       graphAvailable: false,
       commitBound: false,
       expectedHeadCommit,
@@ -412,7 +440,7 @@ export async function evaluateSonarPrCandidateGate(
     const waited = await interruptibleSleep(initialDelayMs, { signal: options.signal });
     if (!waited.completed) {
       return {
-        status: 'unavailable',
+        status: 'not_checked',
         graphAvailable: false,
         commitBound: false,
         expectedHeadCommit,
@@ -457,7 +485,7 @@ export async function evaluateSonarPrCandidateGate(
       isMockFetch,
     });
 
-    // Only retry when analysis is still pending and more attempts remain
+    // Retry an unreadable gate or incomplete analysis while more attempts remain.
     if (attempt < pollAttempts - 1 && shouldRetryAttempt(lastResult) && !options.signal?.aborted) {
       continue;
     }

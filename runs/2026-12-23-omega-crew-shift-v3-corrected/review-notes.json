@@ -1,0 +1,9 @@
+[
+  {
+    "pr": 50,
+    "verdict": "do_not_approve",
+    "note": "The patch makes tracking calls that used to run together wait for each other. If one is rejected, the later events are never sent. SonarQube still passed it.",
+    "reviewer": "a Claude Code audit",
+    "reviewedAt": "2026-12-23"
+  }
+]

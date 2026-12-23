@@ -229,7 +229,7 @@ function localOnlyFetch(calls: string[]): DriftFetchFn {
     calls.push(p.url);
     // Every url used in these tests is a local path; reaching a network url is a test failure.
     expect(fs.existsSync(p.url)).toBe(true);
-    gitFetch(p);
+    return gitFetch(p);
   };
 }
 

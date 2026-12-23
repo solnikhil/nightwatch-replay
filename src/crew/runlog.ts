@@ -66,6 +66,20 @@ export class RunLog {
     return entry;
   }
 
+  async measure<T>(role: string, jobId: string, detail: string, work: (report: (result: string) => void) => Promise<T>): Promise<T> {
+    const start = this.now().getTime();
+    let summary = 'completed';
+    this.write(role, jobId, 'step_start', detail);
+    try {
+      return await work((result) => { summary = result; });
+    } catch (error) {
+      summary = `failed: ${error instanceof Error ? error.message : String(error)}`;
+      throw error;
+    } finally {
+      this.write(role, jobId, 'step_end', `${detail} (${Math.max(0, this.now().getTime() - start)} ms): ${summary}`);
+    }
+  }
+
   /** Writes a heartbeat line when five minutes passed since the last line. Returns true if it wrote one. */
   heartbeatIfDue(detail = ''): boolean {
     if (this.now().getTime() - this.lastActivityMs < HEARTBEAT_INTERVAL_MS) return false;

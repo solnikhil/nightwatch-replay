@@ -1,0 +1,3123 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-23T13:56:22.891Z",
+  "shiftSummary": {
+    "isShift": true,
+    "shiftWindow": {
+      "startedAt": "2026-12-23T04:27:58.253Z",
+      "endedAt": "2026-12-23T10:57:58.601Z",
+      "durationMs": 23400348
+    },
+    "repairWindow": {
+      "startedAt": "2026-12-23T04:29:24.981Z",
+      "endedAt": "2026-12-23T05:09:12.186Z",
+      "durationMs": 2387205
+    },
+    "scout": {
+      "available": true,
+      "sourceLabel": "nightwatch-crew-20261223-v3/crew-scout",
+      "projectKey": "solnikhil_umami",
+      "branch": null,
+      "analyzedBranchSha": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "fetchedAt": "2026-12-23T04:28:02.634Z",
+      "totalOpenIssues": null,
+      "replayableIssues": 66,
+      "skippedIssues": 49,
+      "admittedJobs": 17,
+      "scoutScansCompleted": 26,
+      "skipReasonBreakdown": {
+        "already_covered_by_open_pr": 49
+      }
+    },
+    "counts": {
+      "attemptedRuns": 17,
+      "verifiedRuns": 4,
+      "failedOrIncompleteRuns": 13,
+      "verifiedCandidates": 4,
+      "behavioralReplayCandidates": 0,
+      "staticRecheckCandidates": 4,
+      "rerunStatisticsCandidates": 0,
+      "flakyDiagnosesCount": 1,
+      "readyForApproval": 0,
+      "needsReviewOrBlocked": 4,
+      "failureEventsCount": 9,
+      "humanApproved": 0,
+      "humanRejected": 0
+    },
+    "spend": {
+      "totalSettledUsd": 0.725891,
+      "totalReservedUsd": 4.55,
+      "activeUnsettledUsd": 0,
+      "totalCapUsd": 8,
+      "capSource": "override",
+      "reservationCount": 13,
+      "unsettledReservationCount": 0,
+      "attemptCount": 13
+    },
+    "recoveries": {
+      "totalCount": 2,
+      "crashRecoveryCount": 0,
+      "requeueCount": 0,
+      "controllerRestartCount": 2,
+      "explainedRestartCount": 2,
+      "proofMode": "automated_taskkill",
+      "proofPassed": true,
+      "events": [
+        {
+          "runId": "crew-20261223042758253",
+          "stateLabel": "nightwatch-crew-20261223-v3",
+          "kind": "controller_restart",
+          "reason": "Controller restart #2 (taskkill PID 21332): cut off watcher step \"Drift check at 68e2b620c51c\", which was started again after the restart.",
+          "timestamp": "2026-12-23T06:04:19.343Z"
+        },
+        {
+          "runId": "crew-20261223042758253",
+          "stateLabel": "nightwatch-crew-20261223-v3",
+          "kind": "controller_restart",
+          "reason": "Controller restart #1 (taskkill PID 23936): cut off scout step \"Scout tick (schedule)\", which was started again after the restart; work in flight finished after the restart (mailbox:d-a4f2b4ed42b20ec25982453b).",
+          "timestamp": "2026-12-23T05:00:09.931Z"
+        }
+      ]
+    },
+    "stateSources": [
+      "nightwatch-crew-20261223-v3"
+    ]
+  },
+  "decisionQueue": [
+    {
+      "candidateKey": "job-f23d246733095826",
+      "runId": "job-f23d246733095826",
+      "stateDir": "",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "priorityRank": 1,
+      "priorityBucket": "review_or_blocked",
+      "priorityReason": "Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).",
+      "evidenceKind": "static_recheck",
+      "workLane": null,
+      "isFixtureRepair": false,
+      "additiveTestProvenance": null,
+      "rerunStatistics": null,
+      "supersededByRunId": null,
+      "finding": {
+        "findingId": "sonar_bug_0a25eb04830adc326b881ade",
+        "ruleId": "typescript:S9383",
+        "source": "sonarcloud",
+        "file": "src/components/share/SimpleShareEditForm.tsx",
+        "line": 50,
+        "symbol": "SimpleShareEditForm.useEffect callback 0",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "severity": "medium",
+        "sonarIssueKey": "AaKZUsjuvgEq35w5fd6D",
+        "relatedIssueCount": 0,
+        "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUsjuvgEq35w5fd6D&open=AaKZUsjuvgEq35w5fd6D"
+      },
+      "minimization": {
+        "available": false,
+        "status": "not_applicable",
+        "notApplicableReason": null,
+        "probeMode": null,
+        "strategy": null,
+        "seedInput": null,
+        "minimalInput": null,
+        "boundaryNeighbor": null,
+        "evaluationsCount": null,
+        "pathConfirmed": null,
+        "pathLinesHit": [],
+        "baseObservedFailure": null
+      },
+      "replay": {
+        "available": true,
+        "replayId": "rpl_dd9597b6ac344a",
+        "executedAt": "2026-12-23T04:56:49.720Z",
+        "historyCount": 1,
+        "verdict": "fixed",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+        "baseEvidencePassed": false,
+        "baseExitCode": 1,
+        "baseDurationMs": 18932,
+        "headEvidencePassed": true,
+        "headExitCode": 0,
+        "headDurationMs": 18815
+      },
+      "publicTests": {
+        "available": true,
+        "passed": false,
+        "outcome": "not_run",
+        "testFiles": [],
+        "summaryExcerpt": "Not run: no public test files selected",
+        "parsedPassedCount": null,
+        "parsedFailedCount": null,
+        "protectedPreserved": true,
+        "preExistingCount": 251,
+        "additiveCount": 0
+      },
+      "sonarGate": {
+        "status": "passed",
+        "graphAvailable": true,
+        "commitBound": true,
+        "qualityGateStatus": "OK",
+        "newIssuesCount": 0,
+        "expectedHeadCommit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+        "analyzedCommitSha": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+        "pullRequestKey": "53",
+        "analysisDate": "2026-12-23T04:57:50+0000",
+        "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+      },
+      "receipt": {
+        "receiptId": "rcpt_5ff7084d33bad684",
+        "omegaProofReceiptId": "opr-89331ccd54760f97",
+        "verifierVersion": "nightwatch-replay/0.3.0",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+        "evidenceSha256": "68d78f92dc682c33d4f016f7715fa589c673c06a521ab94300b9df30a0dbedc8",
+        "patchSha256": "3da69dc90deaf561d7e7a6e216a378986865091822b44a4ef482ce1105dc0864",
+        "receiptDigest": "027d2d7c8b58b6335deaf12d75f6e6916f5fa862e1b5fe68f437ec72dc521eb2",
+        "issuedAt": "2026-12-23T04:56:49.894Z",
+        "digestValid": true,
+        "commitsPresent": null,
+        "valid": true,
+        "issues": [],
+        "headMatchesSonar": true
+      },
+      "diffSize": {
+        "available": false,
+        "filesChanged": null,
+        "insertions": null,
+        "deletions": null,
+        "totalChangedLines": null,
+        "diffStat": null
+      },
+      "pr": {
+        "available": true,
+        "idempotencyKey": "b4fd3d3446ffa7f52e35e8e872cd0b7cfc0b9680ccaef2d8a17811dc0ae438c6",
+        "publishMode": "github_draft_pr",
+        "prState": "draft",
+        "prNumber": 53,
+        "prUrl": "https://github.com/solnikhil/umami/pull/53",
+        "repoFullName": "solnikhil/umami",
+        "branchName": "nightwatch/job-f23d246733095826",
+        "headCommit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+        "reconciled": false
+      },
+      "spendUsd": 0.059162,
+      "attemptsUsed": 1,
+      "approvalEligibility": {
+        "canApprove": false,
+        "blockers": [
+          "Public tests were not run on candidate head (not evidence of a pass)."
+        ]
+      },
+      "latestDecision": null,
+      "decisionHistory": []
+    },
+    {
+      "candidateKey": "job-d7d17717b3cc5a32",
+      "runId": "job-d7d17717b3cc5a32",
+      "stateDir": "",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "priorityRank": 2,
+      "priorityBucket": "review_or_blocked",
+      "priorityReason": "Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).",
+      "evidenceKind": "static_recheck",
+      "workLane": null,
+      "isFixtureRepair": false,
+      "additiveTestProvenance": null,
+      "rerunStatistics": null,
+      "supersededByRunId": null,
+      "finding": {
+        "findingId": "sonar_bug_d3bae32f22f1df141a55ae32",
+        "ruleId": "typescript:S9383",
+        "source": "sonarcloud",
+        "file": "src/app/logout/LogoutPage.tsx",
+        "line": 26,
+        "symbol": "LogoutPage.useEffect callback 0",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "severity": "medium",
+        "sonarIssueKey": "AaKZUsmgvgEq35w5fd6i",
+        "relatedIssueCount": 0,
+        "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUsmgvgEq35w5fd6i&open=AaKZUsmgvgEq35w5fd6i"
+      },
+      "minimization": {
+        "available": false,
+        "status": "not_applicable",
+        "notApplicableReason": null,
+        "probeMode": null,
+        "strategy": null,
+        "seedInput": null,
+        "minimalInput": null,
+        "boundaryNeighbor": null,
+        "evaluationsCount": null,
+        "pathConfirmed": null,
+        "pathLinesHit": [],
+        "baseObservedFailure": null
+      },
+      "replay": {
+        "available": true,
+        "replayId": "rpl_61432a37ea3b45",
+        "executedAt": "2026-12-23T04:48:19.254Z",
+        "historyCount": 1,
+        "verdict": "fixed",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+        "baseEvidencePassed": false,
+        "baseExitCode": 1,
+        "baseDurationMs": 18743,
+        "headEvidencePassed": true,
+        "headExitCode": 0,
+        "headDurationMs": 18472
+      },
+      "publicTests": {
+        "available": true,
+        "passed": false,
+        "outcome": "not_run",
+        "testFiles": [],
+        "summaryExcerpt": "Not run: no public test files selected",
+        "parsedPassedCount": null,
+        "parsedFailedCount": null,
+        "protectedPreserved": true,
+        "preExistingCount": 251,
+        "additiveCount": 0
+      },
+      "sonarGate": {
+        "status": "passed",
+        "graphAvailable": true,
+        "commitBound": true,
+        "qualityGateStatus": "OK",
+        "newIssuesCount": 0,
+        "expectedHeadCommit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+        "analyzedCommitSha": "2735294b344e09366bfd68c05a5678825bbd7b08",
+        "pullRequestKey": "52",
+        "analysisDate": "2026-12-23T04:50:07+0000",
+        "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+      },
+      "receipt": {
+        "receiptId": "rcpt_b20e71bd6b7b4198",
+        "omegaProofReceiptId": "opr-428c6c70bcf50ee2",
+        "verifierVersion": "nightwatch-replay/0.3.0",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+        "evidenceSha256": "8e6eeb873fa3d0a9dec42550217a6dda7ab367887716e8615e1a69271220695b",
+        "patchSha256": "99662fd01653bc3a9c9e76142221cb018b4202614c98277f59a220096b27ec9a",
+        "receiptDigest": "16367ac5ec12d633837ee41b56721e109726e95df1d827ba198cdeaf05b32c06",
+        "issuedAt": "2026-12-23T04:48:19.424Z",
+        "digestValid": true,
+        "commitsPresent": null,
+        "valid": true,
+        "issues": [],
+        "headMatchesSonar": true
+      },
+      "diffSize": {
+        "available": false,
+        "filesChanged": null,
+        "insertions": null,
+        "deletions": null,
+        "totalChangedLines": null,
+        "diffStat": null
+      },
+      "pr": {
+        "available": true,
+        "idempotencyKey": "a06ff57fe9b07c61a947a35d59f0ea67319c2f312f99b41e9af657e27487f0d8",
+        "publishMode": "github_draft_pr",
+        "prState": "draft",
+        "prNumber": 52,
+        "prUrl": "https://github.com/solnikhil/umami/pull/52",
+        "repoFullName": "solnikhil/umami",
+        "branchName": "nightwatch/job-d7d17717b3cc5a32",
+        "headCommit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+        "reconciled": false
+      },
+      "spendUsd": 0.069084,
+      "attemptsUsed": 1,
+      "approvalEligibility": {
+        "canApprove": false,
+        "blockers": [
+          "Public tests were not run on candidate head (not evidence of a pass)."
+        ]
+      },
+      "latestDecision": null,
+      "decisionHistory": []
+    },
+    {
+      "candidateKey": "job-23dd12389f5058db",
+      "runId": "job-23dd12389f5058db",
+      "stateDir": "",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "priorityRank": 3,
+      "priorityBucket": "review_or_blocked",
+      "priorityReason": "Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).",
+      "evidenceKind": "static_recheck",
+      "workLane": null,
+      "isFixtureRepair": false,
+      "additiveTestProvenance": null,
+      "rerunStatistics": null,
+      "supersededByRunId": null,
+      "finding": {
+        "findingId": "sonar_bug_5f429e03075170d9f484247a",
+        "ruleId": "typescript:S9383",
+        "source": "sonarcloud",
+        "file": "src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx",
+        "line": 60,
+        "symbol": "ShareEditForm.useEffect callback 0",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "severity": "medium",
+        "sonarIssueKey": "AaKZUslkvgEq35w5fd6J",
+        "relatedIssueCount": 0,
+        "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUslkvgEq35w5fd6J&open=AaKZUslkvgEq35w5fd6J"
+      },
+      "minimization": {
+        "available": false,
+        "status": "not_applicable",
+        "notApplicableReason": null,
+        "probeMode": null,
+        "strategy": null,
+        "seedInput": null,
+        "minimalInput": null,
+        "boundaryNeighbor": null,
+        "evaluationsCount": null,
+        "pathConfirmed": null,
+        "pathLinesHit": [],
+        "baseObservedFailure": null
+      },
+      "replay": {
+        "available": true,
+        "replayId": "rpl_b1441b3a2d1f43",
+        "executedAt": "2026-12-23T04:44:46.330Z",
+        "historyCount": 1,
+        "verdict": "fixed",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+        "baseEvidencePassed": false,
+        "baseExitCode": 1,
+        "baseDurationMs": 19015,
+        "headEvidencePassed": true,
+        "headExitCode": 0,
+        "headDurationMs": 19007
+      },
+      "publicTests": {
+        "available": true,
+        "passed": false,
+        "outcome": "not_run",
+        "testFiles": [],
+        "summaryExcerpt": "Not run: no public test files selected",
+        "parsedPassedCount": null,
+        "parsedFailedCount": null,
+        "protectedPreserved": true,
+        "preExistingCount": 251,
+        "additiveCount": 0
+      },
+      "sonarGate": {
+        "status": "passed",
+        "graphAvailable": true,
+        "commitBound": true,
+        "qualityGateStatus": "OK",
+        "newIssuesCount": 0,
+        "expectedHeadCommit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+        "analyzedCommitSha": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+        "pullRequestKey": "51",
+        "analysisDate": "2026-12-23T04:47:07+0000",
+        "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+      },
+      "receipt": {
+        "receiptId": "rcpt_8679d1144a77ebfb",
+        "omegaProofReceiptId": "opr-23024ec4291279c6",
+        "verifierVersion": "nightwatch-replay/0.3.0",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+        "evidenceSha256": "39d21477eb97cce6e3eafa0b43cb22befb9f9054fa68721185c50caf8bb185ed",
+        "patchSha256": "486c35f27752d450f08478c26eed32b3ad252bddd4695ca15286ab5db79c336e",
+        "receiptDigest": "5b76979459714f918239c214d4060620614a3eb2249325c2d311fda3d66dbcde",
+        "issuedAt": "2026-12-23T04:44:46.505Z",
+        "digestValid": true,
+        "commitsPresent": null,
+        "valid": true,
+        "issues": [],
+        "headMatchesSonar": true
+      },
+      "diffSize": {
+        "available": false,
+        "filesChanged": null,
+        "insertions": null,
+        "deletions": null,
+        "totalChangedLines": null,
+        "diffStat": null
+      },
+      "pr": {
+        "available": true,
+        "idempotencyKey": "4a6e194381237cee81f56ba59967d9cf3e9ea7cbcfc0c5275937af33d160458e",
+        "publishMode": "github_draft_pr",
+        "prState": "draft",
+        "prNumber": 51,
+        "prUrl": "https://github.com/solnikhil/umami/pull/51",
+        "repoFullName": "solnikhil/umami",
+        "branchName": "nightwatch/job-23dd12389f5058db",
+        "headCommit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+        "reconciled": false
+      },
+      "spendUsd": 0.072213,
+      "attemptsUsed": 1,
+      "approvalEligibility": {
+        "canApprove": false,
+        "blockers": [
+          "Public tests were not run on candidate head (not evidence of a pass)."
+        ]
+      },
+      "latestDecision": null,
+      "decisionHistory": []
+    },
+    {
+      "candidateKey": "job-23e4ce336a332608",
+      "runId": "job-23e4ce336a332608",
+      "stateDir": "",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "priorityRank": 4,
+      "priorityBucket": "review_or_blocked",
+      "priorityReason": "Blocked: static re-check only; public tests not run on candidate head (Sonar PR gate passed, 0 new issues; stays draft).",
+      "evidenceKind": "static_recheck",
+      "workLane": null,
+      "isFixtureRepair": false,
+      "additiveTestProvenance": null,
+      "rerunStatistics": null,
+      "supersededByRunId": null,
+      "finding": {
+        "findingId": "sonar_bug_554eac8f1fb2f224d5ed208f",
+        "ruleId": "typescript:S9383",
+        "source": "sonarcloud",
+        "file": "src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+        "line": 48,
+        "symbol": "TestConsolePage.handleRunRevenue",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "severity": "medium",
+        "sonarIssueKey": "AaKZUsmUvgEq35w5fd6Q",
+        "relatedIssueCount": 0,
+        "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUsmUvgEq35w5fd6Q&open=AaKZUsmUvgEq35w5fd6Q"
+      },
+      "minimization": {
+        "available": false,
+        "status": "not_applicable",
+        "notApplicableReason": null,
+        "probeMode": null,
+        "strategy": null,
+        "seedInput": null,
+        "minimalInput": null,
+        "boundaryNeighbor": null,
+        "evaluationsCount": null,
+        "pathConfirmed": null,
+        "pathLinesHit": [],
+        "baseObservedFailure": null
+      },
+      "replay": {
+        "available": true,
+        "replayId": "rpl_80933e5b24954d",
+        "executedAt": "2026-12-23T04:36:43.353Z",
+        "historyCount": 1,
+        "verdict": "fixed",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+        "baseEvidencePassed": false,
+        "baseExitCode": 1,
+        "baseDurationMs": 19089,
+        "headEvidencePassed": true,
+        "headExitCode": 0,
+        "headDurationMs": 19122
+      },
+      "publicTests": {
+        "available": true,
+        "passed": false,
+        "outcome": "not_run",
+        "testFiles": [],
+        "summaryExcerpt": "Not run: no public test files selected",
+        "parsedPassedCount": null,
+        "parsedFailedCount": null,
+        "protectedPreserved": true,
+        "preExistingCount": 251,
+        "additiveCount": 0
+      },
+      "sonarGate": {
+        "status": "passed",
+        "graphAvailable": true,
+        "commitBound": true,
+        "qualityGateStatus": "OK",
+        "newIssuesCount": 0,
+        "expectedHeadCommit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+        "analyzedCommitSha": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+        "pullRequestKey": "50",
+        "analysisDate": "2026-12-23T04:37:44+0000",
+        "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+      },
+      "receipt": {
+        "receiptId": "rcpt_752e6391afc0bb11",
+        "omegaProofReceiptId": "opr-3b58284278db6aa4",
+        "verifierVersion": "nightwatch-replay/0.3.0",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+        "evidenceSha256": "0c61d2faa623ec761037f3d8d3e37ff65083f4f3a498680a3083408de4109f0e",
+        "patchSha256": "604e550c954ed69d57481c46b71aa64f1b89aae42cc6be415c50b250a4692656",
+        "receiptDigest": "44dfe3e2f28f1579fd94bc8ca51b9adce4b19dc2a8f637c15d6bc828ef7a6023",
+        "issuedAt": "2026-12-23T04:36:43.542Z",
+        "digestValid": true,
+        "commitsPresent": null,
+        "valid": true,
+        "issues": [],
+        "headMatchesSonar": true
+      },
+      "diffSize": {
+        "available": false,
+        "filesChanged": null,
+        "insertions": null,
+        "deletions": null,
+        "totalChangedLines": null,
+        "diffStat": null
+      },
+      "pr": {
+        "available": true,
+        "idempotencyKey": "bf5edffde2b5c76ba659ef46696bdcdee6705821a50018a7bb0866fef5664270",
+        "publishMode": "github_draft_pr",
+        "prState": "draft",
+        "prNumber": 50,
+        "prUrl": "https://github.com/solnikhil/umami/pull/50",
+        "repoFullName": "solnikhil/umami",
+        "branchName": "nightwatch/job-23e4ce336a332608",
+        "headCommit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+        "reconciled": false
+      },
+      "spendUsd": 0.076087,
+      "attemptsUsed": 1,
+      "approvalEligibility": {
+        "canApprove": false,
+        "blockers": [
+          "Public tests were not run on candidate head (not evidence of a pass)."
+        ]
+      },
+      "latestDecision": null,
+      "decisionHistory": []
+    }
+  ],
+  "flakyDiagnoses": [
+    {
+      "diagnosisId": "flaky-suite:[\"src/tracker/index.test.ts\",\"71b7be542490e6b7b342e4cf6873af592fbc1833\"]",
+      "runId": "crew-20261223042758253",
+      "suiteFile": "src/tracker/index.test.ts",
+      "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "classification": "flaky",
+      "rootCauseLocation": "existing_test_file",
+      "repairEligible": false,
+      "diagnosisOnly": true,
+      "evidenceKind": "rerun_statistics",
+      "rerunStatistics": {
+        "evidenceKind": "rerun_statistics",
+        "suiteFile": "src/tracker/index.test.ts",
+        "timezone": "Asia/Kolkata",
+        "baseRuns": 45,
+        "baseFailures": 2,
+        "baseFlakeRate": 0.044444444444444446,
+        "baseWilsonCi95": [
+          0.0123,
+          0.1483
+        ],
+        "candidateRuns": 0,
+        "candidateFailures": 0,
+        "candidateFlakeRate": null,
+        "confidenceLevel": 0.95,
+        "zeroFailureUpperBound95": null,
+        "pValueUnderBaseRate": null,
+        "confidenceReduction": null,
+        "diagnosisOnly": true,
+        "diagnosis": {
+          "suiteFile": "src/tracker/index.test.ts",
+          "classification": "flaky",
+          "rootCauseLocation": "existing_test_file",
+          "repairEligible": false,
+          "targetSourceFiles": [
+            "src/tracker/index.ts"
+          ],
+          "failingAssertions": [
+            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times"
+          ],
+          "sharedStateSignals": [
+            "addEventListener_without_matching_remove",
+            "window_global_mutation",
+            "document_defineProperty",
+            "vi_resetModules_shared_dom",
+            "location_hash_or_history_mutation",
+            "shared_listener_leak_comment"
+          ],
+          "timerSignals": [
+            "setTimeout_usage",
+            "vi_waitFor_polling",
+            "vi_useFakeTimers",
+            "wall_clock_Date_or_performance"
+          ],
+          "orderDependenceChecked": true,
+          "orderDependenceObserved": true,
+          "orderDependenceDetail": "Tested 2 shuffle seed(s) [101, 202]: 1/2 failed (seed=101:PASS, seed=202:FAIL).",
+          "environmentDependenceDetail": "Passed under all checked TZ variants (UTC, America/New_York).",
+          "summary": "Flakiness in src/tracker/index.test.ts (2/45 failed under TZ=Asia/Kolkata; order-dependent under shuffle) originates in the existing test file's shared jsdom state, accumulated listeners across vi.resetModules() re-imports, and short setTimeout races. Per Nightwatch policy, existing test files are never edited -> diagnosis-only for human review.",
+          "recommendedAction": "diagnosis_only_human_review",
+          "diagnosedAt": "2026-12-23T07:11:02.907Z"
+        },
+        "statisticalRule": {
+          "ruleName": "min_2_fail_2_pass_wilson_95",
+          "description": "Classified flaky iff failedRuns >= 2 and passedRuns >= 2 out of N isolated runs in the same timezone (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).",
+          "minFailures": 2,
+          "minPasses": 2,
+          "confidenceLevel": 0.95
+        }
+      },
+      "diagnosisMarkdownPath": null,
+      "createdAt": "2026-12-23T07:11:02.907Z"
+    }
+  ],
+  "rejectedAttempts": [
+    {
+      "id": "nightwatch-crew-20261223-v3:job-a573857f83d015c5:replay-rpl_8ef90b4ca00646",
+      "runId": "job-a573857f83d015c5",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "findingId": "sonar_typescript_s7773__src_lib_prisma_ts__getsessionp",
+      "attemptIndex": null,
+      "category": "setup_blocked",
+      "categoryLabel": "Blocked by Test Setup",
+      "status": "not_reproduced_on_base",
+      "rootCause": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix.",
+      "costUsd": null,
+      "timestamp": "2026-12-23T05:09:12.186Z",
+      "tirionSessionId": null,
+      "modelSteps": null,
+      "worktreeHead": "f1d9314c4d4816b2111bd3eb9f6ec4a2ae45053d"
+    },
+    {
+      "id": "nightwatch-crew-20261223-v3:job-8aba11e391a70ae4:replay-rpl_cbbf1e4d91494e",
+      "runId": "job-8aba11e391a70ae4",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "findingId": "sonar_typescript_s7773__src_lib_prisma_ts__geteventpro",
+      "attemptIndex": null,
+      "category": "setup_blocked",
+      "categoryLabel": "Blocked by Test Setup",
+      "status": "not_reproduced_on_base",
+      "rootCause": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix.",
+      "costUsd": null,
+      "timestamp": "2026-12-23T05:07:16.946Z",
+      "tirionSessionId": null,
+      "modelSteps": null,
+      "worktreeHead": "1b3a568de68612d2ae15970dc88a7c7b8c1c95dc"
+    },
+    {
+      "id": "nightwatch-crew-20261223-v3:job-9f05d556d312b19c:replay-rpl_68f7f2a232bb4f",
+      "runId": "job-9f05d556d312b19c",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "findingId": "sonar_typescript_s7773__src_lib_prisma_ts__getproperty",
+      "attemptIndex": null,
+      "category": "setup_blocked",
+      "categoryLabel": "Blocked by Test Setup",
+      "status": "not_reproduced_on_base",
+      "rootCause": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix.",
+      "costUsd": null,
+      "timestamp": "2026-12-23T05:05:21.916Z",
+      "tirionSessionId": null,
+      "modelSteps": null,
+      "worktreeHead": "83bfd524f072e525d1369c05e4869a139b533452"
+    },
+    {
+      "id": "nightwatch-crew-20261223-v3:job-3cd63d5fed05d3f3:replay-rpl_a97787c0bea04e",
+      "runId": "job-3cd63d5fed05d3f3",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "findingId": "sonar_typescript_s8786__src_lib_prisma_ts__parsefilter",
+      "attemptIndex": null,
+      "category": "setup_blocked",
+      "categoryLabel": "Blocked by Test Setup",
+      "status": "not_reproduced_on_base",
+      "rootCause": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix.",
+      "costUsd": null,
+      "timestamp": "2026-12-23T05:03:25.834Z",
+      "tirionSessionId": null,
+      "modelSteps": null,
+      "worktreeHead": "59bb9998dd210b6b76ac54b4991b0ff406a0ab16"
+    },
+    {
+      "id": "nightwatch-crew-20261223-v3:job-94e366c8c08661e1-a1:attempt-1",
+      "runId": "job-94e366c8c08661e1-a1",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "findingId": "sonar_bug_1b1fe4af385890d0f738e850",
+      "attemptIndex": 1,
+      "category": "other_failure",
+      "categoryLabel": "Repair Attempt Failed",
+      "status": "failed",
+      "rootCause": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_1b1fe4af385890d0f738e850\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/components/metrics/ListTable.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"no unambiguous repair of the flagged expression in its enclosing function\"}]}",
+      "costUsd": 0.040227,
+      "timestamp": "2026-12-23T04:59:07.050Z",
+      "tirionSessionId": "sess_7ac51ebca3f0d965",
+      "modelSteps": 5,
+      "worktreeHead": null
+    },
+    {
+      "id": "nightwatch-crew-20261223-v3:job-663fd0a1cc2e99e4-a1:attempt-1",
+      "runId": "job-663fd0a1cc2e99e4-a1",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "findingId": "sonar_bug_da113befc7af494b412c974c",
+      "attemptIndex": 1,
+      "category": "step_limit",
+      "categoryLabel": "Tirion Step Limit",
+      "status": "failed",
+      "rootCause": "ents/input/LanguageMenu.tsx\ntool: grep, useLocale\ntool: read_slice, src/components/hooks/useLocale.ts\ntool: grep, saveLocale\\(\ntool: read_slice, src/app/(main)/settings/preferences/LanguageSetting.tsx\ntool: grep, \\.catch\\(|\\.then\\(\ntool: grep, async.*handleSelect|handleSelect.*async\ntool: grep, onAction.*=>.*\\.catch|onPress.*=>.*\\.catch\ntool: grep, \\.catch\\(\ntool: apply_patch\ntool: apply_patch, failed: key must be a string at line 1 column 402\ntool: apply_patch, src/components/input/LanguageMenu.tsx\ntool: apply_patch, src/components/input/LanguageMenu.tsx\ntool: shell, git add src/components/input/LanguageMenu.tsx && git commit -m 'Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect' && git status --short\ntool: shell, git add src/components/input/LanguageMenu.tsx && git commit -m 'Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect' && git status --short, denied: `shell` is denied for this run by the `--deny-tool` / `denyTools` pattern \"shell*\". Run restrictions are fixed before the run starts and cannot be widened from inside it: use the tools you have, or report what is blocked and why it is needed.\ntirion: incomplete after 50s, 13 tool calls, 2 incomplete, 3 files, claude-haiku-4-5-20251001, 219,526 input and 3,187 output tokens, $0.07, session sess_60523092f314dcdc\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again",
+      "costUsd": 0.071011,
+      "timestamp": "2026-12-23T04:53:45.220Z",
+      "tirionSessionId": "sess_60523092f314dcdc",
+      "modelSteps": 12,
+      "worktreeHead": null
+    },
+    {
+      "id": "nightwatch-crew-20261223-v3:job-0d18ac0b7be7d8f1-a1:attempt-1",
+      "runId": "job-0d18ac0b7be7d8f1-a1",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "findingId": "sonar_bug_d840393d7a6801ab8d9786b2",
+      "attemptIndex": 1,
+      "category": "step_limit",
+      "categoryLabel": "Tirion Step Limit",
+      "status": "failed",
+      "rootCause": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_2db3210ad1fee855\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: grep, checkVersion\ntool: read_slice, src/store/version.ts\ntool: grep, useEffect.*async|useEffect.*await\ntool: grep, \\(\\s*async\\s*\\(\\)\ntool: grep, \\.catch\\(|\\.then\\(.*=>|await.*\\|try\ntool: apply_patch, src/app/(main)/UpdateNotice.tsx\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: grep, pnpm.*typecheck|typescript\ntool: read_slice, package.json\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: apply_patch\ntool: apply_patch, failed: expected `:` at line 1 column 47\ntirion: incomplete after 53s, 12 tool calls, 1 failed, 3 files, claude-haiku-4-5-20251001, 226,961 input and 3,637 output tokens, $0.07, session sess_2db3210ad1fee855\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn · invalid apply_patch arguments, run it again",
+      "costUsd": 0.067221,
+      "timestamp": "2026-12-23T04:39:05.137Z",
+      "tirionSessionId": "sess_2db3210ad1fee855",
+      "modelSteps": 12,
+      "worktreeHead": null
+    },
+    {
+      "id": "nightwatch-crew-20261223-v3:job-622409a15b43f04a-a1:attempt-1",
+      "runId": "job-622409a15b43f04a-a1",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "findingId": "sonar_bug_6ee5f9383bde0231d3b71a64",
+      "attemptIndex": 1,
+      "category": "other_failure",
+      "categoryLabel": "Repair Attempt Failed",
+      "status": "failed",
+      "rootCause": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_6ee5f9383bde0231d3b71a64\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/lib/react.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"no unambiguous repair of the flagged expression in its enclosing function\"}]}",
+      "costUsd": 0.042706,
+      "timestamp": "2026-12-23T04:33:29.977Z",
+      "tirionSessionId": "sess_dc717abfe45b43d9",
+      "modelSteps": 7,
+      "worktreeHead": null
+    },
+    {
+      "id": "nightwatch-crew-20261223-v3:job-54713353b98984fa-a1:attempt-1",
+      "runId": "job-54713353b98984fa-a1",
+      "stateLabel": "nightwatch-crew-20261223-v3",
+      "findingId": "sonar_bug_388819c7abae4096dc536bb6",
+      "attemptIndex": 1,
+      "category": "step_limit",
+      "categoryLabel": "Tirion Step Limit",
+      "status": "failed",
+      "rootCause": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_896b7d1bac7d8a25\ntool: read_slice, src/tracker/index.ts\ntool: grep, const send =\ntool: read_slice, src/tracker/index.ts\ntool: grep, send\\(\ntool: grep, flushPerformance\ntool: grep, \\.catch\\(\ntool: grep, \\.then\\(\ntool: read_slice, src/tracker/index.ts\ntool: grep, console\\.|error\\(\ntool: apply_patch, src/tracker/index.ts\ntool: grep, typescript:S9383\ntirion: incomplete after 1m 02s, 11 tool calls, 1 file, claude-haiku-4-5-20251001, 221,219 input and 4,583 output tokens, $0.07, session sess_896b7d1bac7d8a25\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again",
+      "costUsd": 0.071751,
+      "timestamp": "2026-12-23T04:30:39.767Z",
+      "tirionSessionId": "sess_896b7d1bac7d8a25",
+      "modelSteps": 12,
+      "worktreeHead": null
+    }
+  ],
+  "attention": {
+    "headline": "Good morning. Nothing is ready to merge, and here is why.",
+    "facts": "Ran for 6h 30m · 2 restarts · about $0.73 of a $8.00 limit spent on AI",
+    "items": [
+      {
+        "tone": "info",
+        "title": "4 repairs in the queue, 0 ready to approve",
+        "detail": "SonarQube passed 4 of 4 on the exact commit. No public test ran for 4 of 4, so those stay in draft."
+      },
+      {
+        "tone": "stop",
+        "title": "Do not approve PR #50",
+        "detail": "The patch makes tracking calls that used to run together wait for each other. If one is rejected, the later events are never sent. SonarQube still passed it. (Added after the shift by a Claude Code audit, 2026-12-23.)"
+      },
+      {
+        "tone": "look",
+        "title": "src/tracker/index.test.ts is flaky",
+        "detail": "Failures by timezone: UTC 11/105, Asia/Kolkata 10/105, America/New_York 14/105."
+      },
+      {
+        "tone": "look",
+        "title": "src/lib/date.test.ts fails every time in Asia/Kolkata",
+        "detail": "Failures by timezone: UTC 0/100, Asia/Kolkata 100/100, America/New_York 0/100. That is a repeatable timezone bug, not a flaky test."
+      },
+      {
+        "tone": "look",
+        "title": "4 paid repairs blocked by our own test setup",
+        "detail": "The public tests could not load a file that is missing from the clean checkout, on the original code as well. These patches were never judged."
+      },
+      {
+        "tone": "look",
+        "title": "8 earlier PRs no longer fit upstream",
+        "detail": "#14, #15, #16, #17, #22, #29, #32, #46 conflict with or were overtaken by newer Umami commits."
+      }
+    ]
+  },
+  "reviewNotes": [
+    {
+      "pr": 50,
+      "verdict": "do_not_approve",
+      "note": "The patch makes tracking calls that used to run together wait for each other. If one is rejected, the later events are never sent. SonarQube still passed it.",
+      "reviewer": "a Claude Code audit",
+      "reviewedAt": "2026-12-23"
+    }
+  ],
+  "drift": {
+    "needsHuman": [
+      {
+        "prId": "solnikhil/umami#17",
+        "headCommit": "bd1c650e87408d741f3b621696162792a8dca7b7",
+        "outcome": "conflict",
+        "description": "conflict (static recheck of frozen evidence, not a behavioral replay)",
+        "causedByUpstreamCommit": "e7b57392d6db5d00dd5f7740200534ab929fb011",
+        "conflictFiles": [
+          "src/lib/clickhouse.ts"
+        ],
+        "reason": "PR no longer merges into the upstream commit",
+        "method": null
+      },
+      {
+        "prId": "solnikhil/umami#16",
+        "headCommit": "546e9216848bb97a33ba3591a10043eb47264d2f",
+        "outcome": "conflict",
+        "description": "conflict (static recheck of frozen evidence, not a behavioral replay)",
+        "causedByUpstreamCommit": "e7b57392d6db5d00dd5f7740200534ab929fb011",
+        "conflictFiles": [
+          "src/lib/clickhouse.ts"
+        ],
+        "reason": "PR no longer merges into the upstream commit",
+        "method": null
+      },
+      {
+        "prId": "solnikhil/umami#15",
+        "headCommit": "8fc8dd3f0facf4581bc07d37a825005eb14eca84",
+        "outcome": "conflict",
+        "description": "conflict (static recheck of frozen evidence, not a behavioral replay)",
+        "causedByUpstreamCommit": "e7b57392d6db5d00dd5f7740200534ab929fb011",
+        "conflictFiles": [
+          "src/lib/clickhouse.ts"
+        ],
+        "reason": "PR no longer merges into the upstream commit",
+        "method": null
+      },
+      {
+        "prId": "solnikhil/umami#14",
+        "headCommit": "95164d1bd4a3de893e8324025122d1165f56020d",
+        "outcome": "conflict",
+        "description": "conflict (static recheck of frozen evidence, not a behavioral replay); carried forward from 8c4359192ef2, nothing was run for the latest step",
+        "causedByUpstreamCommit": "8c4359192ef2a90e529a9a290cc10ed679ff6c83",
+        "conflictFiles": [
+          "src/components/hooks/useFilters.ts"
+        ],
+        "reason": "PR no longer merges into the upstream commit",
+        "method": null
+      },
+      {
+        "prId": "solnikhil/umami#29",
+        "headCommit": "a2e64f3eb1d657e93192957d57fac5af6e583f32",
+        "outcome": "conflict",
+        "description": "conflict (static recheck of frozen evidence, not a behavioral replay); carried forward from 8fdb36b0c809, nothing was run for the latest step",
+        "causedByUpstreamCommit": "dce3cb71b18c3bd305caa1a5bd17ced84b98fdf9",
+        "conflictFiles": [
+          "src/queries/sql/revenue/getRevenueMetrics.ts"
+        ],
+        "reason": "PR no longer merges into the upstream commit",
+        "method": null
+      },
+      {
+        "prId": "solnikhil/umami#22",
+        "headCommit": "d68ed33aa32dd0b09447c0361e8e23865e2f4c58",
+        "outcome": "conflict",
+        "description": "conflict (static recheck of frozen evidence, not a behavioral replay); carried forward from e7b57392d6db, nothing was run for the latest step",
+        "causedByUpstreamCommit": "e7b57392d6db5d00dd5f7740200534ab929fb011",
+        "conflictFiles": [
+          "src/queries/sql/heatmap/getHeatmap.ts"
+        ],
+        "reason": "PR no longer merges into the upstream commit",
+        "method": null
+      },
+      {
+        "prId": "solnikhil/umami#32",
+        "headCommit": "a4f395576bc184934f55d2bc2a7bd4dd68478f03",
+        "outcome": "conflict",
+        "description": "conflict (static recheck of frozen evidence, not a behavioral replay); carried forward from ba4c40b6f38e, nothing was run for the latest step",
+        "causedByUpstreamCommit": "ba4c40b6f38ebad9f5c192da8d53e128e5a8e281",
+        "conflictFiles": [
+          "src/tracker/error-utils.ts"
+        ],
+        "reason": "PR no longer merges into the upstream commit",
+        "method": null
+      },
+      {
+        "prId": "solnikhil/umami#46",
+        "headCommit": "a2303ad18611cb4343390e0616a9850543b1d89d",
+        "outcome": "conflict",
+        "description": "conflict (static recheck of frozen evidence, not a behavioral replay); carried forward from b2d5ee9cfd25, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [
+          "src/components/metrics/MetricCard.tsx"
+        ],
+        "reason": "PR no longer merges into the upstream commit",
+        "method": null
+      }
+    ],
+    "stillValid": [
+      {
+        "prId": "solnikhil/umami#1",
+        "headCommit": "99498970a9615b66c5d9fa97e42b62176534a655",
+        "outcome": "still_valid",
+        "description": "still_valid; carried forward from ba4c40b6f38e, nothing was run for the latest step",
+        "causedByUpstreamCommit": "63dc734edd367ffa7d72d447586b26e3f60c82b4",
+        "conflictFiles": [],
+        "reason": "evidence fails on upstream and passes on the merged tree",
+        "method": "frozen_evidence"
+      },
+      {
+        "prId": "solnikhil/umami#13",
+        "headCommit": "d5a688a97d4af8f7870c3a08e591875b602bfa08",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 6226c5c3ac86, nothing was run for the latest step",
+        "causedByUpstreamCommit": "6226c5c3ac863a552558249eb06e8f958d25d53b",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#11",
+        "headCommit": "744105f9ae3fb731524155008c28e2e525dfcc97",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from a93391f663e2, nothing was run for the latest step",
+        "causedByUpstreamCommit": "9cb2c9d9fabced7bfff244512bef6800b352887e",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#10",
+        "headCommit": "fdc4129ff501a5dc0a11eb5b72243922264d0931",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from a93391f663e2, nothing was run for the latest step",
+        "causedByUpstreamCommit": "9cb2c9d9fabced7bfff244512bef6800b352887e",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#8",
+        "headCommit": "93a5652c783fff2839b0dced444eea29fc8e5c31",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 9cb2c9d9fabc, nothing was run for the latest step",
+        "causedByUpstreamCommit": "d5ad7a5ab87a1fb7b2038dfc565e0cdf11904b98",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#7",
+        "headCommit": "d28bfa3d418710c31e7e7fde30f5640bebf10ea1",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from a93391f663e2, nothing was run for the latest step",
+        "causedByUpstreamCommit": "dce3cb71b18c3bd305caa1a5bd17ced84b98fdf9",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#6",
+        "headCommit": "ff8187ae0bb35d024dc7028641f52ed155f00606",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 5f5e97b888c1, nothing was run for the latest step",
+        "causedByUpstreamCommit": "68e2b620c51c15835a3151622b20126cd087c3ed",
+        "conflictFiles": [],
+        "reason": "the flagged function is slow on upstream and linear on the merged tree (the real function was timed; the original receipt is not claimed to be a behavioral replay)",
+        "method": "function_benchmark"
+      },
+      {
+        "prId": "solnikhil/umami#5",
+        "headCommit": "f1d139eb0373960bb4c3d06cd0353a398339b83c",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from a93391f663e2, nothing was run for the latest step",
+        "causedByUpstreamCommit": "dce3cb71b18c3bd305caa1a5bd17ced84b98fdf9",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#30",
+        "headCommit": "ccc6da8262dc97a70aeac7b7aeab3044df1b6012",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 1da230d2012f, nothing was run for the latest step",
+        "causedByUpstreamCommit": "1da230d2012f9b8fe9c905b5da4379cd0ff3de8b",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#36",
+        "headCommit": "8029fa38920ea119c642ec71fa181f0847ae6fdb",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#35",
+        "headCommit": "4fbeef85f1fae32e04ca53e90813f343fb6f25e4",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#34",
+        "headCommit": "8eda6962cbfeba4d6bf58e4cbd524aab74c38c00",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#42",
+        "headCommit": "37374522fb0311d34b431b77e467d2f92f2cccb2",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#41",
+        "headCommit": "aa5eb4756579b15a228b60a62cd95f50f1336bb9",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#40",
+        "headCommit": "1e19a45c336bd71b1041a9c4340eb231a113fdf9",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 11127d741503, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: inconclusive)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#39",
+        "headCommit": "fdfdbd90fc9b0cd364759adf4b3e6c9f23449888",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#38",
+        "headCommit": "f8d7c90ec654a0e608aea3677243c922b39af19c",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#37",
+        "headCommit": "88e825e5768a15caefb0abc3238b114ce98bf48d",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#49",
+        "headCommit": "db955f0d25e786cd2a297f4c83952f1a5276725d",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#45",
+        "headCommit": "67391d88b96b20a9d28657185f8f999c67009875",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#44",
+        "headCommit": "ec86a000b40b3dd4cbe81954b84b5e156833c4f0",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#43",
+        "headCommit": "0d6b83fcb9bcf12e733bdd7d08613101d4eddd4a",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from b2d5ee9cfd25, nothing was run for the latest step",
+        "causedByUpstreamCommit": "aac2dbe8c100d5054430ea025bf1c3549f780ac8",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison); part 1 (verdict) was text comparison only and executed nothing; part 2 ran the public tests on the merged tree (result: pass)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#53",
+        "headCommit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from a50978926750, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#51",
+        "headCommit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 7c5a329960c6, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      },
+      {
+        "prId": "solnikhil/umami#50",
+        "headCommit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+        "outcome": "still_valid",
+        "description": "still_valid (static recheck of frozen evidence, not a behavioral replay); carried forward from 242ec3fa8860, nothing was run for the latest step",
+        "causedByUpstreamCommit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+        "conflictFiles": [],
+        "reason": "the flagged code is still upstream and the merge still replaces it (text comparison, nothing was executed)",
+        "method": "text_comparison"
+      }
+    ],
+    "unchanged": {
+      "count": 19,
+      "line": "19 PR(s) unchanged or undecided (19 unchanged)."
+    },
+    "backlogSteps": 124,
+    "arrivedSteps": 2,
+    "note": "Drift only reports. Nothing was merged, closed or marked ready because of it."
+  },
+  "timeAccounting": {
+    "repairMs": 2124035,
+    "driftMs": 2010721,
+    "flakyMs": 18933868,
+    "idleMs": 0,
+    "elapsedMs": 23400348,
+    "trackedMs": 23068624,
+    "overheadMs": 331724,
+    "note": "Overhead is elapsed time minus the tracked timers: controller work and restarts. Repair time includes Scout scans and SonarQube polling. Idle waiting is time spent waiting, not work."
+  },
+  "watchFlaky": {
+    "counts": [
+      {
+        "suite": "src/tracker/index.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "runs": 105,
+        "failures": 11,
+        "rounds": 21,
+        "firstFailure": {
+          "tz": "UTC",
+          "shuffleSeed": null,
+          "passed": false,
+          "exitCode": 1,
+          "durationMs": 10272,
+          "failingTests": [
+            "does not initialize when there is no currentScript and no hostUrl"
+          ],
+          "failingAssertions": [
+            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times"
+          ],
+          "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times",
+          "runIndex": 61
+        },
+        "flakeRate": 0.1048,
+        "wilsonCi95": [
+          0.0595,
+          0.1779
+        ],
+        "classification": "flaky"
+      },
+      {
+        "suite": "src/tracker/index.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "Asia/Kolkata",
+        "runs": 105,
+        "failures": 10,
+        "rounds": 21,
+        "firstFailure": {
+          "tz": "Asia/Kolkata",
+          "shuffleSeed": null,
+          "passed": false,
+          "exitCode": 1,
+          "durationMs": 8477,
+          "failingTests": [
+            "does not initialize when there is no currentScript and no hostUrl"
+          ],
+          "failingAssertions": [
+            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times"
+          ],
+          "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times",
+          "runIndex": 38
+        },
+        "flakeRate": 0.0952,
+        "wilsonCi95": [
+          0.0526,
+          0.1665
+        ],
+        "classification": "flaky"
+      },
+      {
+        "suite": "src/tracker/index.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "America/New_York",
+        "runs": 105,
+        "failures": 14,
+        "rounds": 21,
+        "firstFailure": {
+          "tz": "America/New_York",
+          "shuffleSeed": null,
+          "passed": false,
+          "exitCode": 1,
+          "durationMs": 9241,
+          "failingTests": [
+            "does not initialize when there is no currentScript and no hostUrl"
+          ],
+          "failingAssertions": [
+            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times"
+          ],
+          "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times",
+          "runIndex": 43
+        },
+        "flakeRate": 0.1333,
+        "wilsonCi95": [
+          0.0811,
+          0.2114
+        ],
+        "classification": "flaky"
+      },
+      {
+        "suite": "src/tracker/popstate.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "runs": 105,
+        "failures": 0,
+        "rounds": 21,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.0353
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "Asia/Kolkata",
+        "runs": 105,
+        "failures": 0,
+        "rounds": 21,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.0353
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "America/New_York",
+        "runs": 105,
+        "failures": 0,
+        "rounds": 21,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.0353
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate-hash.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "runs": 105,
+        "failures": 0,
+        "rounds": 21,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.0353
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate-hash.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "Asia/Kolkata",
+        "runs": 105,
+        "failures": 0,
+        "rounds": 21,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.0353
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/tracker/popstate-hash.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "America/New_York",
+        "runs": 105,
+        "failures": 0,
+        "rounds": 21,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.0353
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/lib/date.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "runs": 100,
+        "failures": 0,
+        "rounds": 20,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.037
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/lib/date.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "Asia/Kolkata",
+        "runs": 100,
+        "failures": 100,
+        "rounds": 20,
+        "firstFailure": {
+          "tz": "Asia/Kolkata",
+          "shuffleSeed": null,
+          "passed": false,
+          "exitCode": 1,
+          "durationMs": 11169,
+          "failingTests": [
+            "getPeriodDateRange resolves today using the supplied timezone before converting to UTC"
+          ],
+          "failingAssertions": [
+            "AssertionError: expected { …(2) } to deeply equal { …(2) }"
+          ],
+          "errorExcerpt": "AssertionError: expected { …(2) } to deeply equal { …(2) }",
+          "runIndex": 1
+        },
+        "flakeRate": 1,
+        "wilsonCi95": [
+          0.963,
+          1
+        ],
+        "classification": "consistently_failing"
+      },
+      {
+        "suite": "src/lib/date.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "America/New_York",
+        "runs": 100,
+        "failures": 0,
+        "rounds": 20,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.037
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/lib/two-factor/rate-limit.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "runs": 100,
+        "failures": 0,
+        "rounds": 20,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.037
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/lib/two-factor/rate-limit.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "Asia/Kolkata",
+        "runs": 100,
+        "failures": 0,
+        "rounds": 20,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.037
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/lib/two-factor/rate-limit.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "America/New_York",
+        "runs": 100,
+        "failures": 0,
+        "rounds": 20,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.037
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/lib/two-factor/totp.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "UTC",
+        "runs": 100,
+        "failures": 0,
+        "rounds": 20,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.037
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/lib/two-factor/totp.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "Asia/Kolkata",
+        "runs": 100,
+        "failures": 0,
+        "rounds": 20,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.037
+        ],
+        "classification": "consistently_passing"
+      },
+      {
+        "suite": "src/lib/two-factor/totp.test.ts",
+        "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "tz": "America/New_York",
+        "runs": 100,
+        "failures": 0,
+        "rounds": 20,
+        "flakeRate": 0,
+        "wilsonCi95": [
+          0,
+          0.037
+        ],
+        "classification": "consistently_passing"
+      }
+    ]
+  },
+  "crewActivity": {
+    "runId": "crew-20261223042758253",
+    "ended": "deadline",
+    "startedAtMs": 1798000078253,
+    "deadlineMs": 1798023478253,
+    "endedAtMs": 1798023478601,
+    "problems": [
+      {
+        "kind": "fix_failed",
+        "target": "job-54713353b98984fa",
+        "reason": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_896b7d1bac7d8a25\ntool: read_slice, src/tracker/index.ts\ntool: grep, const send =\ntool: read_slice, src/tracker/index.ts\ntool: grep, send\\(\ntool: grep, flushPerformance\ntool: grep, \\.catch\\(\ntool: grep, \\.then\\(\ntool: read_slice, src/tracker/index.ts\ntool: grep, console\\.|error\\(\ntool: apply_patch, src/tracker/index.ts\ntool: grep, typescript:S9383\ntirion: incomplete after 1m 02s, 11 tool calls, 1 file, claude-haiku-4-5-20251001, 221,219 input and 4,583 output tokens, $0.07, session sess_896b7d1bac7d8a25\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n"
+      },
+      {
+        "kind": "fix_failed",
+        "target": "job-622409a15b43f04a",
+        "reason": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_6ee5f9383bde0231d3b71a64\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/lib/react.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"no unambiguous repair of the flagged expression in its enclosing function\"}]}"
+      },
+      {
+        "kind": "fix_failed",
+        "target": "job-0d18ac0b7be7d8f1",
+        "reason": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_2db3210ad1fee855\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: grep, checkVersion\ntool: read_slice, src/store/version.ts\ntool: grep, useEffect.*async|useEffect.*await\ntool: grep, \\(\\s*async\\s*\\(\\)\ntool: grep, \\.catch\\(|\\.then\\(.*=>|await.*\\|try\ntool: apply_patch, src/app/(main)/UpdateNotice.tsx\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: grep, pnpm.*typecheck|typescript\ntool: read_slice, package.json\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: apply_patch\ntool: apply_patch, failed: expected `:` at line 1 column 47\ntirion: incomplete after 53s, 12 tool calls, 1 failed, 3 files, claude-haiku-4-5-20251001, 226,961 input and 3,637 output tokens, $0.07, session sess_2db3210ad1fee855\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn · invalid apply_patch arguments, run it again\n"
+      },
+      {
+        "kind": "fix_failed",
+        "target": "job-663fd0a1cc2e99e4",
+        "reason": "ents/input/LanguageMenu.tsx\ntool: grep, useLocale\ntool: read_slice, src/components/hooks/useLocale.ts\ntool: grep, saveLocale\\(\ntool: read_slice, src/app/(main)/settings/preferences/LanguageSetting.tsx\ntool: grep, \\.catch\\(|\\.then\\(\ntool: grep, async.*handleSelect|handleSelect.*async\ntool: grep, onAction.*=>.*\\.catch|onPress.*=>.*\\.catch\ntool: grep, \\.catch\\(\ntool: apply_patch\ntool: apply_patch, failed: key must be a string at line 1 column 402\ntool: apply_patch, src/components/input/LanguageMenu.tsx\ntool: apply_patch, src/components/input/LanguageMenu.tsx\ntool: shell, git add src/components/input/LanguageMenu.tsx && git commit -m 'Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect' && git status --short\ntool: shell, git add src/components/input/LanguageMenu.tsx && git commit -m 'Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect' && git status --short, denied: `shell` is denied for this run by the `--deny-tool` / `denyTools` pattern \"shell*\". Run restrictions are fixed before the run starts and cannot be widened from inside it: use the tools you have, or report what is blocked and why it is needed.\ntirion: incomplete after 50s, 13 tool calls, 2 incomplete, 3 files, claude-haiku-4-5-20251001, 219,526 input and 3,187 output tokens, $0.07, session sess_60523092f314dcdc\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n"
+      },
+      {
+        "kind": "fix_failed",
+        "target": "job-d17cf66cefc33d7e",
+        "reason": "not_run: TypeScript compiler unavailable: TS5103: Invalid value for '--ignoreDeprecations'. (project types not loaded)"
+      },
+      {
+        "kind": "fix_failed",
+        "target": "job-94e366c8c08661e1",
+        "reason": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_1b1fe4af385890d0f738e850\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/components/metrics/ListTable.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"no unambiguous repair of the flagged expression in its enclosing function\"}]}"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#46\",\"a2303ad18611cb4343390e0616a9850543b1d89d\",\"242ec3fa8860b9571dc0bae4daddbe18144c1b66\"]",
+        "reason": "drift: solnikhil/umami#46 is conflict at upstream 242ec3fa8860"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#32\",\"a4f395576bc184934f55d2bc2a7bd4dd68478f03\",\"ba4c40b6f38ebad9f5c192da8d53e128e5a8e281\"]",
+        "reason": "drift: solnikhil/umami#32 is conflict at upstream ba4c40b6f38e"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#29\",\"a2e64f3eb1d657e93192957d57fac5af6e583f32\",\"dce3cb71b18c3bd305caa1a5bd17ced84b98fdf9\"]",
+        "reason": "drift: solnikhil/umami#29 is conflict at upstream dce3cb71b18c"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#29\",\"a2e64f3eb1d657e93192957d57fac5af6e583f32\",\"8fdb36b0c809b4e04dcbdcc50f1c44370b8319dd\"]",
+        "reason": "drift: solnikhil/umami#29 is conflict at upstream 8fdb36b0c809"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#46\",\"a2303ad18611cb4343390e0616a9850543b1d89d\",\"b2d5ee9cfd25f23e59a2a3874311633eec8169ab\"]",
+        "reason": "drift: solnikhil/umami#46 is conflict at upstream b2d5ee9cfd25"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#14\",\"95164d1bd4a3de893e8324025122d1165f56020d\",\"8c4359192ef2a90e529a9a290cc10ed679ff6c83\"]",
+        "reason": "drift: solnikhil/umami#14 is conflict at upstream 8c4359192ef2"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#17\",\"bd1c650e87408d741f3b621696162792a8dca7b7\",\"e7b57392d6db5d00dd5f7740200534ab929fb011\"]",
+        "reason": "drift: solnikhil/umami#17 is conflict at upstream e7b57392d6db"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#16\",\"546e9216848bb97a33ba3591a10043eb47264d2f\",\"e7b57392d6db5d00dd5f7740200534ab929fb011\"]",
+        "reason": "drift: solnikhil/umami#16 is conflict at upstream e7b57392d6db"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#15\",\"8fc8dd3f0facf4581bc07d37a825005eb14eca84\",\"e7b57392d6db5d00dd5f7740200534ab929fb011\"]",
+        "reason": "drift: solnikhil/umami#15 is conflict at upstream e7b57392d6db"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#22\",\"d68ed33aa32dd0b09447c0361e8e23865e2f4c58\",\"e7b57392d6db5d00dd5f7740200534ab929fb011\"]",
+        "reason": "drift: solnikhil/umami#22 is conflict at upstream e7b57392d6db"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#17\",\"bd1c650e87408d741f3b621696162792a8dca7b7\",\"a93391f663e2881879f9403dc8573fdcac485e5e\"]",
+        "reason": "drift: solnikhil/umami#17 is conflict at upstream a93391f663e2"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#16\",\"546e9216848bb97a33ba3591a10043eb47264d2f\",\"a93391f663e2881879f9403dc8573fdcac485e5e\"]",
+        "reason": "drift: solnikhil/umami#16 is conflict at upstream a93391f663e2"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#15\",\"8fc8dd3f0facf4581bc07d37a825005eb14eca84\",\"a93391f663e2881879f9403dc8573fdcac485e5e\"]",
+        "reason": "drift: solnikhil/umami#15 is conflict at upstream a93391f663e2"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#17\",\"bd1c650e87408d741f3b621696162792a8dca7b7\",\"2bcfea1e9d79909f4f8293c150a6946e9830168f\"]",
+        "reason": "drift: solnikhil/umami#17 is conflict at upstream 2bcfea1e9d79"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#16\",\"546e9216848bb97a33ba3591a10043eb47264d2f\",\"2bcfea1e9d79909f4f8293c150a6946e9830168f\"]",
+        "reason": "drift: solnikhil/umami#16 is conflict at upstream 2bcfea1e9d79"
+      },
+      {
+        "kind": "drift_alarm",
+        "target": "drift:[\"solnikhil/umami#15\",\"8fc8dd3f0facf4581bc07d37a825005eb14eca84\",\"2bcfea1e9d79909f4f8293c150a6946e9830168f\"]",
+        "reason": "drift: solnikhil/umami#15 is conflict at upstream 2bcfea1e9d79"
+      },
+      {
+        "kind": "pr_blocked",
+        "target": "PR #50",
+        "reason": "public tests not_run; left as draft"
+      },
+      {
+        "kind": "pr_blocked",
+        "target": "PR #51",
+        "reason": "public tests not_run; left as draft"
+      },
+      {
+        "kind": "pr_blocked",
+        "target": "PR #52",
+        "reason": "public tests not_run; left as draft"
+      },
+      {
+        "kind": "pr_blocked",
+        "target": "PR #53",
+        "reason": "public tests not_run; left as draft"
+      },
+      {
+        "kind": "deadline_overrun",
+        "target": "run",
+        "reason": "stopped 348 ms after deadline"
+      },
+      {
+        "kind": "setup_blocked",
+        "target": "job-a573857f83d015c5",
+        "reason": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix."
+      },
+      {
+        "kind": "setup_blocked",
+        "target": "job-8aba11e391a70ae4",
+        "reason": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix."
+      },
+      {
+        "kind": "setup_blocked",
+        "target": "job-9f05d556d312b19c",
+        "reason": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix."
+      },
+      {
+        "kind": "setup_blocked",
+        "target": "job-3cd63d5fed05d3f3",
+        "reason": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix."
+      }
+    ],
+    "jobs": [
+      {
+        "jobId": "job-54713353b98984fa",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.758Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/tracker/index.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:30:39.806Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "fix_failed",
+            "attempt": 1,
+            "detail": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_896b7d1bac7d8a25\ntool: read_slice, src/tracker/index.ts\ntool: grep, const send =\ntool: read_slice, src/tracker/index.ts\ntool: grep, send\\(\ntool: grep, flushPerformance\ntool: grep, \\.catch\\(\ntool: grep, \\.then\\(\ntool: read_slice, src/tracker/index.ts\ntool: grep, console\\.|error\\(\ntool: apply_patch, src/tracker/index.ts\ntool: grep, typescript:S9383\ntirion: incomplete after 1m 02s, 11 tool calls, 1 file, claude-haiku-4-5-20251001, 221,219 input and 4,583 output tokens, $0.07, session sess_896b7d1bac7d8a25\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n",
+            "why": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_896b7d1bac7d8a25\ntool: read_slice, src/tracker/index.ts\ntool: grep, const send =\ntool: read_slice, src/tracker/index.ts\ntool: grep, send\\(\ntool: grep, flushPerformance\ntool: grep, \\.catch\\(\ntool: grep, \\.then\\(\ntool: read_slice, src/tracker/index.ts\ntool: grep, console\\.|error\\(\ntool: apply_patch, src/tracker/index.ts\ntool: grep, typescript:S9383\ntirion: incomplete after 1m 02s, 11 tool calls, 1 file, claude-haiku-4-5-20251001, 221,219 input and 4,583 output tokens, $0.07, session sess_896b7d1bac7d8a25\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-54713353b98984fa",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.425Z"
+          },
+          {
+            "jobId": "job-54713353b98984fa",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:30:39.786Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-622409a15b43f04a",
+        "title": "Do not pass function `children` directly to `.map(…)`.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.777Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S7727 in src/lib/react.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:33:30.022Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "fix_failed",
+            "attempt": 1,
+            "detail": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_6ee5f9383bde0231d3b71a64\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/lib/react.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"no unambiguous repair of the flagged expression in its enclosing function\"}]}",
+            "why": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_6ee5f9383bde0231d3b71a64\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/lib/react.ts: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"no unambiguous repair of the flagged expression in its enclosing function\"}]}",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-622409a15b43f04a",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.445Z"
+          },
+          {
+            "jobId": "job-622409a15b43f04a",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:33:30.001Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-23e4ce336a332608",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.794Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/console/[websiteId]/TestConsolePage.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:35:49.922Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:36:44.477Z",
+            "from": "verifier",
+            "to": "publisher",
+            "kind": "verified",
+            "attempt": 1,
+            "commit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+            "detail": "public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)",
+            "why": "verified from a clean checkout; public tests not_run",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:39:49.133Z",
+            "from": "publisher",
+            "to": "reporter",
+            "kind": "pr_blocked",
+            "attempt": 1,
+            "commit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+            "detail": "public tests not_run; left as draft",
+            "why": "public tests not_run; left as draft",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-23e4ce336a332608",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.465Z"
+          },
+          {
+            "jobId": "job-23e4ce336a332608",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:35:49.908Z"
+          },
+          {
+            "jobId": "job-23e4ce336a332608",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:36:44.462Z"
+          },
+          {
+            "jobId": "job-23e4ce336a332608",
+            "stepId": "published",
+            "status": "succeeded",
+            "at": "2026-12-23T04:37:33.755Z"
+          },
+          {
+            "jobId": "job-23e4ce336a332608",
+            "stepId": "sonar-decision:initial-50-8e298f57c8cbaa7ad8891c9685816f7545952f32",
+            "status": "succeeded",
+            "at": "2026-12-23T04:39:46.147Z"
+          },
+          {
+            "jobId": "job-23e4ce336a332608",
+            "stepId": "outcome:initial-50-8e298f57c8cbaa7ad8891c9685816f7545952f32",
+            "status": "succeeded",
+            "at": "2026-12-23T04:39:49.115Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-0d18ac0b7be7d8f1",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.812Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/UpdateNotice.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:39:05.176Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "fix_failed",
+            "attempt": 1,
+            "detail": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_2db3210ad1fee855\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: grep, checkVersion\ntool: read_slice, src/store/version.ts\ntool: grep, useEffect.*async|useEffect.*await\ntool: grep, \\(\\s*async\\s*\\(\\)\ntool: grep, \\.catch\\(|\\.then\\(.*=>|await.*\\|try\ntool: apply_patch, src/app/(main)/UpdateNotice.tsx\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: grep, pnpm.*typecheck|typescript\ntool: read_slice, package.json\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: apply_patch\ntool: apply_patch, failed: expected `:` at line 1 column 47\ntirion: incomplete after 53s, 12 tool calls, 1 failed, 3 files, claude-haiku-4-5-20251001, 226,961 input and 3,637 output tokens, $0.07, session sess_2db3210ad1fee855\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn · invalid apply_patch arguments, run it again\n",
+            "why": "warning: --allow-tool pattern \"search*\" matched no known tool\nwarning: --allow-tool pattern \"find_*\" matched no known tool\nwarning: --deny-tool pattern \"web_*\" matched no known tool\ntirion: session sess_2db3210ad1fee855\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: grep, checkVersion\ntool: read_slice, src/store/version.ts\ntool: grep, useEffect.*async|useEffect.*await\ntool: grep, \\(\\s*async\\s*\\(\\)\ntool: grep, \\.catch\\(|\\.then\\(.*=>|await.*\\|try\ntool: apply_patch, src/app/(main)/UpdateNotice.tsx\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: grep, pnpm.*typecheck|typescript\ntool: read_slice, package.json\ntool: read_slice, src/app/(main)/UpdateNotice.tsx\ntool: apply_patch\ntool: apply_patch, failed: expected `:` at line 1 column 47\ntirion: incomplete after 53s, 12 tool calls, 1 failed, 3 files, claude-haiku-4-5-20251001, 226,961 input and 3,637 output tokens, $0.07, session sess_2db3210ad1fee855\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn · invalid apply_patch arguments, run it again\n",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-0d18ac0b7be7d8f1",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.484Z"
+          },
+          {
+            "jobId": "job-0d18ac0b7be7d8f1",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:39:05.161Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-23dd12389f5058db",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.829Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:42:58.630Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:44:47.439Z",
+            "from": "verifier",
+            "to": "publisher",
+            "kind": "verified",
+            "attempt": 1,
+            "commit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+            "detail": "public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)",
+            "why": "verified from a clean checkout; public tests not_run",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:49:44.930Z",
+            "from": "publisher",
+            "to": "reporter",
+            "kind": "pr_blocked",
+            "attempt": 1,
+            "commit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+            "detail": "public tests not_run; left as draft",
+            "why": "public tests not_run; left as draft",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-23dd12389f5058db",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.505Z"
+          },
+          {
+            "jobId": "job-23dd12389f5058db",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:42:58.614Z"
+          },
+          {
+            "jobId": "job-23dd12389f5058db",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:44:47.424Z"
+          },
+          {
+            "jobId": "job-23dd12389f5058db",
+            "stepId": "published",
+            "status": "succeeded",
+            "at": "2026-12-23T04:46:56.370Z"
+          },
+          {
+            "jobId": "job-23dd12389f5058db",
+            "stepId": "sonar-decision:initial-51-94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+            "status": "succeeded",
+            "at": "2026-12-23T04:49:41.937Z"
+          },
+          {
+            "jobId": "job-23dd12389f5058db",
+            "stepId": "outcome:initial-51-94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+            "status": "succeeded",
+            "at": "2026-12-23T04:49:44.916Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-d7d17717b3cc5a32",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.845Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/app/logout/LogoutPage.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:46:42.205Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:48:20.370Z",
+            "from": "verifier",
+            "to": "publisher",
+            "kind": "verified",
+            "attempt": 1,
+            "commit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+            "detail": "public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)",
+            "why": "verified from a clean checkout; public tests not_run",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:51:23.256Z",
+            "from": "publisher",
+            "to": "reporter",
+            "kind": "pr_blocked",
+            "attempt": 1,
+            "commit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+            "detail": "public tests not_run; left as draft",
+            "why": "public tests not_run; left as draft",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-d7d17717b3cc5a32",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.525Z"
+          },
+          {
+            "jobId": "job-d7d17717b3cc5a32",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:46:42.189Z"
+          },
+          {
+            "jobId": "job-d7d17717b3cc5a32",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:48:20.354Z"
+          },
+          {
+            "jobId": "job-d7d17717b3cc5a32",
+            "stepId": "published",
+            "status": "succeeded",
+            "at": "2026-12-23T04:49:59.086Z"
+          },
+          {
+            "jobId": "job-d7d17717b3cc5a32",
+            "stepId": "sonar-decision:initial-52-2735294b344e09366bfd68c05a5678825bbd7b08",
+            "status": "succeeded",
+            "at": "2026-12-23T04:51:20.382Z"
+          },
+          {
+            "jobId": "job-d7d17717b3cc5a32",
+            "stepId": "outcome:initial-52-2735294b344e09366bfd68c05a5678825bbd7b08",
+            "status": "succeeded",
+            "at": "2026-12-23T04:51:23.240Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-2fc35991fce1d7bc",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.862Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/components/hooks/useLocale.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:48:43.722Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "not_reproduced",
+            "attempt": 1,
+            "detail": "not reproduced on the current code, nothing spent (the original promise expression is absent or ambiguous in its enclosing function (src/components/hooks/useLocale.ts: project types loaded))",
+            "why": "not reproduced on the current code, nothing spent (the original promise expression is absent or ambiguous in its enclosing function (src/components/hooks/useLocale.ts: project types loaded))",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-2fc35991fce1d7bc",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.543Z"
+          },
+          {
+            "jobId": "job-2fc35991fce1d7bc",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:48:43.705Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-9bb6a65eeb94ade1",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.880Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/components/hooks/useLocale.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:51:15.832Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "not_reproduced",
+            "attempt": 1,
+            "detail": "not reproduced on the current code, nothing spent (the original promise expression is absent or ambiguous in its enclosing function (src/components/hooks/useLocale.ts: project types loaded))",
+            "why": "not reproduced on the current code, nothing spent (the original promise expression is absent or ambiguous in its enclosing function (src/components/hooks/useLocale.ts: project types loaded))",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-9bb6a65eeb94ade1",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.564Z"
+          },
+          {
+            "jobId": "job-9bb6a65eeb94ade1",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:51:15.817Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-663fd0a1cc2e99e4",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.897Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/components/input/LanguageMenu.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:53:45.251Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "fix_failed",
+            "attempt": 1,
+            "detail": "ents/input/LanguageMenu.tsx\ntool: grep, useLocale\ntool: read_slice, src/components/hooks/useLocale.ts\ntool: grep, saveLocale\\(\ntool: read_slice, src/app/(main)/settings/preferences/LanguageSetting.tsx\ntool: grep, \\.catch\\(|\\.then\\(\ntool: grep, async.*handleSelect|handleSelect.*async\ntool: grep, onAction.*=>.*\\.catch|onPress.*=>.*\\.catch\ntool: grep, \\.catch\\(\ntool: apply_patch\ntool: apply_patch, failed: key must be a string at line 1 column 402\ntool: apply_patch, src/components/input/LanguageMenu.tsx\ntool: apply_patch, src/components/input/LanguageMenu.tsx\ntool: shell, git add src/components/input/LanguageMenu.tsx && git commit -m 'Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect' && git status --short\ntool: shell, git add src/components/input/LanguageMenu.tsx && git commit -m 'Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect' && git status --short, denied: `shell` is denied for this run by the `--deny-tool` / `denyTools` pattern \"shell*\". Run restrictions are fixed before the run starts and cannot be widened from inside it: use the tools you have, or report what is blocked and why it is needed.\ntirion: incomplete after 50s, 13 tool calls, 2 incomplete, 3 files, claude-haiku-4-5-20251001, 219,526 input and 3,187 output tokens, $0.07, session sess_60523092f314dcdc\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n",
+            "why": "ents/input/LanguageMenu.tsx\ntool: grep, useLocale\ntool: read_slice, src/components/hooks/useLocale.ts\ntool: grep, saveLocale\\(\ntool: read_slice, src/app/(main)/settings/preferences/LanguageSetting.tsx\ntool: grep, \\.catch\\(|\\.then\\(\ntool: grep, async.*handleSelect|handleSelect.*async\ntool: grep, onAction.*=>.*\\.catch|onPress.*=>.*\\.catch\ntool: grep, \\.catch\\(\ntool: apply_patch\ntool: apply_patch, failed: key must be a string at line 1 column 402\ntool: apply_patch, src/components/input/LanguageMenu.tsx\ntool: apply_patch, src/components/input/LanguageMenu.tsx\ntool: shell, git add src/components/input/LanguageMenu.tsx && git commit -m 'Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect' && git status --short\ntool: shell, git add src/components/input/LanguageMenu.tsx && git commit -m 'Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect' && git status --short, denied: `shell` is denied for this run by the `--deny-tool` / `denyTools` pattern \"shell*\". Run restrictions are fixed before the run starts and cannot be widened from inside it: use the tools you have, or report what is blocked and why it is needed.\ntirion: incomplete after 50s, 13 tool calls, 2 incomplete, 3 files, claude-haiku-4-5-20251001, 219,526 input and 3,187 output tokens, $0.07, session sess_60523092f314dcdc\nwarning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again\n",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-663fd0a1cc2e99e4",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.584Z"
+          },
+          {
+            "jobId": "job-663fd0a1cc2e99e4",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:53:45.236Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-f23d246733095826",
+        "title": "Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.915Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S9383 in src/components/share/SimpleShareEditForm.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:55:28.039Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:56:50.814Z",
+            "from": "verifier",
+            "to": "publisher",
+            "kind": "verified",
+            "attempt": 1,
+            "commit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+            "detail": "public tests: not run (no public test files selected); additive tests: not run (no additive tests to run)",
+            "why": "verified from a clean checkout; public tests not_run",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T05:00:33.903Z",
+            "from": "publisher",
+            "to": "reporter",
+            "kind": "pr_blocked",
+            "attempt": 1,
+            "commit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+            "detail": "public tests not_run; left as draft",
+            "why": "public tests not_run; left as draft",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-f23d246733095826",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.604Z"
+          },
+          {
+            "jobId": "job-f23d246733095826",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:55:28.024Z"
+          },
+          {
+            "jobId": "job-f23d246733095826",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:56:50.799Z"
+          },
+          {
+            "jobId": "job-f23d246733095826",
+            "stepId": "published",
+            "status": "succeeded",
+            "at": "2026-12-23T04:57:42.580Z"
+          },
+          {
+            "jobId": "job-f23d246733095826",
+            "stepId": "sonar-decision:initial-53-33395c06d4af8a39f9298a6c7082261f60248ad1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:00:30.910Z"
+          },
+          {
+            "jobId": "job-f23d246733095826",
+            "stepId": "outcome:initial-53-33395c06d4af8a39f9298a6c7082261f60248ad1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:00:33.887Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-d17cf66cefc33d7e",
+        "title": "This conditional operation returns the same value whether the condition is \"true\" or \"false\".",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.932Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S3923 in packages/mcp/tsup.config.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:57:00.840Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "fix_failed",
+            "attempt": 1,
+            "detail": "not_run: TypeScript compiler unavailable: TS5103: Invalid value for '--ignoreDeprecations'. (project types not loaded)",
+            "why": "not_run: TypeScript compiler unavailable: TS5103: Invalid value for '--ignoreDeprecations'. (project types not loaded)",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-d17cf66cefc33d7e",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.623Z"
+          },
+          {
+            "jobId": "job-d17cf66cefc33d7e",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:57:00.826Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-94e366c8c08661e1",
+        "title": "Do not pass function `getRow` directly to `.map(…)`.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.951Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S7727 in src/components/metrics/ListTable.tsx",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T04:59:07.081Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "fix_failed",
+            "attempt": 1,
+            "detail": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_1b1fe4af385890d0f738e850\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/components/metrics/ListTable.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"no unambiguous repair of the flagged expression in its enclosing function\"}]}",
+            "why": "Independent evidence verification failed after attempt 1: {\"findingId\":\"sonar_bug_1b1fe4af385890d0f738e850\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/components/metrics/ListTable.tsx: project types loaded\",\"total\":1,\"passed\":0,\"failed\":1,\"results\":[{\"kind\":\"defect\",\"passed\":false,\"error\":\"no unambiguous repair of the flagged expression in its enclosing function\"}]}",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-94e366c8c08661e1",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.643Z"
+          },
+          {
+            "jobId": "job-94e366c8c08661e1",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T04:59:07.065Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-4bbf91875c48c38f",
+        "title": "Unexpected constant truthiness on the left-hand side of a `||` expression.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.969Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S6638 in src/tracker/index.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T05:01:22.452Z",
+            "from": "fixer",
+            "to": "reporter",
+            "kind": "not_reproduced",
+            "attempt": 1,
+            "detail": "not reproduced on the current code, nothing spent (the frozen expression does not demonstrate the rule (src/tracker/index.ts: project types loaded))",
+            "why": "not reproduced on the current code, nothing spent (the frozen expression does not demonstrate the rule (src/tracker/index.ts: project types loaded))",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-4bbf91875c48c38f",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.663Z"
+          },
+          {
+            "jobId": "job-4bbf91875c48c38f",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:01:22.437Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-3cd63d5fed05d3f3",
+        "title": "Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:18.989Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S8786 in src/lib/prisma.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T05:02:18.270Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "59bb9998dd210b6b76ac54b4991b0ff406a0ab16",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T05:03:26.760Z",
+            "from": "verifier",
+            "to": "reporter",
+            "kind": "not_reproduced",
+            "attempt": 1,
+            "commit": "59bb9998dd210b6b76ac54b4991b0ff406a0ab16",
+            "detail": "not reproduced on the current code during verification; no further session",
+            "why": "not reproduced on the current code during verification; no further session",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-3cd63d5fed05d3f3",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.686Z"
+          },
+          {
+            "jobId": "job-3cd63d5fed05d3f3",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:02:18.255Z"
+          },
+          {
+            "jobId": "job-3cd63d5fed05d3f3",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:03:26.745Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-9f05d556d312b19c",
+        "title": "Prefer `Number.parseFloat` over `parseFloat`.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:19.007Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S7773 in src/lib/prisma.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T05:04:19.918Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "83bfd524f072e525d1369c05e4869a139b533452",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T05:05:22.833Z",
+            "from": "verifier",
+            "to": "reporter",
+            "kind": "not_reproduced",
+            "attempt": 1,
+            "commit": "83bfd524f072e525d1369c05e4869a139b533452",
+            "detail": "not reproduced on the current code during verification; no further session",
+            "why": "not reproduced on the current code during verification; no further session",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-9f05d556d312b19c",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.705Z"
+          },
+          {
+            "jobId": "job-9f05d556d312b19c",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:04:19.904Z"
+          },
+          {
+            "jobId": "job-9f05d556d312b19c",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:05:22.818Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-8aba11e391a70ae4",
+        "title": "Prefer `Number.parseFloat` over `parseFloat`.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:19.026Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S7773 in src/lib/prisma.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T05:06:15.154Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "1b3a568de68612d2ae15970dc88a7c7b8c1c95dc",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T05:07:17.865Z",
+            "from": "verifier",
+            "to": "reporter",
+            "kind": "not_reproduced",
+            "attempt": 1,
+            "commit": "1b3a568de68612d2ae15970dc88a7c7b8c1c95dc",
+            "detail": "not reproduced on the current code during verification; no further session",
+            "why": "not reproduced on the current code during verification; no further session",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-8aba11e391a70ae4",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.724Z"
+          },
+          {
+            "jobId": "job-8aba11e391a70ae4",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:06:15.139Z"
+          },
+          {
+            "jobId": "job-8aba11e391a70ae4",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:07:17.850Z"
+          }
+        ]
+      },
+      {
+        "jobId": "job-a573857f83d015c5",
+        "title": "Prefer `Number.parseFloat` over `parseFloat`.",
+        "handoffs": [
+          {
+            "at": "2026-12-23T04:28:19.045Z",
+            "from": "scout",
+            "to": "fixer",
+            "kind": "fix_job",
+            "attempt": 1,
+            "why": "sonarqube typescript:S7773 in src/lib/prisma.ts",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T05:08:08.941Z",
+            "from": "fixer",
+            "to": "verifier",
+            "kind": "candidate",
+            "attempt": 1,
+            "commit": "f1d9314c4d4816b2111bd3eb9f6ec4a2ae45053d",
+            "why": "attempt 1 committed",
+            "status": "acknowledged"
+          },
+          {
+            "at": "2026-12-23T05:09:13.099Z",
+            "from": "verifier",
+            "to": "reporter",
+            "kind": "not_reproduced",
+            "attempt": 1,
+            "commit": "f1d9314c4d4816b2111bd3eb9f6ec4a2ae45053d",
+            "detail": "not reproduced on the current code during verification; no further session",
+            "why": "not reproduced on the current code during verification; no further session",
+            "status": "queued"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "job-a573857f83d015c5",
+            "stepId": "job",
+            "status": "succeeded",
+            "at": "2026-12-23T04:28:18.743Z"
+          },
+          {
+            "jobId": "job-a573857f83d015c5",
+            "stepId": "fix-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:08:08.927Z"
+          },
+          {
+            "jobId": "job-a573857f83d015c5",
+            "stepId": "verify-a1",
+            "status": "succeeded",
+            "at": "2026-12-23T05:09:13.085Z"
+          }
+        ]
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#46\",\"a2303ad18611cb4343390e0616a9850543b1d89d\",\"242ec3fa8860b9571dc0bae4daddbe18144c1b66\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T05:29:23.183Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "242ec3fa8860b9571dc0bae4daddbe18144c1b66",
+            "detail": "drift: solnikhil/umami#46 is conflict at upstream 242ec3fa8860",
+            "why": "drift: solnikhil/umami#46 is conflict at upstream 242ec3fa8860",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#32\",\"a4f395576bc184934f55d2bc2a7bd4dd68478f03\",\"ba4c40b6f38ebad9f5c192da8d53e128e5a8e281\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:12:12.712Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "ba4c40b6f38ebad9f5c192da8d53e128e5a8e281",
+            "detail": "drift: solnikhil/umami#32 is conflict at upstream ba4c40b6f38e",
+            "why": "drift: solnikhil/umami#32 is conflict at upstream ba4c40b6f38e",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#29\",\"a2e64f3eb1d657e93192957d57fac5af6e583f32\",\"dce3cb71b18c3bd305caa1a5bd17ced84b98fdf9\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:16:08.960Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "dce3cb71b18c3bd305caa1a5bd17ced84b98fdf9",
+            "detail": "drift: solnikhil/umami#29 is conflict at upstream dce3cb71b18c",
+            "why": "drift: solnikhil/umami#29 is conflict at upstream dce3cb71b18c",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#29\",\"a2e64f3eb1d657e93192957d57fac5af6e583f32\",\"8fdb36b0c809b4e04dcbdcc50f1c44370b8319dd\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:29:51.319Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "8fdb36b0c809b4e04dcbdcc50f1c44370b8319dd",
+            "detail": "drift: solnikhil/umami#29 is conflict at upstream 8fdb36b0c809",
+            "why": "drift: solnikhil/umami#29 is conflict at upstream 8fdb36b0c809",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#46\",\"a2303ad18611cb4343390e0616a9850543b1d89d\",\"b2d5ee9cfd25f23e59a2a3874311633eec8169ab\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:32:53.502Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "b2d5ee9cfd25f23e59a2a3874311633eec8169ab",
+            "detail": "drift: solnikhil/umami#46 is conflict at upstream b2d5ee9cfd25",
+            "why": "drift: solnikhil/umami#46 is conflict at upstream b2d5ee9cfd25",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#14\",\"95164d1bd4a3de893e8324025122d1165f56020d\",\"8c4359192ef2a90e529a9a290cc10ed679ff6c83\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:43:51.942Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "8c4359192ef2a90e529a9a290cc10ed679ff6c83",
+            "detail": "drift: solnikhil/umami#14 is conflict at upstream 8c4359192ef2",
+            "why": "drift: solnikhil/umami#14 is conflict at upstream 8c4359192ef2",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#17\",\"bd1c650e87408d741f3b621696162792a8dca7b7\",\"e7b57392d6db5d00dd5f7740200534ab929fb011\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:46:41.854Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "e7b57392d6db5d00dd5f7740200534ab929fb011",
+            "detail": "drift: solnikhil/umami#17 is conflict at upstream e7b57392d6db",
+            "why": "drift: solnikhil/umami#17 is conflict at upstream e7b57392d6db",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#16\",\"546e9216848bb97a33ba3591a10043eb47264d2f\",\"e7b57392d6db5d00dd5f7740200534ab929fb011\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:46:41.882Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "e7b57392d6db5d00dd5f7740200534ab929fb011",
+            "detail": "drift: solnikhil/umami#16 is conflict at upstream e7b57392d6db",
+            "why": "drift: solnikhil/umami#16 is conflict at upstream e7b57392d6db",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#15\",\"8fc8dd3f0facf4581bc07d37a825005eb14eca84\",\"e7b57392d6db5d00dd5f7740200534ab929fb011\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:46:41.900Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "e7b57392d6db5d00dd5f7740200534ab929fb011",
+            "detail": "drift: solnikhil/umami#15 is conflict at upstream e7b57392d6db",
+            "why": "drift: solnikhil/umami#15 is conflict at upstream e7b57392d6db",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#22\",\"d68ed33aa32dd0b09447c0361e8e23865e2f4c58\",\"e7b57392d6db5d00dd5f7740200534ab929fb011\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:46:41.919Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "e7b57392d6db5d00dd5f7740200534ab929fb011",
+            "detail": "drift: solnikhil/umami#22 is conflict at upstream e7b57392d6db",
+            "why": "drift: solnikhil/umami#22 is conflict at upstream e7b57392d6db",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#17\",\"bd1c650e87408d741f3b621696162792a8dca7b7\",\"a93391f663e2881879f9403dc8573fdcac485e5e\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:50:42.840Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "a93391f663e2881879f9403dc8573fdcac485e5e",
+            "detail": "drift: solnikhil/umami#17 is conflict at upstream a93391f663e2",
+            "why": "drift: solnikhil/umami#17 is conflict at upstream a93391f663e2",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#16\",\"546e9216848bb97a33ba3591a10043eb47264d2f\",\"a93391f663e2881879f9403dc8573fdcac485e5e\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:50:42.866Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "a93391f663e2881879f9403dc8573fdcac485e5e",
+            "detail": "drift: solnikhil/umami#16 is conflict at upstream a93391f663e2",
+            "why": "drift: solnikhil/umami#16 is conflict at upstream a93391f663e2",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#15\",\"8fc8dd3f0facf4581bc07d37a825005eb14eca84\",\"a93391f663e2881879f9403dc8573fdcac485e5e\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:50:42.886Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "a93391f663e2881879f9403dc8573fdcac485e5e",
+            "detail": "drift: solnikhil/umami#15 is conflict at upstream a93391f663e2",
+            "why": "drift: solnikhil/umami#15 is conflict at upstream a93391f663e2",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#17\",\"bd1c650e87408d741f3b621696162792a8dca7b7\",\"2bcfea1e9d79909f4f8293c150a6946e9830168f\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:52:26.727Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "2bcfea1e9d79909f4f8293c150a6946e9830168f",
+            "detail": "drift: solnikhil/umami#17 is conflict at upstream 2bcfea1e9d79",
+            "why": "drift: solnikhil/umami#17 is conflict at upstream 2bcfea1e9d79",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#16\",\"546e9216848bb97a33ba3591a10043eb47264d2f\",\"2bcfea1e9d79909f4f8293c150a6946e9830168f\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:52:26.755Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "2bcfea1e9d79909f4f8293c150a6946e9830168f",
+            "detail": "drift: solnikhil/umami#16 is conflict at upstream 2bcfea1e9d79",
+            "why": "drift: solnikhil/umami#16 is conflict at upstream 2bcfea1e9d79",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "drift:[\"solnikhil/umami#15\",\"8fc8dd3f0facf4581bc07d37a825005eb14eca84\",\"2bcfea1e9d79909f4f8293c150a6946e9830168f\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T06:52:26.775Z",
+            "from": "watcher",
+            "to": "reporter",
+            "kind": "needs_human",
+            "attempt": 1,
+            "commit": "2bcfea1e9d79909f4f8293c150a6946e9830168f",
+            "detail": "drift: solnikhil/umami#15 is conflict at upstream 2bcfea1e9d79",
+            "why": "drift: solnikhil/umami#15 is conflict at upstream 2bcfea1e9d79",
+            "status": "queued"
+          }
+        ],
+        "journal": []
+      },
+      {
+        "jobId": "flaky-suite:[\"src/tracker/index.test.ts\",\"71b7be542490e6b7b342e4cf6873af592fbc1833\"]",
+        "handoffs": [
+          {
+            "at": "2026-12-23T07:10:44.259Z",
+            "from": "watcher",
+            "to": "scout",
+            "kind": "flaky_detected",
+            "attempt": 1,
+            "commit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+            "why": "src/tracker/index.test.ts failed 2/45 times in Asia/Kolkata",
+            "status": "acknowledged"
+          }
+        ],
+        "journal": [
+          {
+            "jobId": "flaky-suite:[\"src/tracker/index.test.ts\",\"71b7be542490e6b7b342e4cf6873af592fbc1833\"]",
+            "stepId": "scout-flaky-diagnosis",
+            "status": "succeeded",
+            "at": "2026-12-23T07:11:03.047Z"
+          },
+          {
+            "jobId": "flaky-suite:[\"src/tracker/index.test.ts\",\"71b7be542490e6b7b342e4cf6873af592fbc1833\"]",
+            "stepId": "scout-batch:crew-20261223042758253",
+            "status": "succeeded",
+            "at": "2026-12-23T07:11:03.079Z"
+          }
+        ]
+      }
+    ],
+    "prs": [
+      {
+        "pr": 50,
+        "commit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+        "sonar": "passed",
+        "state": "pr_blocked",
+        "reason": "public tests not_run; left as draft",
+        "publicTests": {
+          "outcome": "not_run",
+          "reason": "no public test files selected"
+        },
+        "additiveTests": {
+          "outcome": "not_run",
+          "reason": "no additive tests to run"
+        },
+        "history": [
+          {
+            "commit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+            "sequence": 1,
+            "at": "2026-12-23T04:39:45.041Z",
+            "sonar": "passed",
+            "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+          }
+        ],
+        "outcomes": [
+          {
+            "at": "2026-12-23T04:39:49.133Z",
+            "commit": "8e298f57c8cbaa7ad8891c9685816f7545952f32",
+            "kind": "pr_blocked",
+            "outcomeId": "initial-50-8e298f57c8cbaa7ad8891c9685816f7545952f32",
+            "reason": "public tests not_run; left as draft"
+          }
+        ]
+      },
+      {
+        "pr": 51,
+        "commit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+        "sonar": "passed",
+        "state": "pr_blocked",
+        "reason": "public tests not_run; left as draft",
+        "publicTests": {
+          "outcome": "not_run",
+          "reason": "no public test files selected"
+        },
+        "additiveTests": {
+          "outcome": "not_run",
+          "reason": "no additive tests to run"
+        },
+        "history": [
+          {
+            "commit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+            "sequence": 1,
+            "at": "2026-12-23T04:49:40.891Z",
+            "sonar": "passed",
+            "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+          }
+        ],
+        "outcomes": [
+          {
+            "at": "2026-12-23T04:49:44.930Z",
+            "commit": "94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+            "kind": "pr_blocked",
+            "outcomeId": "initial-51-94103ed204eb4fe2ae5aab6313675fcb8018cdb4",
+            "reason": "public tests not_run; left as draft"
+          }
+        ]
+      },
+      {
+        "pr": 52,
+        "commit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+        "sonar": "passed",
+        "state": "pr_blocked",
+        "reason": "public tests not_run; left as draft",
+        "publicTests": {
+          "outcome": "not_run",
+          "reason": "no public test files selected"
+        },
+        "additiveTests": {
+          "outcome": "not_run",
+          "reason": "no additive tests to run"
+        },
+        "history": [
+          {
+            "commit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+            "sequence": 1,
+            "at": "2026-12-23T04:51:19.563Z",
+            "sonar": "passed",
+            "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+          }
+        ],
+        "outcomes": [
+          {
+            "at": "2026-12-23T04:51:23.256Z",
+            "commit": "2735294b344e09366bfd68c05a5678825bbd7b08",
+            "kind": "pr_blocked",
+            "outcomeId": "initial-52-2735294b344e09366bfd68c05a5678825bbd7b08",
+            "reason": "public tests not_run; left as draft"
+          }
+        ]
+      },
+      {
+        "pr": 53,
+        "commit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+        "sonar": "passed",
+        "state": "pr_blocked",
+        "reason": "public tests not_run; left as draft",
+        "publicTests": {
+          "outcome": "not_run",
+          "reason": "no public test files selected"
+        },
+        "additiveTests": {
+          "outcome": "not_run",
+          "reason": "no additive tests to run"
+        },
+        "history": [
+          {
+            "commit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+            "sequence": 1,
+            "at": "2026-12-23T05:00:30.132Z",
+            "sonar": "passed",
+            "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+          }
+        ],
+        "outcomes": [
+          {
+            "at": "2026-12-23T05:00:33.903Z",
+            "commit": "33395c06d4af8a39f9298a6c7082261f60248ad1",
+            "kind": "pr_blocked",
+            "outcomeId": "initial-53-33395c06d4af8a39f9298a6c7082261f60248ad1",
+            "reason": "public tests not_run; left as draft"
+          }
+        ]
+      }
+    ],
+    "time": {
+      "repairMs": 2124035,
+      "driftMs": 2010721,
+      "flakyMs": 18933868,
+      "idleMs": 0
+    },
+    "watcher": {
+      "scansQueued": 25,
+      "totalScoutScans": 26,
+      "sonarRechecks": 0,
+      "publisherSonarChecks": 4,
+      "flakyDiagnosesQueued": 1,
+      "driftAlarms": 16,
+      "flakyRounds": 369,
+      "flakyTrials": 1845,
+      "driftAlarmPrCount": 8,
+      "drift": {
+        "initialUpstreamHead": "a93391f663e2881879f9403dc8573fdcac485e5e",
+        "backlogSteps": 124,
+        "arrivedSteps": 2,
+        "fetches": 25,
+        "fetchFailures": 0,
+        "lastFetchAt": "2026-12-23T10:43:31.435Z",
+        "lastError": null
+      }
+    },
+    "pauses": [],
+    "budget": {
+      "capUsd": 8,
+      "committedUsd": 0.725891,
+      "unsettled": 0
+    },
+    "repairWindow": {
+      "startedAt": "2026-12-23T04:29:24.981Z",
+      "endedAt": "2026-12-23T05:09:12.186Z",
+      "durationMs": 2387205
+    },
+    "recoveries": {
+      "totalCount": 2,
+      "controllerRestartCount": 2,
+      "crashRecoveryCount": 0,
+      "explainedRestartCount": 2,
+      "summaryLine": "2 automated controller restart(s); what was interrupted is recorded for 2.",
+      "events": [
+        {
+          "runId": "crew-20261223042758253",
+          "stateLabel": "nightwatch-crew-20261223-v3",
+          "kind": "controller_restart",
+          "reason": "Controller restart #2 (taskkill PID 21332): cut off watcher step \"Drift check at 68e2b620c51c\", which was started again after the restart.",
+          "timestamp": "2026-12-23T06:04:19.343Z"
+        },
+        {
+          "runId": "crew-20261223042758253",
+          "stateLabel": "nightwatch-crew-20261223-v3",
+          "kind": "controller_restart",
+          "reason": "Controller restart #1 (taskkill PID 23936): cut off scout step \"Scout tick (schedule)\", which was started again after the restart; work in flight finished after the restart (mailbox:d-a4f2b4ed42b20ec25982453b).",
+          "timestamp": "2026-12-23T05:00:09.931Z"
+        }
+      ]
+    }
+  }
+}

@@ -6,6 +6,8 @@ import { redactSecrets } from './isolation.js';
 import { checkCrewState } from './crew/preflight-state.js';
 import { scopedTirionPids } from './scoped-tirion.js';
 import { parseDurationMs } from './spend-pacing.js';
+import { probeSonarPrGate } from './sonar-gate.js';
+import { resolveSonarSettings } from './sonar-settings.js';
 import type { PublishTargetMode } from './types.js';
 
 export type PreflightSeverity = 'pass' | 'warn' | 'fail';
@@ -42,6 +44,7 @@ export interface PreflightOptions {
   readonly sonarProjectKey?: string;
   readonly sonarBranch?: string;
   readonly sonarToken?: string;
+  readonly sonarProbePr?: string;
   readonly publishMode?: PublishTargetMode;
   readonly githubPublishRepo?: string;
   readonly allowExistingStateDir?: boolean;
@@ -276,54 +279,13 @@ async function checkSonarApiAccess(
   opts: PreflightOptions,
   fetchFn: typeof fetch,
 ): Promise<PreflightCheckItem> {
-  const hostUrl = (opts.sonarHostUrl ?? 'https://sonarcloud.io').replace(/\/$/, '');
-  const projectKey = opts.sonarProjectKey ?? 'solnikhil_umami';
-  const branch = opts.sonarBranch ?? 'master';
-  const token = opts.sonarToken?.trim() || process.env['SONAR_TOKEN']?.trim() || null;
-
-  const url = `${hostUrl}/api/project_branches/list?project=${encodeURIComponent(projectKey)}`;
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
+  const settings = resolveSonarSettings(opts);
+  const check = { id: 'sonar_api', label: 'SonarQube PR Gate Access' };
   try {
-    const resp = await fetchFn(url, {
-      method: 'GET',
-      headers,
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!resp.ok) {
-      return {
-        id: 'sonar_api',
-        label: 'SonarCloud API Access',
-        status: 'fail',
-        summary: `SonarCloud API returned HTTP ${resp.status} for project '${projectKey}'.`,
-      };
-    }
-    const body = (await resp.json()) as {
-      branches?: Array<{ name?: string; commit?: { sha?: string }; status?: { qualityGateStatus?: string } }>;
-    };
-    const branches = body.branches ?? [];
-    const matched = branches.find((b) => b.name === branch) ?? branches[0];
-    const sha = matched?.commit?.sha?.slice(0, 12) ?? 'unknown';
-    return {
-      id: 'sonar_api',
-      label: 'SonarCloud API Access',
-      status: 'pass',
-      summary: `Reachable at ${hostUrl} for '${projectKey}' (branch '${matched?.name ?? branch}', analyzed SHA ${sha}).`,
-      details: [
-        `authMode=${token ? 'bearer_token_present' : 'public_unauthenticated'}`,
-        `branchesFound=${branches.length}`,
-      ],
-    };
+    const pr = await probeSonarPrGate(settings, { pullRequestKey: opts.sonarProbePr, fetchImpl: fetchFn });
+    return { ...check, status: 'pass', summary: `Read the gate for '${settings.sonarProjectKey}' PR #${pr}.` };
   } catch (err) {
-    return {
-      id: 'sonar_api',
-      label: 'SonarCloud API Access',
-      status: 'fail',
-      summary: `Unable to reach SonarCloud API at ${hostUrl}: ${extractErrorMessage(err)}`,
-    };
+    return { ...check, status: 'fail', summary: `Unable to read the SonarQube PR gate: ${extractErrorMessage(err)}` };
   }
 }
 

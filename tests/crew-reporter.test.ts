@@ -13,6 +13,7 @@ import { crewReportPaths, writeCrewReports } from '../src/crew/roles/reporter.js
 import { RunLog } from '../src/crew/runlog.js';
 import { SonarGateStore } from '../src/crew/sonar-gates.js';
 import type { SonarGateResult } from '../src/types.js';
+import { emptyWatchState, writeWatchState } from '../src/watch-shift.js';
 import { finding } from './crew-fakes.js';
 
 const commit = 'a'.repeat(40);
@@ -33,7 +34,7 @@ function gate(pr: number, status: 'unavailable' | 'passed', sha: string, seconds
   return {
     status, expectedHeadCommit: sha, pullRequestKey: String(pr), graphAvailable: passed, commitBound: passed,
     analyzedCommitSha: passed ? sha : null, hostUrl: null, projectKey: null,
-    qualityGateStatus: passed ? 'OK' : null, reason: passed ? 'exact commit passed' : 'no analysis recorded',
+    qualityGateStatus: passed ? 'OK' : 'NONE', reason: passed ? 'exact commit passed' : 'no analysis recorded',
     recommendedPrState: passed ? 'ready' : 'draft', checkedAt: new Date(seconds * 1000).toISOString(),
   };
 }
@@ -102,6 +103,39 @@ it('reports problems first, shows latest PR state over history, and never borrow
     { kind: 'needs_human' }, { kind: 'pr_blocked' }, { kind: 'pr_ready' },
   ] });
   expect(crewActivity.pauses).toMatchObject([{ service: 'claude', reason: 'provider cap' }]);
+});
+
+it('classifies unfinished work, unsettled spend, a deadline overrun, and no verified fix as problems', async () => {
+  const stateDir = temp();
+  const file = (name: string) => path.join(stateDir, name);
+  const mailbox = await CrewMailbox.open(file('mailbox.json'), runId);
+  const journal = CrewJournal.open(file('journal.json'));
+  const budget = new CrewBudget(file('budget.jsonl'), { nightCapUsd: 2, perJobCapUsd: 1, startedAtMs: 0, durationMs: 1000, now: () => 500 });
+  const log = new RunLog(file('runs'), runId);
+  await mailbox.send('scout', 'fixer', { kind: 'fix_job', jobId: 'cut-off', attempt: 1, finding: { ...finding }, repoBase: oldCommit, budgetUsd: 1 });
+  await mailbox.claimNext('fixer');
+  expect(budget.reserve('cut-off', 1).ok).toBe(true);
+  log.write('fixer', 'cut-off', 'step_start', 'fix_job');
+  for (const jobId of ['one', 'two', 'three', 'four', 'five', 'six', 'seven']) {
+    await journal.step(jobId, 'job', () => ({ json: JSON.stringify({ finding, repoBase: oldCommit, runId }) }));
+  }
+  log.write('watcher', '-', 'handoff', 'watcher -> scout: tick because schedule');
+  log.write('watcher', 'with-pr', 'recheck', 'PR #7 asked about SonarQube again');
+  const watch = emptyWatchState(runId, 0);
+  writeWatchState(stateDir, { ...watch, accounting: { repairMs: 120, driftMs: 30, flakyMs: 20, idleMs: 830 },
+    doneRounds: ['round-1'], drift: { ...watch.drift, fetches: 1, backlogSteps: 1 } });
+  await writeCrewReports({ stateDir, runId, startedAtMs: 0, deadlineMs: 1000, endedAtMs: 1900, ended: 'deadline',
+    capUsd: 2, mailbox, journal, budget, pauses: new PauseStore(stateDir), waits: new WaitStore(file('sonar-waits.json')) });
+  const paths = crewReportPaths(stateDir);
+  const { crewActivity } = JSON.parse(fs.readFileSync(paths.morningJsonPath, 'utf8'));
+  expect(crewActivity.problems.filter((p: { kind: string }) => p.kind === 'unfinished_job')).toHaveLength(8);
+  const markdown = fs.readFileSync(paths.reportPath, 'utf8');
+  expect(markdown).toContain('unfinished_job cut-off: last step: fixer: fix_job (no recorded completion)');
+  expect(markdown).toContain('unsettled_spend budget: 1 unsettled reservations ($1.00');
+  expect(markdown).toContain('deadline_overrun run: stopped 900 ms after deadline');
+  expect(markdown).toContain('no_fix_completed run: no fix passed verification');
+  expect(markdown).toContain('Repair 120 ms (incl. Scout scans and SonarQube polling); drift 30 ms; flaky 20 ms; idle 830 ms.');
+  expect(markdown).toContain('1 Scout refreshes, 1 SonarQube rechecks, 1 flaky rounds');
 });
 
 it('exports the crew CLI run log, summary and both reports with home paths and tokens redacted', async () => {

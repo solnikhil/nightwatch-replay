@@ -45,6 +45,19 @@ export type ReserveResult =
       readonly waitMs: number;
     };
 
+/** Unreadable lines that may have been reservations. A torn settle row leaves its reservation charged anyway. */
+export function countTornReservations(text: string): number {
+  return text.split('\n').filter((line) => {
+    if (!line.trim() || line.startsWith('{"t":"s')) return false;
+    try {
+      JSON.parse(line);
+      return false;
+    } catch {
+      return true;
+    }
+  }).length;
+}
+
 export class CrewBudget {
   private readonly now: () => number;
 
@@ -89,18 +102,8 @@ export class CrewBudget {
     return Number(total.toFixed(6));
   }
 
-  /** Unreadable lines that may have been reservations. A torn settle row leaves its reservation charged anyway. */
   private tornReservations(): number {
-    if (!fs.existsSync(this.file)) return 0;
-    return fs.readFileSync(this.file, 'utf8').split('\n').filter((line) => {
-      if (!line.trim() || line.startsWith('{"t":"s')) return false;
-      try {
-        JSON.parse(line);
-        return false;
-      } catch {
-        return true;
-      }
-    }).length;
+    return fs.existsSync(this.file) ? countTornReservations(fs.readFileSync(this.file, 'utf8')) : 0;
   }
 
   /** Reservations with no settle row: sessions whose spend is unknown. */

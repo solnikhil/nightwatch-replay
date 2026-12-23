@@ -9,7 +9,6 @@ it('reuses the first shift deadline and increments the persisted resume count af
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crew-shift-resume-'));
   const file = (name: string) => path.join(dir, name);
   const state = () => fs.existsSync(file('crew-run.json')) ? JSON.parse(fs.readFileSync(file('crew-run.json'), 'utf8')) : undefined;
-  const starts = ['1m', '10m'];
   const children: ReturnType<typeof start>[] = [];
   function start(duration: string) {
     const child = spawn(process.execPath, ['--import', 'tsx', path.resolve('tests/fixtures/crew-shift-resume-child.ts'), dir, duration], {
@@ -33,16 +32,16 @@ it('reuses the first shift deadline and increments the persisted resume count af
     throw new Error(`child did not reach barrier: ${process.errors()}`);
   }
   try {
-    const first = start(starts[0]!);
-    await until(() => fs.existsSync(file('scouting')), first);
+    const first = start('1m');
+    await until(() => fs.existsSync(file('scouting-1m')), first);
     const before = state();
     expect(before).toMatchObject({ runId: 'crashed-shift', resumeCount: 0, status: 'active' });
     expect(before.deadlineMs - before.startedAtMs).toBe(60_000);
     first.child.kill('SIGKILL');
     expect((await first.closed).signal).toBe('SIGKILL');
 
-    const second = start(starts[1]!);
-    await until(() => state()?.resumeCount === 1, second);
+    const second = start('10m');
+    await until(() => fs.existsSync(file('scouting-10m')), second);
     expect(state()).toEqual({ ...before, resumeCount: 1 });
     expect(fs.readFileSync(file('shift-start'), 'utf8')).toBe(String(before.startedAtMs));
     fs.writeFileSync(file('STOP'), 'verified resume');

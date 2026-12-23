@@ -182,7 +182,27 @@ export function buildRepairPrompt(
     ].join('\n');
   }
 
-  // Generic safe Sonar rules (S8786, S2871, S7773, S6638, etc.)
+  if (f.bugTarget) {
+    const promiseGuidance = f.ruleId === 'typescript:S9383' ? [
+      'Read similar calls in this codebase and use the same rejection-handling convention. Preserve caller-visible behavior unless the bug requires changing it.',
+      'Await or return the original promise, or give it a substantive terminal rejection handler. Do not use void, an empty handler, or delete the call.',
+      'In your final response, state in one sentence what happens if the promise rejects. If you added an await in a request handler, React component, or hook, also explain what timing a human should review.',
+    ] : [];
+    return [
+      'You are an isolated automated repair worker inside a clean local git worktree.',
+      `Fix ${f.ruleId} (${f.title}) in ${f.file}, enclosing scope ${f.symbol}.`,
+      `FLAGGED EXPRESSION:\n${f.bugTarget.text}`,
+      `SURROUNDING CODE:\n${f.evidenceSnippet}`,
+      `ROOT CAUSE: ${f.rootCause}`,
+      `EXPECTED CONTRACT: ${f.expectedContract}`,
+      ...promiseGuidance,
+      `Edit only ${f.file}. Do not disable rules or use suppression comments. Do not modify, delete, or add tests.`,
+      'Use only file-read and edit tools. Do not run shell commands, tests, verification, git commit, git push, or network commands.',
+      retrySection,
+    ].join('\n');
+  }
+
+  // Generic safe Sonar rules (S8786, S2871, S7773, etc.)
   const sonarKeys =
     [...(f.relatedSonarIssueKeys ?? []), ...(f.sonarIssueKey ? [f.sonarIssueKey] : [])].join(', ') ||
     'n/a';

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { readRunLogEvents } from '../src/crew/runlog.js';
+import type { CrewToolsDeps } from '../src/crew/tools/index.js';
 import { runCrewShift, type CrewShiftOptions } from '../src/crew/tools/shift.js';
 import { resolveExecutable } from '../src/executable-resolver.js';
 import { sha256File, sha256String } from '../src/isolation.js';
@@ -53,19 +54,22 @@ const emptyRanking: SonarFullRankingReport = {
   eligibleCandidates: [], selectedCandidate: null, rankedIssues: [],
 };
 
-async function runShift(options: Pick<CrewShiftOptions, 'repoRoot' | 'stateDir'> & Partial<CrewShiftOptions>) {
+async function runShift(
+  options: Pick<CrewShiftOptions, 'repoRoot' | 'stateDir'> & Partial<CrewShiftOptions>,
+  deps: CrewToolsDeps = {},
+) {
   const forbidden = vi.fn((): never => { throw new Error('Crew fixture must not call services or start repair'); });
   const result = await runCrewShift({
     ...options,
-    shiftId: 'crew-extras', duration: '18s', budgetUsd: 1,
-    publishMode: 'local', lanes: ['sonar_public_test'], fetchImpl: forbidden,
+    shiftId: options.shiftId ?? 'crew-extras', duration: '18s', budgetUsd: 1,
+    publishMode: 'local', lanes: options.lanes ?? ['sonar_public_test'], fetchImpl: forbidden,
   }, {
     scoutLoader: async () => emptyRanking, ghRunner: forbidden, gitRunner: forbidden,
-    prepare: forbidden, repair: forbidden, replay: forbidden,
+    prepare: forbidden, repair: forbidden, replay: forbidden, ...deps,
   });
   expect(forbidden).not.toHaveBeenCalled();
   expect(result.error).toBeUndefined();
-  const watcherEvents = readRunLogEvents(path.join(options.stateDir, 'runs', 'crew-extras.jsonl')).events
+  const watcherEvents = readRunLogEvents(path.join(options.stateDir, 'runs', `${options.shiftId ?? 'crew-extras'}.jsonl`)).events
     .filter((event) => event.role === 'watcher');
   return {
     result,
@@ -165,40 +169,73 @@ it('drains real local upstream drift steps through runCrewShift without watch mo
   expect(git(repoRoot, 'rev-parse', 'HEAD')).toBe(base);
 }, 25_000);
 
-it('runs and persists two timezone-specific rounds of a real local suite through runCrewShift', async () => {
+it('runs a real local suite in bounded pieces and stops at the quota without --watch', async () => {
   const repoRoot = initRepo('checkout');
   const stateDir = path.join(scratch, 'state');
-  const stopFilePath = path.join(scratch, 'watch-stop');
   const trials = path.join(scratch, 'trial-timezones');
   const suite = 'timezone.test.mjs';
-  const secondTz = DEFAULT_FLAKY_TZ_VARIANTS[0];
+  const [secondTz, thirdTz] = DEFAULT_FLAKY_TZ_VARIANTS;
   fs.writeFileSync(path.join(repoRoot, 'vitest.config.mjs'), 'export default { test: { globals: true, maxWorkers: 1 } };\n');
-  // Count actual child executions independently of Watcher's tally; stop exactly at the end of round two.
+  // Count actual child executions independently of Watcher's tally.
   fs.writeFileSync(path.join(repoRoot, suite), `
     import fs from 'node:fs';
     test('timezone-sensitive suite', () => {
       const trials = ${JSON.stringify(trials)};
       fs.appendFileSync(trials, process.env.TZ + '\\n');
-      if (fs.readFileSync(trials, 'utf8').trim().split('\\n').length === 4) {
-        fs.writeFileSync(${JSON.stringify(stopFilePath)}, 'fixture rounds complete');
-      }
       expect(process.env.TZ).toBe('UTC');
     });
   `);
   const head = commit(repoRoot, 'local timezone suite');
 
   const { result, state, details } = await runShift({
-    repoRoot, stateDir, stopFilePath, watch: true, watchRoundRuns: 2, flakySuites: ['missing.test.mjs', suite],
+    repoRoot, stateDir, watchRoundRuns: 2, flakyRuns: 1,
+    lanes: ['lane_b_flaky_test'], flakySuites: ['missing.test.mjs', suite],
   });
-  expect(result.reason).toBe('stop_file');
-  expect(fs.readFileSync(trials, 'utf8').trim().split('\n')).toEqual(['UTC', 'UTC', secondTz, secondTz]);
-  expect(state?.doneRounds).toEqual(['round-1', 'round-2']);
-  expect(state?.flaky).toEqual({
-    [flakyKey(suite, head, 'UTC')]: { suite, commit: head, tz: 'UTC', runs: 2, failures: 0, rounds: 1 },
-    [flakyKey(suite, head, secondTz)]: { suite, commit: head, tz: secondTz, runs: 2, failures: 2, rounds: 1 },
+  expect(result.reason).toBe('idle_done');
+  expect(fs.readFileSync(trials, 'utf8').trim().split('\n')).toEqual(['UTC', secondTz, thirdTz]);
+  expect(state?.doneRounds).toEqual(['round-1', 'round-2', 'round-3']);
+  expect(state?.flaky).toMatchObject({
+    [flakyKey(suite, head, 'UTC')]: { suite, commit: head, tz: 'UTC', runs: 1, failures: 0, rounds: 1 },
+    [flakyKey(suite, head, secondTz)]: { suite, commit: head, tz: secondTz, runs: 1, failures: 1, rounds: 1 },
+    [flakyKey(suite, head, thirdTz)]: { suite, commit: head, tz: thirdTz, runs: 1, failures: 1, rounds: 1 },
   });
   expect(details('flaky_round')).toMatchObject([
-    { round: 'round-1', suite, commit: head, tz: 'UTC', roundRuns: 2, roundFailures: 0 },
-    { round: 'round-2', suite, commit: head, tz: secondTz, roundRuns: 2, roundFailures: 2 },
+    { round: 'round-1', suite, commit: head, tz: 'UTC', roundRuns: 1, roundFailures: 0 },
+    { round: 'round-2', suite, commit: head, tz: secondTz, roundRuns: 1, roundFailures: 1 },
+    { round: 'round-3', suite, commit: head, tz: thirdTz, roundRuns: 1, roundFailures: 1 },
   ]);
+}, 25_000);
+
+it('hands off a flaky suite once per commit and publishes a diagnosis without a Fixer job', async () => {
+  const repoRoot = initRepo('checkout');
+  const stateDir = path.join(scratch, 'state');
+  const suite = 'flaky.test.mjs';
+  fs.writeFileSync(path.join(repoRoot, suite), '// still listening from earlier tests\n');
+  const first = commit(repoRoot, 'first suite version');
+  const timezone = DEFAULT_FLAKY_TZ_VARIANTS[0];
+  let runs = 0;
+  const shuffles: string[] = [];
+  const flakyTrialRunner: NonNullable<CrewToolsDeps['flakyTrialRunner']> = async ({ tz, shuffleSeed }) => {
+    if (shuffleSeed != null) shuffles.push(tz);
+    const passed = tz !== timezone || runs++ % 2 === 0;
+    return { tz, shuffleSeed: shuffleSeed ?? null, passed, exitCode: passed ? 0 : 1, durationMs: 1,
+      failingTests: passed ? [] : ['example'], failingAssertions: passed ? [] : ['example assertion'], errorExcerpt: null };
+  };
+  const options = { repoRoot, stateDir, flakyRuns: 4, watchRoundRuns: 2, flakySuites: [suite],
+    lanes: ['lane_b_flaky_test'] as const };
+  const { result } = await runShift(options, { flakyTrialRunner });
+  const morning = () => JSON.parse(fs.readFileSync(result.morningJsonPath, 'utf8'));
+  expect(morning().flakyDiagnoses).toMatchObject([{ baseCommit: first, diagnosisOnly: true,
+    rerunStatistics: { timezone, baseRuns: 4, baseFailures: 2 } }]);
+  expect(fs.readFileSync(result.reportPath, 'utf8')).not.toContain('fix_job');
+  expect(shuffles).toEqual([timezone, timezone]);
+
+  const repeat = await runShift({ ...options, shiftId: 'repeat' }, { flakyTrialRunner });
+  expect(repeat.state?.doneRounds).toEqual([]);
+  expect(shuffles).toHaveLength(2);
+  fs.appendFileSync(path.join(repoRoot, suite), '// new commit\n');
+  const second = commit(repoRoot, 'second suite version');
+  await runShift({ ...options, shiftId: 'second' }, { flakyTrialRunner });
+  expect(morning().flakyDiagnoses.map((row: { baseCommit: string }) => row.baseCommit)).toEqual([second, first]);
+  expect(shuffles).toEqual([timezone, timezone, timezone, timezone]);
 }, 25_000);

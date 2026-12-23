@@ -127,11 +127,12 @@ describe('old rows are read, not rewritten', () => {
 });
 
 describe('classifySonarWait', () => {
-  const unanalysed = { status: 'unavailable', qualityGateStatus: null, analyzedCommitSha: null, analysisDate: null };
+  const unanalysed = { status: 'unavailable', qualityGateStatus: 'NONE', analyzedCommitSha: null, analysisDate: null };
   it('is pending while the wait is open and never_analysed once it ended', () => {
     expect(classifySonarWait(unanalysed, false)).toBe('pending');
     expect(classifySonarWait(unanalysed, true)).toBe('never_analysed');
-    expect(classifySonarWait({ ...unanalysed, qualityGateStatus: 'NONE' }, true)).toBe('never_analysed');
+    expect(classifySonarWait({ ...unanalysed, qualityGateStatus: null }, true)).toBe('not_checked');
+    expect(classifySonarWait({ status: 'not_checked' }, false)).toBe('not_checked');
   });
   it('does not call an analysed-but-unbound result never_analysed', () => {
     const analysed = { status: 'unavailable', qualityGateStatus: 'OK', analyzedCommitSha: 'abc', analysisDate: '2026-12-22' };

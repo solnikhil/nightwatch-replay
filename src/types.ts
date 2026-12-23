@@ -157,6 +157,8 @@ export interface FlakyDiagnosisResult {
 
 export interface RerunStatisticsEvidence {
   readonly evidenceKind: 'rerun_statistics';
+  /** Omitted by legacy receipts, which always measured UTC. */
+  readonly timezone?: string;
   readonly suiteFile: string;
   readonly baseRuns: number;
   readonly baseFailures: number;
@@ -301,6 +303,7 @@ export interface StaticFinding {
   readonly sonarIssueKey?: string;
   readonly relatedSonarIssueKeys?: readonly string[];
   readonly sonarLines?: readonly number[];
+  readonly bugTarget?: import('./sonar-bug-target.js').BugTarget;
   readonly sonarProjectKey?: string;
   readonly sonarIssueUrl?: string;
   readonly sonarType?: string;
@@ -333,9 +336,10 @@ export type SonarSkipReasonCode =
   | 'unsupported_rule'
   | 'filtered_by_preference'
   | 'missing_local_file'
-  | 'missing_public_test';
+  | 'missing_public_test'
+  | 'unlocatable_bug_target';
 
-export type ReplayOracleKind = 'behavioral_minimized' | 'static_plus_public_test';
+export type ReplayOracleKind = 'behavioral_minimized' | 'static_plus_public_test' | 'static_recheck';
 
 export interface SonarRankedIssue {
   readonly rank: number;
@@ -571,6 +575,7 @@ export interface ReplayCheckResult {
   readonly independentEvidencePassed: boolean;
   readonly independentEvidenceExitCode: number;
   readonly independentEvidenceOutput: string;
+  readonly compilerObservation?: import('./sonar-compiler.js').CompilerObservation;
   /** True only when the outcome is `pass`. `not_run` is false here; read `publicTestsOutcome` (or `publicOutcome()`). */
   readonly publicTestsPassed: boolean;
   /** Tri-state outcome. Absent on rows written before the honesty fix; `publicOutcome()` reads those. */
@@ -596,6 +601,7 @@ export interface DifferentialReplayResult {
   readonly evidenceSha256: string;
   readonly base: ReplayCheckResult;
   readonly head: ReplayCheckResult;
+  readonly typeScriptCheck?: import('./sonar-compiler.js').CompilerComparison;
   readonly differentialVerdict: 'fixed' | 'unfixed' | 'not_reproduced_on_base' | 'regressed' | 'integrity_failed';
   readonly protectedTestsAudit: ProtectedTestAudit;
   readonly workLane?: WorkLane;
@@ -605,7 +611,7 @@ export interface DifferentialReplayResult {
 }
 
 export interface SonarGateResult {
-  readonly status: 'passed' | 'failed' | 'unavailable';
+  readonly status: 'passed' | 'failed' | 'unavailable' | 'not_checked';
   readonly graphAvailable: boolean;
   readonly commitBound: boolean;
   readonly expectedHeadCommit: string | null;

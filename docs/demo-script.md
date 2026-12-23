@@ -1,25 +1,46 @@
-# Nightwatch Replay — Demo Storyboard (<= 3 Minutes)
+# Demo script, 2 minutes 45 seconds
 
-> **Integrity rule (WeMakeDevs Night Shift, Rule 09):** Every clip in this storyboard comes from real, reproducible executions and real artifacts on disk or GitHub. No staged logs, no synthetic timers, no edited HTML, and no claims beyond what the recorded evidence proves.
+Lead with the strongest proof. Every segment names the run it comes from, because the footage covers four different runs.
 
-- **Target runtime:** `2:45` (hard ceiling `3:00`)
-- **Audience:** Hackathon judges reviewing autonomous overnight engineering, durability, cost controls, and evidence honesty
-- **Recording status:** Storyboard only — do **not** record until the upcoming 6–8 hour unattended long run completes and its artifacts are verified.
+| Time | Show | Say |
+| --- | --- | --- |
+| 0:00–0:25 | [PR #6](https://github.com/solnikhil/umami/pull/6) diff, then its timings. Caption: "One-hour trial, 22 Dec" | "This line in Umami took 54 milliseconds on an 8,000-character input, and it gets up to four times slower each time the input doubles. Tirion's fix takes under a tenth of a millisecond. Public tests pass, and SonarQube passed this exact commit." |
+| 0:25–0:45 | `npm run e2e` output: base fails, fix passes | "You don't have to trust me. Nightwatch replays the same input on the code before and after the fix." |
+| 0:45–1:05 | One [build brief](tirion-briefs/16-recovery-deadline-report.md), its row in [the session list](tirion-build-sessions.md), one commit | "Tirion built the crew too. This is the brief, the session that ran it, and the commits it made." |
+| 1:05–1:20 | Architecture diagram in the README | "Six Omega roles pass each finding along. Tirion writes the fix. A separate Verifier checks it from a clean checkout." |
+| 1:20–1:55 | The live kill below, or the [rehearsal log](../runs/2026-12-23-rehearsal-3-mid-repair-kills/run-log.txt) at `resuming`. Caption: "Separate rehearsal" | "Now I kill it in the middle of a repair. It restarts, keeps the same deadline, picks that repair up again, and opens no duplicate PR." |
+| 1:55–2:30 | Top of the [Morning Report](../runs/2026-12-23-omega-crew-shift-v3-corrected/morning-report.html). Caption: "6h 30m shift, 23 Dec" | "This is what I read in the morning. Six and a half hours, 73 cents, four pull requests, none ready. SonarQube passed all four. No test covered them, so they stay drafts. One of them could drop analytics events, and the report says don't approve it." |
+| 2:30–2:45 | [Comparison](../runs/2026-12-23-plain-prompt-baseline/README.md) table | "On the same 17 issues, one plain prompt offered 17 patches, and two broke the code. The crew offered four, and none did. It also held back four good fixes, and we say so. You decide what ships." |
 
-## Shot Plan
+If you run long, cut the architecture segment.
 
-| Time | Duration | Shot | What Is Shown on Screen | Artifact Source & Status |
-| --- | ---: | --- | --- | --- |
-| `0:00 – 0:20` | 20s | **1. The 9 AM Problem & Multi-Lane Architecture** | Open `README.md` architecture flow covering all three work lanes (Sonar public-test lane, **Lane A** validated additive regression tests for `missing_public_test` findings, and **Lane B** statistical flaky-test detection/diagnosis under `rerun_statistics`). State the core contract: *"Autonomous overnight repairs that never merge PRs, never modify existing tests, and cleanly separate `behavioral_replay`, `static_recheck`, and `rerun_statistics` (verifier `0.3.0`)."* | **Ready now:** `README.md` |
-| `0:20 – 0:45` | 25s | **2. Preflight & Real Unattended 3-Lane Shift Launch** | Show terminal output of `node dist/cli.js preflight` (all checks green + read-only Windows sleep/power advisory) followed by real `shift.log` JSONL events from the unattended 6h shift (`shift_started`, even spend pacing, `pr_reused_existing`, interleaved Sonar / Lane A / Lane B tasks, heartbeat). | **Must come from upcoming 6h long run** (fallback preview exists in `docs/evidence/trial-20261222-1h/shift-log.jsonl` and `docs/evidence/lanes-smoke-fix-20261222/`) |
-| `0:45 – 1:25` | 40s | **3. Real Pull-the-Plug Kills & Omega Crash Recovery** | Split-screen or sequential cut: (a) `pre-kill-1-snapshot.json` showing active Omega run in `running` state, unsettled spend reservation, and live process tree; (b) real ungraceful termination (`taskkill /T /F` via `recovery-proof run --min-kill-delay-min 30 --max-kill-delay-min 300 --kills 2` or physical reboot per `docs/reboot-test.md`); (c) `post-kill-1-snapshot.json` showing `0` surviving Tirion PIDs; (d) restart resuming the **same shift ID and original deadline**, recovering the interrupted Omega run via `recovered_stale:` checkpoint, and `recovery-proof-report.md` showing all 5 invariants **PASS** for both kill cycles. | **Must come from upcoming 6h long run** (zero-spend 3-lane smoke proof verified in `docs/evidence/lanes-smoke-fix-20261222/recovery-proof-report.md`) |
-| `1:25 – 2:00` | 35s | **4. 9 AM Morning Report, Lane A Provenance & Lane B Rerun Statistics** | Open live loopback dashboard (`http://127.0.0.1:4319` via `node dist/cli.js serve`) showing the Morning Report from the overnight shift: KPI strip split into **Behavioral Replay**, **Static Re-check**, and **Rerun Statistics** + **Lane B Flaky Test Diagnoses**. Click the filter pills, show a **Lane A** card's Additive Regression Test Provenance (`template_generated` with template ID/version or `tirion_authored` with session ID/cost; timing checks frozen controller-only and never committed to PR diffs; `S2871` ordering preferences downgraded to `static_recheck` without an independent source), show a **Lane B** diagnosis-only entry (`rerun_statistics`, no code PR because existing tests are never edited), and explicitly cite both `docs/evidence/trial-20261222-1h/CORRECTION.md` and `docs/evidence/lanes-smoke-20261222/CORRECTION.md` as proof of transparent self-correction. | **Must come from upcoming 6h long run** (UI verified on `docs/evidence/lanes-smoke-fix-20261222/morning-report.html` and `docs/evidence/trial-20261222-1h/morning-report.corrected.html`) |
-| `2:00 – 2:30` | 30s | **5. Live One-Click Replay Verification** | On a **Behavioral Replay** card (e.g., Umami PR #1 `typescript:S7767` `parseTime` or PR #6 `typescript:S8786` `excludeShareFilterParam`), click **`▶ Replay Bundle`**. Show the live status executing against clean detached checkouts of `baseCommit` and `headCommit` using the SHA-256-verified frozen bundle outside the worktree: Base `FAIL (Reproduced)` (e.g. `parseTime(2147483648)` 32-bit overflow vs passing neighbor `2147483647`, or `excludeShareFilterParam` quadratic `3.46x`/doubling vs linear `0.002ms`), Head `PASS (Fixed)`, public protected tests `PASS`, and Commit-Bound Receipt `VALID`. | **Ready now & repeatable live** via `npm run e2e` or `serve` on `.nightwatch-m2-live` / upcoming long-run state dir |
-| `2:30 – 2:55` | 25s | **6. Real Draft PR, SHA-Bound SonarCloud Gate & Human-Only Approval** | Switch browser to a real open draft PR on `https://github.com/solnikhil/umami` (PR #1 or PR #6, or a new behavioral PR from the long run). Show: (a) PR is strictly **Draft** (never auto-merged); (b) PR body shows `Evidence Kind: behavioral_replay`, real base->head commit SHAs, frozen evidence SHA-256, and live SonarCloud PR Gate `passed` bound to the exact head commit SHA (`0` new issues); (c) GitHub Checks tab showing green `SonarCloud Code Analysis`; (d) back in the Morning Report, briefly open the **Approve (Mark Ready)** drawer to show the explicit confirmation + live head-SHA check (without auto-merging) and the **Reject (Keep Draft)** audit trail. Close on the key takeaway: *verifiable overnight work you can audit in 2 minutes at 9 AM.* | **Ready now** on `solnikhil/umami` PR #1 & PR #6 (**refresh with long-run PRs** if new behavioral PRs are opened) |
+## Commands
 
-## Pre-Recording Checklist (Before Filming)
+Run these from the repository root in PowerShell, after `npm ci` and `npm run build`.
 
-1. Confirm the 6–8 hour unattended long run completed cleanly with exported `morning-report.html`, `morning-report.json`, `recovery-proof-report.md`, and secret-scanned `shift-log.jsonl`.
-2. Run `npm run e2e` once before recording to confirm zero-spend behavioral replay of Umami PR #1 and PR #6 passes cleanly on the demo machine.
-3. Verify no secrets, tokens, or personal `.env` files are visible in terminal history, environment panes, or browser tabs.
-4. Keep the **Evidence Honesty** beat in Shot 4: never claim static re-checks (`typescript:S7773` or framework-coupled `S8786`) are behavioral replays, and show real numbers directly from the generated reports.
+The commands print temporary paths, which contain your Windows username. To keep it off screen, run this first in the same window:
+
+```powershell
+New-Item -ItemType Directory -Force C:\nw-demo | Out-Null
+$env:TEMP = $env:TMP = 'C:\nw-demo'
+function prompt { '> ' }
+```
+
+```powershell
+# Replay two frozen bugs. No AI spend, no PRs.
+npm run e2e -- --repo ..\umami-reference
+```
+
+```powershell
+# Live kill. This can spend up to $1 of Tirion usage and publishes nothing.
+$state = ".nightwatch-recording-$([guid]::NewGuid())"
+node dist/cli.js recovery-proof run --kills 1 --repo ..\umami-reference --state-dir $state --duration 10m --budget-usd 1 --per-session-cap-usd 0.35 --publish local --lanes sonar --sonar-project solnikhil_umami --sonar-branch master --min-kill-delay-sec 60 --max-kill-delay-sec 90
+```
+
+The kill time is random, so check `recovery-proof-report.md` in the state folder before using the take. `interrupted_run_recovered` must say PASS, not NOT TESTED, and the run log must show a `fixer` line with `resuming`. If it doesn't, record again or use the rehearsal log.
+
+## Before you record
+
+- Close anything that shows account details, tokens or your home folder.
+- Leave the Approve and Reject buttons alone.
+- Say "recorded" for saved logs. Only the kill you perform on camera is live.

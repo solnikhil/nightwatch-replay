@@ -1,8 +1,10 @@
 #!/usr/bin/env node
+import { parseReviewNotes } from './morning-attention.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCrewShift, type CrewShiftOptions } from './crew/tools/shift.js';
+import { rebuildCrewExport } from './crew/roles/reporter.js';
 import { runDriftCommand } from './drift-command.js';
 import { runBehavioralE2eReplay } from './e2e-replay.js';
 import { inferLegacyEvidenceKind } from './evidence-freezer.js';
@@ -20,12 +22,15 @@ import { OmegaCheckpointEngine } from './omega-checkpoints.js';
 import { formatPreflightReportText, runPreflightChecks } from './preflight.js';
 import {
   captureRecoverySnapshot,
+  DEFAULT_RECOVERY_TIMEOUT_SEC,
   renderRecoveryProofMarkdown,
+  waitForRecovery,
   runAutomatedRecoveryProof,
   verifyPostRecoveryInvariants,
   type RecoverySnapshot,
 } from './recovery-proof.js';
 import { replayStoredRun, startReportServer } from './report-server.js';
+import { resolveSonarSettings } from './sonar-settings.js';
 import { fetchSonarOpenIssues, rankAllSonarIssues } from './sonar-scout.js';
 import type { PublishTargetMode, WorkLane } from './types.js';
 import { ProcessTreeRegistry, recordSpawnedPids } from './win-process-tree.js';
@@ -122,6 +127,7 @@ function buildShiftArgsForRecoveryProof(flags: Record<string, string | boolean>)
     'flaky-runs',
     'flaky-candidate-runs',
     'sonar-host',
+    'sonar-pr',
     'sonar-project',
     'sonar-branch',
     'scout-ranking',
@@ -229,9 +235,8 @@ function crewOptions(
     publishMode,
     githubPublishRepo: publishMode === 'local' ? undefined : githubRepo,
     githubBaseBranch: strFlag(flags, 'github-base'),
-    sonarHostUrl: strFlag(flags, 'sonar-host'),
-    sonarProjectKey: strFlag(flags, 'sonar-project'),
-    sonarBranch: strFlag(flags, 'sonar-branch'),
+    ...sonarFlags(flags),
+    sonarProbePr: strFlag(flags, 'sonar-pr'),
     scoutRankingPath: strFlag(flags, 'scout-ranking'),
     sonarPollAttempts: numFlag(flags, 'sonar-poll-attempts'),
     sonarPollIntervalMs: numFlag(flags, 'sonar-poll-interval-ms'),
@@ -287,18 +292,16 @@ async function handleRecoveryProofCommand(
     const postKill = postKillPath
       ? (JSON.parse(fs.readFileSync(path.resolve(postKillPath), 'utf8')) as RecoverySnapshot)
       : null;
-    const postRecovery = await captureRecoverySnapshot({
-      stateDir,
-      phase: 'post_recovery',
-      githubPublishRepo: githubRepo,
+    const recoveryWaitSec = numFlag(flags, 'recovery-timeout-sec') ?? DEFAULT_RECOVERY_TIMEOUT_SEC;
+    const { snapshot: postRecovery, timedOut } = await waitForRecovery({
+      stateDir, preKill, githubPublishRepo: githubRepo, timeoutSec: recoveryWaitSec,
     });
     const mode = strFlag(flags, 'mode') === 'automated_taskkill' ? 'automated_taskkill' : 'manual_reboot';
-    const proof = verifyPostRecoveryInvariants({
-      mode,
-      preKill,
-      postKill,
-      postRecovery,
+    const verdict = verifyPostRecoveryInvariants({
+      mode, preKill, postKill, postRecovery,
+      allowActiveNextWorker: postRecovery.shiftRun?.status === 'running' && postRecovery.activeWorkerLeases.length > 0,
     });
+    const proof = { ...verdict, passed: !timedOut && verdict.passed, recoveryWaitSec, recoveryTimedOut: timedOut };
     const outPath = strFlag(flags, 'out');
     if (outPath) {
       fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
@@ -331,6 +334,7 @@ async function handleRecoveryProofCommand(
       kills: numFlag(flags, 'kills'),
       waitForActiveWorkerTimeoutSec: numFlag(flags, 'wait-active-timeout-sec'),
       restartDelayMs: numFlag(flags, 'restart-delay-ms'),
+      recoveryTimeoutSec: numFlag(flags, 'recovery-timeout-sec'),
     });
     console.log(JSON.stringify(proof, null, 2));
     if (!proof.passed) {
@@ -342,8 +346,12 @@ async function handleRecoveryProofCommand(
   throw new Error(`Unknown recovery-proof subcommand: ${sub} (expected run|snapshot|verify)`);
 }
 
-async function main(): Promise<void> {
-  const { command, positionals, flags } = parseArgs(process.argv.slice(2));
+function sonarFlags(flags: Record<string, string | boolean>) {
+  return { sonarHostUrl: strFlag(flags, 'sonar-host'), sonarProjectKey: strFlag(flags, 'sonar-project'), sonarBranch: strFlag(flags, 'sonar-branch') };
+}
+
+export async function main(argv = process.argv.slice(2)): Promise<void> {
+  const { command, positionals, flags } = parseArgs(argv);
 
   if (command === 'help' || command === '--help' || command === '-h') {
     console.log(`Nightwatch Replay CLI
@@ -362,13 +370,15 @@ Commands:
   scout          --repo <path> [--sonar-host <url>] [--sonar-project <key>] [--sonar-branch <branch>]
   preflight      --repo <path> --state-dir <path> [--duration 6h] [--budget-usd 8] [--per-session-cap-usd 0.35]
                  [--publish local|github] [--github-repo <owner/repo>] [--sonar-host <url>]
-                 [--sonar-project <key>] [--sonar-branch <branch>] [--tirion-provider-profile claude_code]
+                 [--sonar-project <key>] [--sonar-branch <branch>] [--sonar-pr <existing PR>] [--tirion-provider-profile claude_code]
                  [--allow-existing-state] [--json]
   drift          --repo <checkout> --state-dir <dir> --receipts <dir>[,<dir>...] --upstream-url <url>
                  --upstream-ref <branch> [--max-steps N] [--pr-prefix-repo owner/name]
+                 [--sonar-host <url>] [--sonar-project <key>] (PR gate observations only)
   e2e            [--repo <path>] [--out-dir <path>] [--skip-live-sonar]
   recovery-proof <run|snapshot|verify> --state-dir <path>
                  [--min-kill-delay-min 30 --max-kill-delay-min 300] [--min-kill-delay-sec 5 --max-kill-delay-sec 20]
+                 [--recovery-timeout-sec 1200] (run/verify exit 1 on FAIL)
                  [--kills 1|2] [shift or verification options]
   shift          --repo <path> --state-dir <path> --duration <1h|30m|...> --budget-usd <usd>
                  [--per-session-cap-usd 0.35] [--publish local|github] [--lanes sonar,lane-a,lane-b|all]
@@ -377,13 +387,15 @@ Commands:
                  [--stop-file <path>] [--shift-id <id>] [--max-tasks <n>]
                  [--receipts <dir>[,<dir>...] --upstream-url <url> --upstream-ref <branch>]  drift lane in the shift
                  [--watch [--watch-interval-min 15] [--watch-round-runs 5]] [--runs-dir <dir>]
-                 [--sonar-host <url>] [--sonar-project <key>]
+                 [--sonar-host <url>] [--sonar-project <key>] [--sonar-pr <existing PR>]
                  [--sonar-branch <branch>] [--scout-ranking <path>] [--github-repo <owner/repo>]
                  [--github-base <branch>] [--sonar-poll-attempts <n>] [--sonar-poll-interval-ms <ms>]
                  [--tirion-model claude-haiku-4-5-20251001]
   flaky-scan     --repo <path> [--suites <s1,s2>] [--runs 20] [--tz-variants <tz1,tz2>] [--out <jsonPath>]
   morning        --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>]
                  [--out <htmlPath>] [--json-out <jsonPath>] [--shift-cap-usd <usd>]
+  export-crew    --state-dir <path> --runs-dir <path> [--shift-cap-usd <usd>] [--review-notes <json>]
+                 rebuilds a separate redacted export + recovery proof read-only from crew state
   serve          --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>]
                  [--shift-cap-usd <usd>] [--port 4319]
 `);
@@ -402,9 +414,8 @@ Commands:
       budgetUsd: numFlag(flags, 'budget-usd') ?? 8.0,
       perSessionCapUsd: numFlag(flags, 'per-session-cap-usd') ?? 0.35,
       tirionProviderProfile: strFlag(flags, 'tirion-provider-profile') ?? 'claude_code',
-      sonarHostUrl: strFlag(flags, 'sonar-host') ?? 'https://sonarcloud.io',
-      sonarProjectKey: strFlag(flags, 'sonar-project') ?? 'solnikhil_umami',
-      sonarBranch: strFlag(flags, 'sonar-branch') ?? 'master',
+      ...sonarFlags(flags),
+      sonarProbePr: strFlag(flags, 'sonar-pr'),
       publishMode,
       githubPublishRepo: githubRepo,
       allowExistingStateDir: Boolean(flags['allow-existing-state']),
@@ -444,13 +455,12 @@ Commands:
 
   if (command === 'scout') {
     const repoRoot = path.resolve(strFlag(flags, 'repo') ?? path.resolve(process.cwd(), '..', 'umami-reference'));
-    const hostUrl = (strFlag(flags, 'sonar-host') ?? 'https://sonarcloud.io').replace(/\/$/, '');
-    const projectKey = strFlag(flags, 'sonar-project') ?? 'solnikhil_umami';
-    const branchFlag = strFlag(flags, 'sonar-branch');
+    const { sonarHostUrl: hostUrl, sonarProjectKey: projectKey, sonarBranch: branch, sonarToken: token } = resolveSonarSettings(sonarFlags(flags));
     const fetched = await fetchSonarOpenIssues({
       hostUrl,
       projectKey,
-      branch: branchFlag,
+      branch,
+      token,
     });
     const report = rankAllSonarIssues({
       repoRoot,
@@ -624,6 +634,34 @@ Commands:
     return;
   }
 
+  if (command === 'export-crew') {
+    const stateDir = strFlag(flags, 'state-dir');
+    const runsDir = strFlag(flags, 'runs-dir');
+    if (!stateDir || !runsDir) {
+      throw new Error('export-crew requires --state-dir <path> and --runs-dir <path>');
+    }
+    const notesPath = strFlag(flags, 'review-notes');
+    const rebuilt = await rebuildCrewExport({
+      stateDir,
+      runsDir,
+      capUsd: numFlag(flags, 'shift-cap-usd'),
+      ...(notesPath ? { reviewNotes: parseReviewNotes(JSON.parse(fs.readFileSync(notesPath, 'utf8'))) } : {}),
+    });
+    console.log(
+      JSON.stringify(
+        {
+          writtenPaths: rebuilt.writtenPaths,
+          shiftSummary: rebuilt.data.shiftSummary,
+          timeAccounting: rebuilt.data.timeAccounting,
+          recoveryProofPassed: rebuilt.recoveryProof?.passed ?? null,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
   if (command === 'morning') {
     const stateDir = strFlag(flags, 'state-dir') ?? path.resolve(process.cwd(), '.nightwatch');
     const extraRaw = strFlag(flags, 'extra-state-dir');
@@ -678,6 +716,7 @@ Commands:
       upstreamRef,
       maxSteps: numFlag(flags, 'max-steps'),
       prPrefixRepo: strFlag(flags, 'pr-prefix-repo'),
+      sonarSettings: resolveSonarSettings(sonarFlags(flags)),
     });
     console.log(
       JSON.stringify(
@@ -729,7 +768,9 @@ Commands:
   throw new Error(`Unknown command: ${command}`);
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : String(err));
-  process.exit(1);
-});
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  });
+}

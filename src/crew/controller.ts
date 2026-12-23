@@ -14,13 +14,32 @@ export type StopReason = 'stop_file' | 'deadline' | 'lease_lost' | 'idle_done' |
 export interface StepContext {
   /** False inside the grace period before the deadline: in-flight work may finish, no new Fixer job may start. */
   readonly acceptNewFixerJobs: boolean;
-  /** Aborted when the STOP file appears or the lease is lost. Long waits and child processes should honour it. */
+  /** Aborted at the deadline, when STOP appears, or on lease loss. Long work must honour it. */
   readonly signal: AbortSignal;
   /** Sleeps up to `ms`, returning early (false) on stop. Checks the STOP file at least every 5 s. */
   sleep(ms: number): Promise<boolean>;
 }
 
 export const DEFAULT_MAX_CONSECUTIVE_FAILURES = 10;
+const DEFAULT_ABORT_CLEANUP_MS = 5_000;
+const HARD_STOP = Symbol('hard stop');
+
+/** Give cooperative work time to unwind, but never wait indefinitely for a broken step. */
+async function boundedStep<T>(signal: AbortSignal, cleanupMs: number, work: () => Promise<T>): Promise<T | typeof HARD_STOP> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort = () => {};
+  const limit = new Promise<typeof HARD_STOP>((resolve) => {
+    onAbort = () => { timer = setTimeout(() => resolve(HARD_STOP), cleanupMs); };
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([limit, work()]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+    clearTimeout(timer);
+  }
+}
 
 /** Thrown by `step` so the controller can say which role and job failed. */
 export class StepFailure extends Error {
@@ -58,6 +77,8 @@ export interface ControllerConfig {
   readonly leaseMs?: number;
   readonly heartbeatMs?: number;
   readonly stopPollMs?: number;
+  /** Maximum time to wait for an aborted step to clean up. Default 5 s. */
+  readonly abortCleanupMs?: number;
   /** Pause between steps that did no work. */
   readonly idleMs?: number;
   /** Stop when `step` reports no work and nothing is pending (used by tests and `--once`). */
@@ -74,7 +95,7 @@ export interface ControllerHandlers {
   step(ctx: StepContext): Promise<boolean | 'waiting'>;
   /** Accounts for time spent in controller waits, including failure backoff. */
   trackIdle?(wait: () => Promise<boolean>): Promise<boolean>;
-  /** Called once when STOP is seen, so the caller can kill the current process tree and release claims. */
+  /** Called after an abort, so the caller can release claims before finishing. */
   onStop?(reason: StopReason): Promise<void> | void;
   /** Called after every failed step. */
   onStepError?(failure: StepError): Promise<void> | void;
@@ -110,18 +131,26 @@ export async function runController(config: ControllerConfig, handlers: Controll
   let failures = 0;
   const maxFailures = config.maxConsecutiveFailures ?? DEFAULT_MAX_CONSECUTIVE_FAILURES;
 
+  const stop = (why: StopReason) => {
+    reason ??= why;
+    abort.abort(new Error(`crew stopped: ${why}`));
+  };
+  let deadline: ReturnType<typeof setTimeout>;
+  const scheduleDeadline = () => {
+    deadline = setTimeout(() => {
+      if (now() >= config.deadlineMs) stop('deadline');
+      else scheduleDeadline();
+    }, Math.max(0, Math.min(2 ** 31 - 1, config.deadlineMs - now())));
+  };
+  scheduleDeadline();
+
   const heartbeat = setInterval(() => {
-    if (!lease.renew()) {
-      reason ??= 'lease_lost';
-      abort.abort();
-    }
+    if (!lease.renew()) stop('lease_lost');
     log?.heartbeatIfDue('controller alive');
   }, config.heartbeatMs ?? 30_000);
   const stopWatch = setInterval(() => {
-    if (stopFileReason(stopFile) !== null) {
-      reason ??= 'stop_file';
-      abort.abort();
-    }
+    if (stopFileReason(stopFile) !== null) stop('stop_file');
+    else if (now() >= config.deadlineMs) stop('deadline');
   }, config.stopPollMs ?? 5_000);
   heartbeat.unref();
   stopWatch.unref();
@@ -140,23 +169,29 @@ export async function runController(config: ControllerConfig, handlers: Controll
     log?.write('controller', '-', 'start', `owner ${config.owner}, deadline ${new Date(config.deadlineMs).toISOString()}`);
     await handlers.onStart?.();
     while (reason === undefined) {
-      const stop = stopFileReason(stopFile);
-      if (stop !== null) {
-        reason = 'stop_file';
+      if (stopFileReason(stopFile) !== null) {
+        stop('stop_file');
         break;
       }
       if (now() >= config.deadlineMs) {
-        reason = 'deadline';
+        stop('deadline');
         break;
       }
       let worked: boolean | 'waiting';
       try {
-        worked = await handlers.step({
+        const result = await boundedStep(abort.signal, config.abortCleanupMs ?? DEFAULT_ABORT_CLEANUP_MS, () => handlers.step({
           acceptNewFixerJobs: now() < config.deadlineMs - config.graceMs,
           signal: abort.signal,
           sleep,
-        });
+        }));
+        if (result === HARD_STOP) {
+          log?.write('controller', '-', 'step_abandoned', `step ignored abort (${reason})`);
+          break;
+        }
+        worked = result;
       } catch (caught) {
+        if (now() >= config.deadlineMs) stop('deadline');
+        if (abort.signal.aborted) break;
         error = caught instanceof Error ? caught.message : String(caught);
         failures += 1;
         const role = caught instanceof StepFailure ? caught.role : 'controller';
@@ -185,8 +220,9 @@ export async function runController(config: ControllerConfig, handlers: Controll
       }
     }
     log?.write('controller', '-', 'stopping', reason);
-    if (reason === 'stop_file' || reason === 'lease_lost') await handlers.onStop?.(reason);
+    if (abort.signal.aborted && reason) await handlers.onStop?.(reason);
   } finally {
+    clearTimeout(deadline!);
     clearInterval(stopWatch);
     try {
       if (lease.held()) await handlers.finish(reason ?? 'step_error');

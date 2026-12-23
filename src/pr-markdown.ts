@@ -132,8 +132,8 @@ function flakySection(stats: RerunStats): string[] {
     '### Lane B — Flaky Test Rerun Statistics & Diagnosis',
     `- **Suite:** \`${stats.suiteFile}\``,
     `- **Statistical Rule:** \`${stats.statisticalRule.ruleName}\` (${stats.statisticalRule.description})`,
-    `- **Base Rerun Rate (TZ=UTC):** ${stats.baseFailures}/${stats.baseRuns} (${percent(stats.baseFlakeRate)}, 95% Wilson CI [${percent(low)}, ${percent(high)}])`,
-    `- **Candidate Rerun Rate (TZ=UTC):** ${stats.candidateFailures}/${stats.candidateRuns} (${percentOrNa(stats.candidateFlakeRate)})`,
+    `- **Base Rerun Rate (TZ=${stats.timezone ?? 'UTC'}):** ${stats.baseFailures}/${stats.baseRuns} (${percent(stats.baseFlakeRate)}, 95% Wilson CI [${percent(low)}, ${percent(high)}])`,
+    `- **Candidate Rerun Rate (TZ=${stats.timezone ?? 'UTC'}):** ${stats.candidateFailures}/${stats.candidateRuns} (${percentOrNa(stats.candidateFlakeRate)})`,
   ];
   if (stats.zeroFailureUpperBound95 !== null) {
     lines.push(

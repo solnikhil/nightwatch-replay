@@ -144,13 +144,13 @@ describe('Preflight checks & parsers', () => {
       return '';
     };
 
-    const fetchMock = (async () =>
-      new Response(
-        JSON.stringify({
-          branches: [{ name: 'master', commit: { sha: '71b7be542490e6b7b342e4cf6873af592fbc1833' } }],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      )) as unknown as typeof fetch;
+    const fetchMock: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/api/project_pull_requests/list') return Response.json({ pullRequests: [{ key: '33' }] });
+      expect(url.pathname).toBe('/api/qualitygates/project_status');
+      expect(url.searchParams.get('pullRequest')).toBe('33');
+      return Response.json({ projectStatus: { status: 'OK' } });
+    };
 
     const report = await runPreflightChecks({
       repoRoot: repoDir,
@@ -272,10 +272,8 @@ describe('Preflight checks & parsers', () => {
         throw new Error('no matching process');
       },
       resolveExecFn: (name) => `/usr/bin/${name}`,
-      fetchImpl: (async () =>
-        new Response(JSON.stringify({ branches: [{ name: 'master', commit: { sha: 'a'.repeat(40) } }] }), {
-          status: 200,
-        })) as unknown as typeof fetch,
+      fetchImpl: async (input) => Response.json(String(input).includes('/project_status')
+        ? { projectStatus: { status: 'NONE' } } : { pullRequests: [{ key: '33' }] }),
       statfsFn: () => ({ bavail: 50 * 1024 * 1024, blocks: 100 * 1024 * 1024, bsize: 4096 }),
     });
 
@@ -346,10 +344,8 @@ describe('Preflight checks & parsers', () => {
         }
         return '';
       },
-      fetchImpl: (async () =>
-        new Response(JSON.stringify({ branches: [{ name: 'master', commit: { sha: 'a'.repeat(40) } }] }), {
-          status: 200,
-        })) as unknown as typeof fetch,
+      fetchImpl: async (input) => Response.json(String(input).includes('/project_status')
+        ? { projectStatus: { status: 'NONE' } } : { pullRequests: [{ key: '33' }] }),
       statfsFn: () => ({ bavail: 1_500_000, blocks: 10_000_000, bsize: 4096 }), // ~5.7 GB -> warn
     });
 

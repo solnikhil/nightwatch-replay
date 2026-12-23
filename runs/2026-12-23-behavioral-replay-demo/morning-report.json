@@ -1,0 +1,265 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-23T13:41:18.721Z",
+  "shiftSummary": {
+    "isShift": false,
+    "shiftWindow": {
+      "startedAt": "2026-12-21T17:48:11.673Z",
+      "endedAt": "2026-12-23T12:16:02.672Z",
+      "durationMs": 152870999
+    },
+    "repairWindow": {
+      "startedAt": "2026-12-21T17:48:36.618Z",
+      "endedAt": "2026-12-23T12:16:02.672Z",
+      "durationMs": 152846054
+    },
+    "scout": {
+      "available": true,
+      "sourceLabel": "nightwatch-behavioral-replay-demo/umami-sonar-s7767-m2",
+      "projectKey": "solnikhil_umami",
+      "branch": "master",
+      "analyzedBranchSha": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+      "fetchedAt": "2026-12-21T17:48:12.981Z",
+      "totalOpenIssues": 153,
+      "replayableIssues": 27,
+      "skippedIssues": 110,
+      "skipReasonBreakdown": {
+        "security_or_hotspot": 20,
+        "sensitive_file": 3,
+        "non_source_or_script": 22,
+        "unsupported_rule": 41,
+        "missing_public_test": 24
+      }
+    },
+    "counts": {
+      "attemptedRuns": 1,
+      "verifiedRuns": 1,
+      "failedOrIncompleteRuns": 0,
+      "verifiedCandidates": 1,
+      "behavioralReplayCandidates": 1,
+      "staticRecheckCandidates": 0,
+      "rerunStatisticsCandidates": 0,
+      "flakyDiagnosesCount": 0,
+      "readyForApproval": 1,
+      "needsReviewOrBlocked": 0,
+      "failureEventsCount": 2,
+      "humanApproved": 0,
+      "humanRejected": 0
+    },
+    "spend": {
+      "totalSettledUsd": 0.035878,
+      "totalReservedUsd": 0.6,
+      "activeUnsettledUsd": 0,
+      "totalCapUsd": 1.5,
+      "capSource": "run_caps_sum",
+      "reservationCount": 1,
+      "unsettledReservationCount": 0,
+      "attemptCount": 1
+    },
+    "recoveries": {
+      "totalCount": 2,
+      "crashRecoveryCount": 0,
+      "requeueCount": 2,
+      "events": [
+        {
+          "runId": "umami-sonar-s7767-m2",
+          "stateLabel": "nightwatch-behavioral-replay-demo",
+          "kind": "requeue",
+          "reason": "requeued:controller_pid_22920_dc1c9c",
+          "timestamp": "2026-12-21T17:51:39.880Z"
+        },
+        {
+          "runId": "umami-sonar-s7767-m2",
+          "stateLabel": "nightwatch-behavioral-replay-demo",
+          "kind": "requeue",
+          "reason": "requeued:controller_pid_31512_11a281",
+          "timestamp": "2026-12-21T17:50:04.770Z"
+        }
+      ]
+    },
+    "stateSources": [
+      "nightwatch-behavioral-replay-demo"
+    ]
+  },
+  "decisionQueue": [
+    {
+      "candidateKey": "umami-sonar-s7767-m2",
+      "runId": "umami-sonar-s7767-m2",
+      "stateDir": "",
+      "stateLabel": "nightwatch-behavioral-replay-demo",
+      "priorityRank": 1,
+      "priorityBucket": "action_needed",
+      "priorityReason": "Ready for 9 AM decision: behavioral replay fixed, receipt valid, Sonar PR gate OK & SHA-bound.",
+      "evidenceKind": "behavioral_replay",
+      "workLane": null,
+      "isFixtureRepair": false,
+      "additiveTestProvenance": null,
+      "rerunStatistics": null,
+      "supersededByRunId": null,
+      "finding": {
+        "findingId": "sonar_typescript_s7767__src_lib_format_ts__parsetime__",
+        "ruleId": "typescript:S7767",
+        "source": "sonarcloud",
+        "file": "src/lib/format.ts",
+        "line": 5,
+        "symbol": "parseTime",
+        "title": "Use `Math.trunc` instead of `~~`.",
+        "severity": "medium",
+        "sonarIssueKey": "AaKZUsnUvgEq35w5fd6w",
+        "relatedIssueCount": 4,
+        "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUsnUvgEq35w5fd6w&open=AaKZUsnUvgEq35w5fd6w"
+      },
+      "minimization": {
+        "available": true,
+        "status": "minimized",
+        "notApplicableReason": null,
+        "probeMode": null,
+        "strategy": "binary_search_numeric_boundary",
+        "seedInput": "10000000000.5",
+        "minimalInput": "2147483648",
+        "boundaryNeighbor": "2147483647",
+        "evaluationsCount": 35,
+        "pathConfirmed": true,
+        "pathLinesHit": [
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "baseObservedFailure": "{\"passed\":false,\"days\":24855,\"hours\":3,\"minutes\":14,\"seconds\":-4294967288,\"ms\":4294967296000,\"val\":2147483648}"
+      },
+      "replay": {
+        "available": true,
+        "replayId": "rpl_46a614fded6b4f",
+        "executedAt": "2026-12-23T12:16:02.672Z",
+        "historyCount": 6,
+        "verdict": "fixed",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "99498970a9615b66c5d9fa97e42b62176534a655",
+        "baseEvidencePassed": false,
+        "baseExitCode": 1,
+        "baseDurationMs": 19469,
+        "headEvidencePassed": true,
+        "headExitCode": 0,
+        "headDurationMs": 11231
+      },
+      "publicTests": {
+        "available": true,
+        "passed": true,
+        "outcome": "pass",
+        "testFiles": [
+          "src/lib/format.test.ts",
+          "src/app/(main)/websites/[websiteId]/(reports)/funnels/format.test.ts"
+        ],
+        "summaryExcerpt": "Test Files  2 passed (2) | Tests  12 passed (12) | Start at  12:15:56 | Duration  5.06s (environment 71%, setup 24%, transform 4%, import 1%, tests 1%)",
+        "parsedPassedCount": 12,
+        "parsedFailedCount": null,
+        "protectedPreserved": true,
+        "preExistingCount": 251,
+        "additiveCount": 0
+      },
+      "sonarGate": {
+        "status": "passed",
+        "graphAvailable": true,
+        "commitBound": true,
+        "qualityGateStatus": "OK",
+        "newIssuesCount": 0,
+        "expectedHeadCommit": "99498970a9615b66c5d9fa97e42b62176534a655",
+        "analyzedCommitSha": "99498970a9615b66c5d9fa97e42b62176534a655",
+        "pullRequestKey": "1",
+        "analysisDate": "2026-12-21T17:52:17+0000",
+        "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+      },
+      "receipt": {
+        "receiptId": "rcpt_be652e1aee8efc6c",
+        "omegaProofReceiptId": "opr-3c00ad17f2760979",
+        "verifierVersion": "nightwatch-replay/0.1.0",
+        "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+        "headCommit": "99498970a9615b66c5d9fa97e42b62176534a655",
+        "evidenceSha256": "ec7f7862294fcba2e07e08de5f9656925996f52aa06797120b6a715911188810",
+        "patchSha256": "981c44410113c7202c957961ff000dff12aa2aefc9763414b3249182e8c5d9eb",
+        "receiptDigest": "2cfc302f52e41f1ed2201625b2240ba4a49229527d6b3df399fb94d9fe37e929",
+        "issuedAt": "2026-12-21T17:53:12.058Z",
+        "digestValid": true,
+        "commitsPresent": true,
+        "valid": true,
+        "issues": [],
+        "headMatchesSonar": true
+      },
+      "diffSize": {
+        "available": true,
+        "filesChanged": 1,
+        "insertions": 5,
+        "deletions": 5,
+        "totalChangedLines": 10,
+        "diffStat": "src/lib/format.ts | 10 +++++-----\n 1 file changed, 5 insertions(+), 5 deletions(-)"
+      },
+      "pr": {
+        "available": true,
+        "idempotencyKey": "6207984f266410b3533cd42cab1e0ed134d7ee8b606feb8f0601454fb7308d5c",
+        "publishMode": "github_draft_pr",
+        "prState": "draft",
+        "prNumber": 1,
+        "prUrl": "https://github.com/solnikhil/umami/pull/1",
+        "repoFullName": "solnikhil/umami",
+        "branchName": "nightwatch/umami-sonar-s7767-m2",
+        "headCommit": "99498970a9615b66c5d9fa97e42b62176534a655",
+        "reconciled": false
+      },
+      "spendUsd": 0.035878,
+      "attemptsUsed": 1,
+      "approvalEligibility": {
+        "canApprove": true,
+        "blockers": []
+      },
+      "latestDecision": null,
+      "decisionHistory": []
+    }
+  ],
+  "flakyDiagnoses": [],
+  "rejectedAttempts": [
+    {
+      "id": "nightwatch-behavioral-replay-demo:umami-sonar-s7767-m2:replay-rpl_a4b3bcba847d42",
+      "runId": "umami-sonar-s7767-m2",
+      "stateLabel": "nightwatch-behavioral-replay-demo",
+      "findingId": "sonar_typescript_s7767__src_lib_format_ts__parsetime__",
+      "attemptIndex": null,
+      "category": "replay_failed",
+      "categoryLabel": "Static Re-check Rejected",
+      "status": "unfixed",
+      "rootCause": "Static re-check rpl_a4b3bcba847d42 on head 99498970a961 returned verdict \"unfixed\" (base construct present=true, head construct removed=true, public tests=pass).",
+      "costUsd": null,
+      "timestamp": "2026-12-21T17:50:25.612Z",
+      "tirionSessionId": null,
+      "modelSteps": null,
+      "worktreeHead": "99498970a9615b66c5d9fa97e42b62176534a655"
+    },
+    {
+      "id": "nightwatch-behavioral-replay-demo:umami-sonar-s7767-m2:omega-fail-4",
+      "runId": "umami-sonar-s7767-m2",
+      "stateLabel": "nightwatch-behavioral-replay-demo",
+      "findingId": "sonar_typescript_s7767__src_lib_format_ts__parsetime__",
+      "attemptIndex": null,
+      "category": "other_failure",
+      "categoryLabel": "Controller Stage Failure (Recovered)",
+      "status": "failed_checkpoint",
+      "rootCause": "Command failed: C:\\Program Files\\Git\\cmd\\git.exe --git-dir <workspace>\\nightwatch-replay\\.nightwatch-m2-live\\mirror.git worktree add --detach --force <workspace>\\nightwatch-replay\\.nightwatch-m2-live\\replay-checkouts\\replay-base-71b7be5424-1797875353368-2e4654 71b7be542490e6b7b342e4cf6873af592fbc1833\nPreparing worktree (detached HEAD 71b7be5)\nUpdating files:  53% (1174/2204)\rUpdating files:  54% (1191/2204)\rUpdating files:  55% (1213/2204)\rUpdating files:  56% (1235/2204)\rUpdating files:  57% (1257/2204)\rerror: unable to create file src/app/api/websites/[websiteId]/event-data-pivot/array-series/contract.generated.ts: Filename too long\nerror: unable to create file src/app/api/websites/[websiteId]/event-data-pivot/numeric-series/contract.generated.ts: Filename too long\nerror: unable to create file src/app/api/websites/[websiteId]/event-data-pivot/numeric-stats/contract.generated.ts: Filename too long\nerror: unable to create file src/app/api/websites/[websiteId]/event-data-pivot/property-series/contract.generated.ts: Filename too long\nUpdating files:  58% (1279/2204)\rUpdating files:  59% (1301/2204)\rUpdating files:  60% (1323/2204)\rUpdating files:  61% (1345/2204)\rUpdating files:  62% (1367/2204)\rUpdating files:  63% (1389/2204)\rerror: unable to create file src/app/api/websites/[websiteId]/sessions/[sessionId]/activity/contract.generated.ts: Filename too long\nerror: unable to create file src/app/api/websites/[websiteId]/sessions/[sessionId]/properties/contract.generated.ts: Filename too long\nUpdating files:  64% (1411/2204)\rUpdating files:  65% (1433/2204)\rUpdating files:  66% (1455/2204)\rUpdating files:  67% (1477/2204)\rUpdating files:  68% (1499/2204)\rUpdating files:  69% (1521/2204)\rUpdating files:  70% (1543/2204)\rUpdating files:  71% (1565/2204)\rUpdating files:  72% (1587/2204)\rUpdating files:  73% (1609/2204)\rUpdating files:  74% (1631/2204)\rUpdating files:  75% (1653/2204)\rUpdating files:  76% (1676/2204)\rUpdating files:  77% (1698/2204)\rUpdating files:  78% (1720/2204)\rUpdating files:  79% (1742/2204)\rUpdating files:  80% (1764/2204)\rUpdating files:  81% (1786/2204)\rUpdating files:  82% (1808/2204)\rUpdating files:  83% (1830/2204)\rUpdating files:  84% (1852/2204)\rUpdating files:  85% (1874/2204)\rUpdating files:  86% (1896/2204)\rUpdating files:  87% (1918/2204)\rUpdating files:  88% (1940/2204)\rUpdating files:  89% (1962/2204)\rUpdating files:  90% (1984/2204)\rUpdating files:  91% (2006/2204)\rUpdating files:  92% (2028/2204)\rUpdating files:  93% (2050/2204)\rUpdating files:  94% (2072/2204)\rUpdating files:  95% (2094/2204)\rUpdating files:  96% (2116/2204)\rUpdating files:  97% (2138/2204)\rUpdating files:  98% (2160/2204)\rUpdating files:  99% (2182/2204)\rUpdating files: 100% (2204/2204)\rUpdating files: 100% (2204/2204), done.\nfatal: Could not reset index file to revision 'HEAD'.\n",
+      "costUsd": null,
+      "timestamp": "2026-12-21T17:49:16.221Z",
+      "tirionSessionId": null,
+      "modelSteps": null,
+      "worktreeHead": null
+    }
+  ],
+  "attention": {
+    "headline": "Good morning. 1 repair ready for your decision.",
+    "items": [
+      {
+        "tone": "look",
+        "title": "1 repair in the queue, 1 ready to approve",
+        "detail": "SonarQube passed 1 of 1 on the exact commit. No public test ran for 0 of 1, so those stay in draft."
+      }
+    ]
+  }
+}

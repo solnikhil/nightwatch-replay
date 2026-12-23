@@ -46,7 +46,10 @@ it('retains complete artifacts across a real Reporter process-tree kill and rebu
     children.push(resumed);
     expect(await resumed.closed, resumed.errors()).toBe(0);
     const report = JSON.parse(fs.readFileSync(json, 'utf8'));
-    expect(report.crewActivity.problems).toEqual([{ kind: 'needs_human', target: 'persisted', reason: 'check recorded issue' }]);
+    expect(report.crewActivity.problems).toEqual([
+      { kind: 'needs_human', target: 'persisted', reason: 'check recorded issue' },
+      { kind: 'no_fix_completed', target: 'run', reason: 'no fix passed verification' },
+    ]);
     expect(fs.readFileSync(path.join(dir, 'reports', 'morning-report.html'), 'utf8')).toContain('check recorded issue');
   } finally {
     for (const { child, closed } of children) {

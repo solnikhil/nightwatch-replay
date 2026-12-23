@@ -95,7 +95,7 @@ export async function runToolChain(input: ToolChainInput) {
       processRegistry: registry,
     });
     ledger.recordReplay(replay);
-    // No Sonar project or PR here, so the gate is `unavailable` and the candidate stays a draft.
+    // No PR gate can be queried here: `not_checked` keeps the candidate a draft.
     const sonar = await evaluateSonarPrCandidateGate({ expectedHeadCommit: repair.headCommit! });
     const bodyMarkdown = buildPrBodyMarkdown({ runId, analysis, evidence, repair, replay, sonar, prState: 'draft' });
     const prCandidate = ledger.stagePrCandidateIdempotent({

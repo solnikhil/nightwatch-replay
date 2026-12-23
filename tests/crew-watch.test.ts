@@ -6,9 +6,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { runCrew } from '../src/crew/crew.js';
 import { CrewMailbox } from '../src/crew/mailbox.js';
 import { NightwatchLedgerStore } from '../src/ledger-store.js';
+import { WaitStore } from '../src/crew/roles/publisher.js';
+import { ShiftExtras, readWatchState } from '../src/watch-shift.js';
 import type { WatchExtras, WatchHooks } from '../src/crew/roles/watcher.js';
 import { terminateProcessTree } from '../src/win-process-tree.js';
-import { fakeTools, readWorld } from './crew-fakes.js';
+import { fakeTools, finding, readWorld } from './crew-fakes.js';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -77,6 +79,83 @@ describe('watcher', () => {
     expect(report).toContain('pr-7 is broken');
     expect(report).not.toContain('pr-8');
   }, 20_000);
+
+  it('gives every waiting lane a turn over six simulated hours despite slow flaky pieces', async () => {
+    const dir = temp();
+    const minute = 60_000;
+    const start = Date.now();
+    let clock = start;
+    const deadlineMs = start + 360 * minute;
+    const seen = { scout: [] as number[], drift: [] as number[], flaky: [] as number[], poll: [] as number[], fixer: [] as number[] };
+    const work = (kind: keyof typeof seen, minutes = 1) => {
+      seen[kind].push(clock);
+      clock += minutes * minute;
+    };
+    const suite = 'slow.test.ts';
+    const commit = 'c'.repeat(40);
+    fs.writeFileSync(path.join(dir, suite), '');
+    const ledger = new NightwatchLedgerStore(path.join(dir, 'nightwatch-ledger.sqlite'));
+    const waits = new WaitStore(path.join(dir, 'sonar-waits.json'));
+    waits.set('already-open', { pr: 4, firstPollAt: start, nextPollAt: start, polls: 0,
+      message: { kind: 'verified', attempt: 1, commit, jobId: 'already-open', evidence: {},
+        publicTests: { outcome: 'pass' }, additiveTests: { outcome: 'not_run' } } });
+    const tools = fakeTools(dir);
+    try {
+      const result = await runCrew({
+        stateDir: dir, runId: 'six-hours', now: () => clock, deadlineMs, graceMs: 0, leaseMs: 400 * minute,
+        nightCapUsd: 100, perJobCapUsd: 1, maxJobs: 100,
+        sonarWait: { intervalMs: minute, limitMs: 420 * minute, maxPolls: 1_000 },
+        watch: { untilDeadline: true, intervalMs: 15 * minute, extras: ({ log }) => {
+          const sampler = new ShiftExtras({ stateDir: dir, repoRoot: dir, shiftId: 'six-hours', ledger,
+            now: () => clock, deadlineMs, log, watch: true, watchRoundRuns: 1,
+            flakySuites: [suite], flakyTzVariants: [], currentCommit: () => commit, shouldStop: () => false,
+            trialRunner: async ({ tz }) => {
+              work('flaky', 16);
+              return { tz, shuffleSeed: null, passed: true, exitCode: 0, durationMs: 16 * minute,
+                failingTests: [], failingAssertions: [], errorExcerpt: null };
+            },
+          });
+          return { initDrift: async () => {}, driftOutcomes: () => [], fetchDue: () => false,
+            fetchAgain: async () => {}, driftStep: async () => { work('drift'); return true; },
+            flakyRoundAvailable: () => sampler.flakyRoundAvailable(), flakyRound: (signal) => sampler.flakyRound(signal),
+            track: (bucket, work) => sampler.track(bucket, work), logAccounting: () => sampler.logAccounting(),
+          };
+        } },
+      }, {
+        ...tools,
+        scout: { ...tools.scout, listFindings: async () => {
+          work('scout');
+          return { repoBase: commit, findings: [{ ...finding, findingId: `fresh-${seen.scout.length}` }] };
+        } },
+        fixer: { ...tools.fixer, repair: async (input) => { work('fixer'); return tools.fixer.repair(input); } },
+        publisher: { ...tools.publisher, gate: async () => {
+          work('poll');
+          return seen.poll.length === 1
+            ? { status: 'not_checked', reason: 'gate request failed' }
+            : { status: 'unavailable', qualityGateStatus: 'NONE' };
+        } },
+      });
+      expect(result.reason).toBe('deadline');
+      expect(result.error).toBeUndefined();
+      // 16 minutes per piece; allow three pieces plus short intervening role turns.
+      const maxGap = 55 * minute;
+      for (const [kind, times] of Object.entries(seen)) {
+        expect(times.length, kind).toBeGreaterThan(5);
+        const boundaries = [start, ...times, deadlineMs];
+        expect(Math.max(...boundaries.slice(1).map((t, i) => t - boundaries[i]!)), kind).toBeLessThanOrEqual(maxGap);
+      }
+      expect(readWatchState(dir)?.accounting.flakyMs).toBe(seen.flaky.length * 16 * minute);
+      const log = fs.readFileSync(result.logPath, 'utf8');
+      expect(log).toContain('step_start Flaky round-1: 1 trial(s) of slow.test.ts (TZ=UTC)');
+      expect(log).toContain('step_end Flaky round-1: 1 trial(s) of slow.test.ts (TZ=UTC) (960000 ms): 0/1 failed');
+      const pollPrefix = 'step_end SonarQube poll for PR #4 (60000 ms): ';
+      const pollEnds = log.split('\n').filter((line) => line.includes(pollPrefix));
+      expect(pollEnds[0]).toContain(`${pollPrefix}SonarQube not_checked: gate request failed; poll rescheduled`);
+      expect(pollEnds[1]).toContain(`${pollPrefix}SonarQube analysis pending; poll rescheduled`);
+    } finally {
+      ledger.close();
+    }
+  }, 30_000);
 
   it('keeps its schedule across a process-tree kill', async () => {
     const dir = temp();

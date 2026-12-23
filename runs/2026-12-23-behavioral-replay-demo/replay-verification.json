@@ -1,0 +1,108 @@
+{
+  "liveServerVerified": true,
+  "runId": "umami-sonar-s7767-m2",
+  "finding": {
+    "findingId": "sonar_typescript_s7767__src_lib_format_ts__parsetime__",
+    "ruleId": "typescript:S7767",
+    "source": "sonarcloud",
+    "file": "src/lib/format.ts",
+    "line": 5,
+    "symbol": "parseTime",
+    "title": "Use `Math.trunc` instead of `~~`.",
+    "severity": "medium",
+    "sonarIssueKey": "AaKZUsnUvgEq35w5fd6w",
+    "relatedIssueCount": 4,
+    "sonarIssueUrl": "https://sonarcloud.io/project/issues?id=solnikhil_umami&issues=AaKZUsnUvgEq35w5fd6w&open=AaKZUsnUvgEq35w5fd6w"
+  },
+  "evidenceKind": "behavioral_replay",
+  "minimization": {
+    "available": true,
+    "status": "minimized",
+    "notApplicableReason": null,
+    "probeMode": null,
+    "strategy": "binary_search_numeric_boundary",
+    "seedInput": "10000000000.5",
+    "minimalInput": "2147483648",
+    "boundaryNeighbor": "2147483647",
+    "evaluationsCount": 35,
+    "pathConfirmed": true,
+    "pathLinesHit": [
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "baseObservedFailure": "{\"passed\":false,\"days\":24855,\"hours\":3,\"minutes\":14,\"seconds\":-4294967288,\"ms\":4294967296000,\"val\":2147483648}"
+  },
+  "replayActionHttpStatus": 200,
+  "replayHistoryBefore": 5,
+  "replayHistoryAfter": 6,
+  "liveReplay": {
+    "replayId": "rpl_46a614fded6b4f",
+    "executedAt": "2026-12-23T12:16:02.672Z",
+    "verdict": "fixed",
+    "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+    "headCommit": "99498970a9615b66c5d9fa97e42b62176534a655",
+    "baseIndependentEvidencePassed": false,
+    "baseExitCode": 1,
+    "headIndependentEvidencePassed": true,
+    "headExitCode": 0,
+    "headPublicTestsPassed": true,
+    "headPublicTestsOutcome": "pass",
+    "headPublicTestsSummary": "RUN  v5.1.0 <workspace>/nightwatch-crew-shift/.nightwatch-behavioral-replay-demo/replay-checkouts/replay-head-9949897-bfe8f0\n\n ✓ src/app/(main)/websites/[websiteId]/(reports)/funnels/format.test.ts (3 tests) 24ms\n ✓ src/lib/format.test.ts (9 tests) 31ms\n\n Test Files  2 passed (2)\n      Tests  12 passed (12)\n   Start at  12:15:56\n   Duration  5.06s (environment 71%, setup 24%, transform 4%, import 1%, tests 1%)",
+    "protectedTestsPreserved": true,
+    "protectedTestsCount": 251
+  },
+  "receiptVerification": {
+    "valid": true,
+    "digestValid": true,
+    "commitsPresent": true,
+    "issues": []
+  },
+  "receipt": {
+    "receiptId": "rcpt_be652e1aee8efc6c",
+    "omegaProofReceiptId": "opr-3c00ad17f2760979",
+    "verifierVersion": "nightwatch-replay/0.1.0",
+    "baseCommit": "71b7be542490e6b7b342e4cf6873af592fbc1833",
+    "headCommit": "99498970a9615b66c5d9fa97e42b62176534a655",
+    "evidenceSha256": "ec7f7862294fcba2e07e08de5f9656925996f52aa06797120b6a715911188810",
+    "patchSha256": "981c44410113c7202c957961ff000dff12aa2aefc9763414b3249182e8c5d9eb",
+    "receiptDigest": "2cfc302f52e41f1ed2201625b2240ba4a49229527d6b3df399fb94d9fe37e929",
+    "issuedAt": "2026-12-21T17:53:12.058Z",
+    "digestValid": true,
+    "commitsPresent": true,
+    "valid": true,
+    "issues": [],
+    "headMatchesSonar": true
+  },
+  "sonarGate": {
+    "status": "passed",
+    "graphAvailable": true,
+    "commitBound": true,
+    "qualityGateStatus": "OK",
+    "newIssuesCount": 0,
+    "expectedHeadCommit": "99498970a9615b66c5d9fa97e42b62176534a655",
+    "analyzedCommitSha": "99498970a9615b66c5d9fa97e42b62176534a655",
+    "pullRequestKey": "1",
+    "analysisDate": "2026-12-21T17:52:17+0000",
+    "reason": "Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head."
+  },
+  "pr": {
+    "available": true,
+    "idempotencyKey": "6207984f266410b3533cd42cab1e0ed134d7ee8b606feb8f0601454fb7308d5c",
+    "publishMode": "github_draft_pr",
+    "prState": "draft",
+    "prNumber": 1,
+    "prUrl": "https://github.com/solnikhil/umami/pull/1",
+    "repoFullName": "solnikhil/umami",
+    "branchName": "nightwatch/umami-sonar-s7767-m2",
+    "headCommit": "99498970a9615b66c5d9fa97e42b62176534a655",
+    "reconciled": false
+  },
+  "spendUsd": 0.035878,
+  "approvalEligibility": {
+    "canApprove": true,
+    "blockers": []
+  }
+}

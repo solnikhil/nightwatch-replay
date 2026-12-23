@@ -5,8 +5,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import { classifySonarWait, describeRun, type SonarWaitOutcome } from '../honest.js';
-import type { CrewMessage } from '../messages.js';
+import type { CrewMessage, TestRun } from '../messages.js';
 import { jobRecord, record, recorded, type JobRecord, type Outgoing, type RoleContext, type VerifiedMessage } from './role.js';
 
 export type GateResult = Parameters<typeof classifySonarWait>[0] & { readonly evaluationSequence?: number };
@@ -14,6 +15,7 @@ export type GateResult = Parameters<typeof classifySonarWait>[0] & { readonly ev
 export interface PublisherTools {
   /** Local mode: `publish` only records the candidate (`pr` 0); there is no PR, gate or GitHub write. */
   readonly localOnly?: boolean;
+  readonly projectName?: string;
   /** The open PR for this job's branch, or null. */
   findPr(jobId: string, job: JobRecord): Promise<{ pr: number; body: string; headCommit: string } | null>;
   /** Records the reused PR as a candidate: a run killed after creating it may not have. Safe to repeat. */
@@ -92,6 +94,11 @@ export function activateRechecks(waits: WaitStore, rechecks: WaitStore, now: num
 
 export const crewMarker = (jobId: string): string => `<!-- nightwatch-crew job:${jobId} -->`;
 
+export function prTitle(project: string, { file, title, ruleId }: JobRecord['finding']): string {
+  const name = file ? path.posix.basename(file.replaceAll('\\', '/')) : 'unknown';
+  return `[Nightwatch] fix(${project}/${name}): ${title.replace(/\s+/g, ' ').trim()} (${ruleId})`;
+}
+
 export function prBody(job: JobRecord, message: VerifiedMessage, sonar: string): string {
   const files = (message.evidence['publicTestFiles'] as string[] | undefined) ?? [];
   const { outcome } = message.publicTests;
@@ -103,6 +110,13 @@ export function prBody(job: JobRecord, message: VerifiedMessage, sonar: string):
     `${job.finding.title} (${job.finding.ruleId}, ${job.finding.file})`,
     '',
     `- evidence: ${String(message.evidence['evidenceKind'] ?? job.finding.evidenceKind)} (from ${String(message.evidence['provenance'] ?? job.finding.provenance)})`,
+    ...(typeof message.evidence['staticMethod'] === 'string' ? [
+      `- method: ${message.evidence['staticMethod']} (not a behavioral replay)`,
+      `- type resolution: ${String(message.evidence['typeResolution'] ?? 'not recorded')}`,
+      `- TypeScript comparison: ${String((message.evidence['typeScriptCheck'] as TestRun | undefined)?.outcome ?? 'not recorded')}`,
+    ] : []),
+    ...(typeof message.evidence['rejectionBehavior'] === 'string' ? [`- ${message.evidence['rejectionBehavior']}`] : []),
+    ...(typeof message.evidence['timingReview'] === 'string' ? [`- ${message.evidence['timingReview']}`] : []),
     `- ${publicLine}`,
     `- ${describeRun('additive tests', message.additiveTests)}`,
     `- SonarQube: ${sonar}`,
@@ -132,24 +146,27 @@ export async function handle(message: CrewMessage, context: Context): Promise<Ou
   const published = await recorded<{ pr: number }>(context, jobId, 'published');
   if (published && (await recorded(context, jobId, outcomeStep(initialWaitId(published.pr, commit))))) return [];
   const job = await jobRecord(context, jobId);
+  const title = prTitle(context.tools.projectName ?? 'Nightwatch', job.finding);
   const held = message.evidence['publishBlocked'];
   if (context.tools.localOnly || held) {
     const reason = held ? `publishing blocked: ${String(held)}` : 'local mode: candidate kept here, nothing sent to GitHub';
     if (!held) {
-      await context.tools.publish({ jobId, job, commit, title: job.finding.title, body: prBody(job, message, 'not analysed (local)') });
+      await context.tools.publish({ jobId, job, commit, title, body: prBody(job, message, 'not analysed (local)') });
     }
     await record(context, jobId, 'published', { pr: 0, commit });
     await record(context, jobId, 'outcome', { pr: 0, commit, reason });
     return blocked(message, 0, reason);
   }
   const open = await context.tools.findPr(jobId, job);
+  context.signal.throwIfAborted();
   if (open && !open.body.includes(crewMarker(jobId))) {
     return blocked(message, open.pr, 'an open PR on this branch was not opened by the crew; left untouched');
   }
   const reused = open?.headCommit === commit ? open : undefined;
-  if (reused) await context.tools.recordReused({ jobId, job, commit, title: job.finding.title, body: reused.body });
+  if (reused) await context.tools.recordReused({ jobId, job, commit, title, body: reused.body });
+  context.signal.throwIfAborted();
   const { pr } =
-    reused ?? (await context.tools.publish({ jobId, job, commit, title: job.finding.title, body: prBody(job, message, 'not yet analysed') }));
+    reused ?? (await context.tools.publish({ jobId, job, commit, title, body: prBody(job, message, 'not_checked (first poll pending)') }));
   context.signal.throwIfAborted();
   await record(context, jobId, 'published', { pr, commit });
   const now = context.now();
@@ -169,6 +186,7 @@ export interface TerminalDecision {
   readonly pr: number;
   readonly commit: string;
   readonly sonar: SonarWaitOutcome;
+  readonly sonarReason?: string;
   /** The corresponding immutable SonarGateStore evaluation (real tools). */
   readonly gateSequence?: number;
 }
@@ -178,7 +196,7 @@ interface PollOutcome extends TerminalDecision {
   readonly recheckId?: string;
 }
 
-async function terminalDecision(wait: PrWait, waitId: string, context: PollContext): Promise<TerminalDecision | undefined> {
+async function pollDecision(wait: PrWait, waitId: string, context: PollContext): Promise<TerminalDecision | string> {
   const { pr, firstPollAt, message: { jobId, commit } } = wait;
   const stepId = `sonar-decision:${waitId}`;
   const previous = await recorded<TerminalDecision>(context, jobId, stepId);
@@ -189,12 +207,13 @@ async function terminalDecision(wait: PrWait, waitId: string, context: PollConte
   const now = context.now();
   const ended = polls >= context.policy.maxPolls || now - firstPollAt >= context.policy.limitMs;
   const sonar = classifySonarWait(result, ended);
-  if (sonar === 'pending' && !ended) {
+  if ((sonar === 'pending' || sonar === 'not_checked') && !ended) {
     context.waits.set(jobId, { ...wait, polls, nextPollAt: now + context.policy.intervalMs });
-    return undefined;
+    if (sonar === 'pending') return 'SonarQube analysis pending; poll rescheduled';
+    return `SonarQube not_checked${result.reason ? `: ${result.reason}` : ''}; poll rescheduled`;
   }
   // Save the verdict before editing GitHub. A restart resumes the decision instead of asking Sonar again.
-  const decision = { pr, commit, sonar, gateSequence: result.evaluationSequence };
+  const decision = { pr, commit, sonar, sonarReason: result.reason, gateSequence: result.evaluationSequence };
   await record(context, jobId, stepId, decision);
   return decision;
 }
@@ -204,7 +223,10 @@ async function applyDecision(wait: PrWait, decision: TerminalDecision, waitId: s
   const { pr, commit, sonar } = decision;
   const { jobId, attempt } = message;
   const job = await jobRecord(context, jobId);
-  await context.tools.updateBody(pr, prBody(job, message, sonar), commit);
+  context.signal.throwIfAborted();
+  const gateSummary = sonar === 'not_checked' && decision.sonarReason ? `${sonar}: ${decision.sonarReason}` : sonar;
+  await context.tools.updateBody(pr, prBody(job, message, gateSummary), commit);
+  context.signal.throwIfAborted();
   if (sonar === 'passed' && message.publicTests.outcome === 'pass') {
     const draft = context.allowPromoteReady !== true;
     if (!draft) await context.tools.markReady(pr, commit);
@@ -216,26 +238,28 @@ async function applyDecision(wait: PrWait, decision: TerminalDecision, waitId: s
   }
   const reason = sonar === 'passed'
     ? `public tests ${message.publicTests.outcome}; left as draft`
-    : sonar === 'pending' ? 'sonar_still_pending_after_limit' : `sonar_${sonar}`;
+    : sonar === 'pending' ? 'sonar_still_pending_after_limit' : `sonar_${gateSummary}`;
   const out = blocked(message, pr, reason, waitId);
-  const recheckId = sonar === 'pending' || sonar === 'never_analysed' ? randomUUID() : undefined;
+  const recheckId = sonar === 'pending' || sonar === 'never_analysed' || sonar === 'not_checked' ? randomUUID() : undefined;
   return { ...decision, out, ...(recheckId ? { recheckId } : {}) };
 }
 
 /** Check one due wait, or resume a terminal outcome until its handoff has been delivered. */
-export async function poll(wait: PrWait, context: PollContext): Promise<void> {
+export async function poll(wait: PrWait, context: PollContext): Promise<string> {
   const { jobId } = wait.message;
   const waitId = waitIdentity(wait);
   const stepId = outcomeStep(waitId);
   let outcome = await recorded<PollOutcome>(context, jobId, stepId);
   if (!outcome) {
-    const decision = await terminalDecision(wait, waitId, context);
-    if (!decision) return;
+    const decision = await pollDecision(wait, waitId, context);
+    if (typeof decision === 'string') return decision;
     context.signal.throwIfAborted();
     outcome = await applyDecision(wait, decision, waitId, context);
     await record(context, jobId, stepId, outcome);
   }
+  context.signal.throwIfAborted();
   await context.send(outcome.out);
+  context.signal.throwIfAborted();
   const rechecks = context.rechecks;
   if (outcome.recheckId) rechecks?.set(jobId, { ...wait, waitId: outcome.recheckId });
   else if (rechecks) {
@@ -243,4 +267,5 @@ export async function poll(wait: PrWait, context: PollContext): Promise<void> {
     if (queued && recheckIdentity(queued) === waitId) rechecks.set(jobId, undefined);
   }
   context.waits.set(jobId, undefined);
+  return `SonarQube ${outcome.sonar}; ${outcome.out.map(({ why }) => why).join('; ')}`;
 }

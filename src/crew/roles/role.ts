@@ -51,6 +51,7 @@ export async function jobRecord(context: RoleContext, jobId: string): Promise<Jo
 
 /** Records a result already in hand; a later run reads it instead of redoing the work. */
 export async function record(context: RoleContext, jobId: string, stepId: string, value: unknown): Promise<void> {
+  context.signal.throwIfAborted();
   await context.journal.step(jobId, stepId, () => ({ json: JSON.stringify(value) }));
 }
 
