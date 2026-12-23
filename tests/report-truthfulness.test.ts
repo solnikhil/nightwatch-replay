@@ -89,7 +89,7 @@ it('charges a torn reservation the same way in the proof as in the live budget',
 type Source = Parameters<typeof buildMorningAttention>[0];
 const source = (over: Partial<Source>): Source => ({
   decisionQueue: [], rejectedAttempts: [],
-  shiftSummary: { counts: { readyForApproval: 0 } } as MorningReportData['shiftSummary'], ...over,
+  shiftSummary: { counts: { readyForApproval: 0, needsReviewOrBlocked: 4 } } as MorningReportData['shiftSummary'], ...over,
 });
 const count = (suite: string, tz: string, failures: number, runs: number) =>
   ({ suite, tz, failures, runs }) as NonNullable<Source['watchFlaky']>['counts'][number];
@@ -103,7 +103,7 @@ it('leads with what needs a person, and tells a timezone bug from a flaky test',
     rejectedAttempts: [{ category: 'setup_blocked' }] as unknown as Source['rejectedAttempts'],
     reviewNotes: parseReviewNotes([{ pr: 50, verdict: 'do_not_approve', note: 'May drop events.', reviewer: 'an audit', reviewedAt: '2026-12-23' }]),
   }));
-  expect(headline).toContain('Nothing is ready to merge');
+  expect(headline).toBe('Good morning. None of the 4 repairs is ready to approve.');
   expect(items.map((i) => i.title)).toEqual([
     'Do not approve PR #50', 'date.test.ts fails every time in Asia/Kolkata', 'tracker.test.ts is flaky',
     '1 paid repair blocked by our own test setup',
