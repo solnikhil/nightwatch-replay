@@ -852,7 +852,8 @@ export function renderRecoveryProofMarkdown(proof: RecoveryProofVerification): s
 }
 
 function sanitizeSnapshotForExport(snap: RecoverySnapshot): RecoverySnapshot {
-  const base = path.basename(snap.stateDir).replace(/^\.+/, '') || 'state';
+  // win32 splits on both separators, so a Windows state path is also stripped when exporting on Linux.
+  const base = path.win32.basename(snap.stateDir).replace(/^\.+/, '') || 'state';
   return { ...snap, stateDir: base };
 }
 
