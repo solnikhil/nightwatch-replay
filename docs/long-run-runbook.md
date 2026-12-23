@@ -38,7 +38,7 @@
 Run `preflight` against a **fresh** state directory before starting the shift. `preflight` is strictly read-only: it never spends Tirion budget, never creates PRs, and **never modifies Windows power settings**.
 
 ```powershell
-Set-Location '<home>\.t3\scratch\<workspace-id>\nightwatch-replay'
+# Start in the nightwatch-replay repository root.
 
 # Ensure latest build is compiled
 npm run build
@@ -68,7 +68,7 @@ Verify:
 > **Do NOT run until Astra gives the go-ahead.** Run `preflight` (Section 2) against the exact same fresh `--state-dir` first.
 
 ```powershell
-Set-Location '<home>\.t3\scratch\<workspace-id>\nightwatch-replay'
+# Start in the nightwatch-replay repository root.
 
 $stateDir = '.\.nightwatch-overnight-20261222'
 node dist/cli.js recovery-proof run `
