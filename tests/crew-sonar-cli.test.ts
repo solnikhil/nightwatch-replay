@@ -6,6 +6,7 @@ import { main } from '../src/cli.js';
 import { buildCrewTools } from '../src/crew/tools/index.js';
 import { runCrewShift } from '../src/crew/tools/shift.js';
 import { evaluateSonarPrCandidateGate } from '../src/sonar-gate.js';
+import { resolveSonarSettings } from '../src/sonar-settings.js';
 
 const delegate = vi.hoisted(() => ({ shift: vi.fn() }));
 vi.mock('../src/crew/tools/shift.js', async (load) => ({
@@ -54,6 +55,13 @@ it('uses the shared default host and controller credentials when shift argv omit
   await main(['shift', '--repo', repoRoot, '--state-dir', stateDir, '--publish', 'github',
     '--github-repo', 'solnikhil/umami', '--sonar-project', 'fixture']);
   expect(calls).toContain('https://sonarcloud.io/api/qualitygates/project_status?projectKey=fixture&pullRequest=33');
+});
+
+it('strips only trailing slashes from explicit and environment Sonar hosts', () => {
+  vi.stubEnv('SONAR_HOST_URL', ' https://env.invalid/// ');
+  expect(resolveSonarSettings({ sonarHostUrl: ' https://input.invalid/a//b/// ' }).sonarHostUrl).toBe('https://input.invalid/a//b');
+  expect(resolveSonarSettings({ sonarHostUrl: '  ' }).sonarHostUrl).toBe('https://env.invalid');
+  expect(resolveSonarSettings({ sonarHostUrl: '///' }).sonarHostUrl).toBe('');
 });
 
 it('refuses a GitHub shift before creating state when the PR gate denies access', async () => {
