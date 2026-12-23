@@ -10,7 +10,7 @@ Nightwatch Replay is a durable six-role **Omega Crew** for overnight maintenance
 
 ## Night Shift evidence
 
-[Submission kit and recording plan](docs/submission-kit.md) · [Umami draft PRs](https://github.com/solnikhil/umami/pulls) · [SonarQube Cloud](https://sonarcloud.io/dashboard?id=solnikhil_nightwatch-replay)
+[Run log and corrected reports](runs/README.md) · [Submission kit and recording plan](docs/submission-kit.md) · [Umami draft PRs](https://github.com/solnikhil/umami/pulls) · [SonarQube Cloud](https://sonarcloud.io/dashboard?id=solnikhil_nightwatch-replay)
 
 On December 23 the crew ran unattended for 6h 30m with two automated restarts. It produced four static rechecks, all left in draft. No public tests were selected for those repairs. The behavioral replay command below uses separate earlier examples.
 
