@@ -493,7 +493,8 @@ export function formatCommittedUsd(usd: number): string {
   if (Math.abs(fixed6 * 10_000 - Math.round(fixed6 * 10_000)) < 1e-6) {
     return fixed6.toFixed(4);
   }
-  return fixed6.toFixed(6).replace(/0+$/, '').replace(/\.$/, '.0000');
+  // Not a multiple of 0.0001, so six decimals end in at most one zero.
+  return fixed6.toFixed(6).replace(/0$/, '');
 }
 
 export interface RecoveryReservationSummary {
