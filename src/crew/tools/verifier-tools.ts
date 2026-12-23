@@ -227,66 +227,71 @@ export function verifierTools(config: CrewToolsConfig, state: ToolState, deps: V
       const settled = spend.reduce((sum, s) => sum + s.totalSettledUsd, 0);
       const reserved = spend.reduce((sum, s) => sum + s.totalReservedUsd, 0);
       const omega = await OmegaCheckpointEngine.open(stateDir);
-      const { record } = await omega.ensureRun(`${jobId}-verify`, repoRoot, {
-        stateDir,
-        maxBudgetUsd: reserved,
-        maxAttempts: 2,
-        repairDriver: config.repairDriver,
-      });
-      const git2 = (args: string[]) => git(['--git-dir', state.mirrorDir, ...args]);
-      const receipt = await issueCommitBoundReceipt({
-        runId: jobId,
-        omegaRunId: record.id,
-        omegaEngine: omega,
-        analysis: prepared.analysis,
-        evidence: prepared.evidence,
-        repair: {
-          succeeded: true,
-          baseCommit: base,
-          headCommit: commit,
-          branchName: publishBranch(jobId),
-          worktreeDir: state.mirrorDir,
-          patchSha256: sha256String(git2(['diff', base, commit])),
-          diffStat: git2(['diff', '--stat', base, commit]),
-          attempts,
-          totalCostUsd: settled,
-          protectedTestsAudit: audit,
-        },
-        replay,
-        sonar: {
-          status: 'unavailable',
-          graphAvailable: false,
-          commitBound: false,
-          expectedHeadCommit: commit,
-          analyzedCommitSha: null,
-          hostUrl: config.sonarHostUrl ?? null,
-          projectKey: config.sonarProjectKey ?? null,
-          pullRequestKey: null,
-          qualityGateStatus: null,
-          reason: 'No PR exists yet at verification time.',
-          recommendedPrState: 'draft',
-          checkedAt: new Date().toISOString(),
-        },
-        prCandidate: {
-          prState: 'draft',
-          idempotencyKey: sha256String(`${repoRoot}|${finding.fingerprint}|${base}`),
-        } as PrCandidateRecord,
-        spendSummary: {
+      try {
+        const { record } = await omega.ensureRun(`${jobId}-verify`, repoRoot, {
+          stateDir,
           maxBudgetUsd: reserved,
-          totalReservedUsd: reserved,
-          totalSettledUsd: settled,
-          attemptsUsed: spend.reduce((sum, s) => sum + s.attemptsUsed, 0),
           maxAttempts: 2,
-        },
-      });
-      state.ledger.saveReceipt(receipt);
-      state.write('verified', jobId, {
-        commit,
-        replay,
-        findingId: finding.fingerprint,
-        ...(publishBlocked ? { publishBlocked } : {}),
-      } satisfies Verification);
-      return receipt.receiptId;
+          repairDriver: config.repairDriver,
+        });
+        const git2 = (args: string[]) => git(['--git-dir', state.mirrorDir, ...args]);
+        const receipt = await issueCommitBoundReceipt({
+          runId: jobId,
+          omegaRunId: record.id,
+          omegaEngine: omega,
+          analysis: prepared.analysis,
+          evidence: prepared.evidence,
+          repair: {
+            succeeded: true,
+            baseCommit: base,
+            headCommit: commit,
+            branchName: publishBranch(jobId),
+            worktreeDir: state.mirrorDir,
+            patchSha256: sha256String(git2(['diff', base, commit])),
+            diffStat: git2(['diff', '--stat', base, commit]),
+            attempts,
+            totalCostUsd: settled,
+            protectedTestsAudit: audit,
+          },
+          replay,
+          sonar: {
+            status: 'unavailable',
+            graphAvailable: false,
+            commitBound: false,
+            expectedHeadCommit: commit,
+            analyzedCommitSha: null,
+            hostUrl: config.sonarHostUrl ?? null,
+            projectKey: config.sonarProjectKey ?? null,
+            pullRequestKey: null,
+            qualityGateStatus: null,
+            reason: 'No PR exists yet at verification time.',
+            recommendedPrState: 'draft',
+            checkedAt: new Date().toISOString(),
+          },
+          prCandidate: {
+            prState: 'draft',
+            idempotencyKey: sha256String(`${repoRoot}|${finding.fingerprint}|${base}`),
+          } as PrCandidateRecord,
+          spendSummary: {
+            maxBudgetUsd: reserved,
+            totalReservedUsd: reserved,
+            totalSettledUsd: settled,
+            attemptsUsed: spend.reduce((sum, s) => sum + s.attemptsUsed, 0),
+            maxAttempts: 2,
+          },
+        });
+        await omega.completeVerification(record.id, receipt.receiptId);
+        state.ledger.saveReceipt(receipt);
+        state.write('verified', jobId, {
+          commit,
+          replay,
+          findingId: finding.fingerprint,
+          ...(publishBlocked ? { publishBlocked } : {}),
+        } satisfies Verification);
+        return receipt.receiptId;
+      } finally {
+        omega.close();
+      }
     },
   };
 }

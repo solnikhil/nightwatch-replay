@@ -10,6 +10,8 @@ import { crewMarker, handle, WaitStore } from '../src/crew/roles/publisher.js';
 import { jobRecord, record } from '../src/crew/roles/role.js';
 import { jobIdFor } from '../src/crew/roles/scout.js';
 import { NightwatchLedgerStore } from '../src/ledger-store.js';
+import { OmegaCheckpointEngine } from '../src/omega-checkpoints.js';
+import { captureRecoverySnapshot, verifyPostRecoveryInvariants } from '../src/recovery-proof.js';
 import { buildCrewTools, type CrewToolsDeps } from '../src/crew/tools/index.js';
 import { runCrewShift } from '../src/crew/tools/shift.js';
 
@@ -153,6 +155,36 @@ describe('real crew tools', () => {
     );
     expect(candidate.body).toContain(crewMarker(jobId));
     expect(candidate.body).toContain('public tests pass: src/a.test.ts');
+
+    const ledger = new NightwatchLedgerStore(path.join(stateDir, 'nightwatch-ledger.sqlite'), { readOnly: true });
+    const omega = await OmegaCheckpointEngine.open(stateDir);
+    try {
+      const receipt = ledger.getReceiptByRun(jobId);
+      expect(receipt).toBeDefined();
+      expect(await omega.findByNightwatchRunId(`${jobId}-verify`)).toMatchObject({
+        id: receipt!.omegaRunId,
+        status: 'succeeded',
+        endedAt: expect.any(String),
+        checkpoints: expect.arrayContaining([{
+          id: expect.any(String), createdAt: expect.any(String), status: 'succeeded',
+          reason: `receipt_issued:${receipt!.receiptId}`, metadata: { receiptId: receipt!.receiptId },
+        }]),
+      });
+    } finally {
+      omega.close();
+      ledger.close();
+    }
+
+    // A kill between jobs must not classify the already issued receipt as interrupted work.
+    const inspectors = { processTreeInspector: () => [], liveTirionInspector: () => [] };
+    const preKill = await captureRecoverySnapshot({ stateDir, phase: 'pre_kill', ...inspectors });
+    const postKill = await captureRecoverySnapshot({ stateDir, phase: 'post_kill', ...inspectors });
+    const postRecovery = await captureRecoverySnapshot({ stateDir, phase: 'post_recovery', ...inspectors });
+    expect(preKill.omegaRuns).toContainEqual(expect.objectContaining({ nightwatchRunId: `${jobId}-verify` }));
+    expect(verifyPostRecoveryInvariants({ mode: 'manual_reboot', preKill, postKill, postRecovery }).invariants)
+      .toContainEqual(expect.objectContaining({
+        name: 'interrupted_run_recovered', passed: true, detail: expect.stringContaining('No Omega run was mid-flight'),
+      }));
 
     const tools = buildCrewTools(config(repo, stateDir), fakes(stateDir));
     expect((await tools.fixer.findCommit(jobId, 1))?.commit).toBe(candidate.commit);
