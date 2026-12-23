@@ -1,5 +1,5 @@
 import type { CrewActivity } from './roles/reporter.js';
-import { timeSummary, watcherSummary } from './report-runtime.js';
+import { formatDurationCompact, timeSummary, watcherSummary } from './report-runtime.js';
 
 type Text = (value: unknown) => string;
 
@@ -24,12 +24,25 @@ function renderJob(job: CrewActivity['jobs'][number], text: Text): string {
 
 export function renderCrewActivity(activity: CrewActivity, text: Text): string {
   const { runId, ended, problems, jobs, prs, pauses, budget } = activity;
+  const elapsedMs = activity.endedAtMs === undefined ? undefined : Math.max(0, activity.endedAtMs - activity.startedAtMs);
+  const elapsedPart = elapsedMs === undefined ? '' : ` · elapsed ${text(formatDurationCompact(elapsedMs))}`;
+  const repairPart =
+    activity.repairWindow?.durationMs !== null && activity.repairWindow?.durationMs !== undefined
+      ? ` · repair window ${text(formatDurationCompact(activity.repairWindow.durationMs))}`
+      : '';
+  const restartsHtml =
+    activity.recoveries && activity.recoveries.totalCount > 0
+      ? `<h3>Controller restarts &amp; recovery</h3>
+    <p>${text(activity.recoveries.summaryLine)}</p>
+    <ul>${activity.recoveries.events.map((ev) => `<li>${text(ev.timestamp)} · <strong>${text(ev.kind)}</strong> · ${text(ev.reason)}</li>`).join('')}</ul>`
+      : '';
   return `<section aria-label="Crew Activity">
     <h2>Crew Activity</h2>
-    <p>Run ${text(runId)} · ended: ${text(ended)} · started ${text(new Date(activity.startedAtMs).toISOString())} · deadline ${text(new Date(activity.deadlineMs).toISOString())}</p>
+    <p>Run ${text(runId)} · ended: ${text(ended)} · started ${text(new Date(activity.startedAtMs).toISOString())} · deadline ${text(new Date(activity.deadlineMs).toISOString())}${elapsedPart}${repairPart}</p>
     <h3>Problems first</h3>
     ${problems.length ? `<ul>${problems.map((p) => `<li><strong>${text(p.kind)}</strong> · ${text(p.target)} — ${text(p.reason)}</li>`).join('')}</ul>` : '<p>No problems recorded.</p>'}
-    ${activity.time ? `<h3>Time totals</h3><p>${text(timeSummary(activity.time))}</p>` : ''}
+    ${activity.time ? `<h3>Time totals</h3><p>${text(timeSummary(activity.time, elapsedMs))}</p>` : ''}
+    ${restartsHtml}
     ${activity.watcher ? `<h3>Watcher activity</h3><p>${text(watcherSummary(activity.watcher))}</p>` : ''}
     <h3>Pull requests — latest recorded state</h3>
     ${prs.map((pr) => renderPr(pr, text)).join('') || '<p>No PRs recorded.</p>'}

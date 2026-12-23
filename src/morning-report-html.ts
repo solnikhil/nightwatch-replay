@@ -52,7 +52,11 @@ function shortSha(sha: string | null | undefined): string {
 
 function formatUsd(val: number | null | undefined): string {
   if (typeof val !== 'number' || !Number.isFinite(val)) return 'Missing';
-  return `$${val.toFixed(4)}`;
+  const fixed6 = Number(val.toFixed(6));
+  if (Math.abs(fixed6 * 10_000 - Math.round(fixed6 * 10_000)) < 1e-6) {
+    return `$${fixed6.toFixed(4)}`;
+  }
+  return `$${fixed6.toFixed(6).replace(/0+$/, '').replace(/\.$/, '.0000')}`;
 }
 
 function formatDuration(ms: number | null | undefined): string {
@@ -205,12 +209,24 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
   const recoveryItems =
     recoveries.events.length > 0
       ? recoveries.events
-          .map(
-            (ev) => `<li>
-              <span class="pill ${ev.kind === 'crash_recovery' ? 'badge-warn' : 'badge-neutral'}">${safeText(ev.kind === 'crash_recovery' ? 'Crash Recovery' : 'Requeue')}</span>
+          .map((ev) => {
+            const kindLabel =
+              ev.kind === 'crash_recovery'
+                ? 'Crash Recovery'
+                : ev.kind === 'controller_restart'
+                  ? 'Controller Restart'
+                  : 'Requeue';
+            const kindClass =
+              ev.kind === 'crash_recovery'
+                ? 'badge-warn'
+                : ev.kind === 'controller_restart'
+                  ? 'badge-action'
+                  : 'badge-neutral';
+            return `<li>
+              <span class="pill ${kindClass}">${safeText(kindLabel)}</span>
               <code>${safeText(ev.runId)}</code> (${safeText(ev.stateLabel)}) · <code>${safeText(ev.reason)}</code> · <span class="muted">${safeText(formatIsoCompact(ev.timestamp))}</span>
-            </li>`,
-          )
+            </li>`;
+          })
           .join('')
       : '<li class="muted">No crash or requeue recoveries recorded.</li>';
 
@@ -219,21 +235,41 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
       ? `${formatIsoCompact(shiftWindow.startedAt)} → ${formatIsoCompact(shiftWindow.endedAt)}`
       : 'Missing (no runs recorded)';
 
-  const spanLabel = summary.stateSources.length > 1 ? 'Span' : 'Duration';
+  const repairWindowHtml =
+    summary.repairWindow?.startedAt && summary.repairWindow?.endedAt
+      ? ` · Repair Window: ${safeText(formatIsoCompact(summary.repairWindow.startedAt))} → ${safeText(formatIsoCompact(summary.repairWindow.endedAt))} (<strong>${safeText(formatDuration(summary.repairWindow.durationMs))}</strong>)`
+      : '';
 
-  const scoutMain = scout.available
-    ? `${scout.totalOpenIssues ?? 'Missing'} open`
-    : 'Missing';
-  const scoutSub = scout.available
-    ? `${scout.replayableIssues ?? 'Missing'} eligible · ${scout.skippedIssues ?? 'Missing'} skipped`
-    : 'No scout ranking data found';
+  const spanLabel = summary.stateSources.length > 1 ? 'Span' : 'Elapsed';
+
+  let scoutMain = 'Missing';
+  let scoutSub = 'No scout ranking data found';
+  if (scout.available && scout.totalOpenIssues !== null) {
+    scoutMain = `${scout.totalOpenIssues} open`;
+    scoutSub = `${scout.replayableIssues ?? 'Missing'} eligible · ${scout.skippedIssues ?? 'Missing'} skipped`;
+  } else if (scout.available && scout.replayableIssues !== null) {
+    scoutMain = `${scout.replayableIssues} candidates`;
+    const parts = [
+      `${scout.admittedJobs ?? 'Missing'} admitted`,
+      `${scout.skippedIssues ?? 0} covered by open PRs`,
+    ];
+    if (scout.scoutScansCompleted) {
+      parts.push(`${scout.scoutScansCompleted} scans`);
+    }
+    scoutSub = parts.join(' · ');
+  }
+
+  const recoverySub =
+    recoveries.controllerRestartCount && recoveries.controllerRestartCount > 0
+      ? `${recoveries.controllerRestartCount} ${recoveries.proofMode === 'automated_taskkill' ? 'automated ' : ''}restarts (${recoveries.crashRecoveryCount} stale Omega checkpoint recovered, ${recoveries.betweenTasksRestartCount ?? 0} between tasks)`
+      : `${recoveries.crashRecoveryCount} crash stale · ${recoveries.requeueCount} requeues`;
 
   return `
   <section class="panel summary-section" aria-label="Shift Summary">
     <div class="section-head">
       <div>
         <h2>Shift Summary</h2>
-        <div class="subline">Window: ${safeText(shiftWindowText)} · ${spanLabel}: <strong>${safeText(formatDuration(shiftWindow.durationMs))}</strong>${sourcesNote ? ` · ${safeText(sourcesNote)}` : ''}</div>
+        <div class="subline">Window: ${safeText(shiftWindowText)} · ${spanLabel}: <strong>${safeText(formatDuration(shiftWindow.durationMs))}</strong>${repairWindowHtml}${sourcesNote ? ` · ${safeText(sourcesNote)}` : ''}</div>
       </div>
       <div class="source-chips">
         ${summary.stateSources.map((s) => `<span class="mini-pill">state: ${safeText(s)}</span>`).join('')}
@@ -265,7 +301,7 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
       <div class="kpi-card">
         <div class="kpi-label">Recoveries Performed</div>
         <div class="kpi-val">${recoveries.totalCount}</div>
-        <div class="kpi-sub">${recoveries.crashRecoveryCount} crash stale · ${recoveries.requeueCount} requeues</div>
+        <div class="kpi-sub">${safeText(recoverySub)}</div>
       </div>
     </div>
 
@@ -777,15 +813,25 @@ function renderTimeAccountingSection(t: MorningTimeAccounting | undefined, flaky
         `<div><span class="kv-k"><code>${safeText(c.suite)}</code> @ ${safeText(shortSha(c.commit))} · TZ=${safeText(c.tz)}</span>${c.failures}/${c.runs} failed over ${c.rounds} round(s) · 95% Wilson CI [${(c.wilsonCi95[0] * 100).toFixed(1)}%, ${(c.wilsonCi95[1] * 100).toFixed(1)}%] · ${safeText(c.classification)}</div>`,
     )
     .join('');
+  const elapsedRow =
+    t.elapsedMs !== undefined
+      ? `<div><span class="kv-k">Elapsed wall time</span><strong>${fmtDuration(t.elapsedMs)}</strong> (${t.elapsedMs} ms)</div>`
+      : '';
+  const overheadRow =
+    t.overheadMs !== undefined
+      ? `<div><span class="kv-k">Overhead (controller, restarts, scout, polling)</span>${fmtDuration(t.overheadMs)} (${t.overheadMs} ms)</div>`
+      : '';
   return `
   <section class="panel" aria-label="Where the shift time went">
     <div class="section-head"><div><h2>Where the shift time went</h2>
     <div class="subline">${safeText(t.note)}</div></div></div>
     <div class="kv-list">
-      <div><span class="kv-k">Repairs</span>${fmtDuration(t.repairMs)}</div>
-      <div><span class="kv-k">Drift checks</span>${fmtDuration(t.driftMs)}</div>
-      <div><span class="kv-k">Flaky reruns</span>${fmtDuration(t.flakyMs)}</div>
-      <div><span class="kv-k">Idle waiting (not work)</span>${fmtDuration(t.idleMs)}</div>
+      ${elapsedRow}
+      <div><span class="kv-k">Repairs</span>${fmtDuration(t.repairMs)} (${t.repairMs} ms)</div>
+      <div><span class="kv-k">Drift checks</span>${fmtDuration(t.driftMs)} (${t.driftMs} ms)</div>
+      <div><span class="kv-k">Flaky reruns</span>${fmtDuration(t.flakyMs)} (${t.flakyMs} ms)</div>
+      <div><span class="kv-k">Idle waiting (not work)</span>${fmtDuration(t.idleMs)} (${t.idleMs} ms)</div>
+      ${overheadRow}
       ${flakyRows}
     </div>
   </section>`;

@@ -39,6 +39,9 @@ export interface MorningTimeAccounting {
   readonly driftMs: number;
   readonly flakyMs: number;
   readonly idleMs: number;
+  readonly elapsedMs?: number;
+  readonly trackedMs?: number;
+  readonly overheadMs?: number;
   readonly note: string;
 }
 
@@ -103,7 +106,10 @@ export function buildMorningDrift(records: readonly DriftOutcomeRecord[], counts
 }
 
 /** Reads drift outcomes and watch state for the Morning Report; absent data gives nulls, never inventions. */
-export function loadMorningDriftAndTime(stateDir: string): {
+export function loadMorningDriftAndTime(
+  stateDir: string,
+  elapsedMs?: number | null,
+): {
   drift: MorningDriftSection | null;
   timeAccounting: MorningTimeAccounting | null;
   watchFlaky: MorningWatchFlaky | null;
@@ -125,12 +131,23 @@ export function loadMorningDriftAndTime(stateDir: string): {
       ledger?.close();
     }
   }
-  const timeAccounting: MorningTimeAccounting | null = watch
-    ? {
-        ...(watch.accounting as TimeAccounting),
-        note: 'Idle waiting is time spent waiting, not work.',
-      }
-    : null;
+  let timeAccounting: MorningTimeAccounting | null = null;
+  if (watch) {
+    const acct = watch.accounting as TimeAccounting;
+    const trackedMs = acct.repairMs + acct.driftMs + acct.flakyMs + acct.idleMs;
+    const validElapsed = typeof elapsedMs === 'number' && Number.isFinite(elapsedMs) && elapsedMs >= 0
+      ? Math.round(elapsedMs)
+      : undefined;
+    const overheadMs = validElapsed !== undefined ? Math.max(0, validElapsed - trackedMs) : undefined;
+    timeAccounting = {
+      ...acct,
+      ...(validElapsed !== undefined ? { elapsedMs: validElapsed, trackedMs, overheadMs } : {}),
+      note:
+        validElapsed !== undefined
+          ? 'Tracked lane timers plus overhead (controller, restarts, scout scans, PR polling) reconcile to elapsed wall time. Idle waiting is time spent waiting, not work.'
+          : 'Idle waiting is time spent waiting, not work.',
+    };
+  }
   const flakyCounts = watch ? Object.values(watch.flaky as Record<string, FlakyCount>).map(summarizeFlakyCount) : [];
   return { drift, timeAccounting, watchFlaky: flakyCounts.length > 0 ? { counts: flakyCounts } : null };
 }

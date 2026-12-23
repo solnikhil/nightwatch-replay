@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCrewShift, type CrewShiftOptions } from './crew/tools/shift.js';
+import { rebuildCrewExport } from './crew/roles/reporter.js';
 import { runDriftCommand } from './drift-command.js';
 import { runBehavioralE2eReplay } from './e2e-replay.js';
 import { inferLegacyEvidenceKind } from './evidence-freezer.js';
@@ -392,6 +393,8 @@ Commands:
   flaky-scan     --repo <path> [--suites <s1,s2>] [--runs 20] [--tz-variants <tz1,tz2>] [--out <jsonPath>]
   morning        --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>]
                  [--out <htmlPath>] [--json-out <jsonPath>] [--shift-cap-usd <usd>]
+  export-crew    --state-dir <path> --runs-dir <path> [--shift-cap-usd <usd>]
+                 rebuilds a separate redacted export + recovery proof read-only from crew state
   serve          --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>]
                  [--shift-cap-usd <usd>] [--port 4319]
 `);
@@ -627,6 +630,32 @@ Commands:
   if (command === 'shift') {
     refuseFlags(flags, UNSUPPORTED_SHIFT_FLAGS);
     await runShift(crewOptions(flags, { stateDirName: '.nightwatch-shift', budgetUsd: 3.0 }));
+    return;
+  }
+
+  if (command === 'export-crew') {
+    const stateDir = strFlag(flags, 'state-dir');
+    const runsDir = strFlag(flags, 'runs-dir');
+    if (!stateDir || !runsDir) {
+      throw new Error('export-crew requires --state-dir <path> and --runs-dir <path>');
+    }
+    const rebuilt = await rebuildCrewExport({
+      stateDir,
+      runsDir,
+      capUsd: numFlag(flags, 'shift-cap-usd'),
+    });
+    console.log(
+      JSON.stringify(
+        {
+          writtenPaths: rebuilt.writtenPaths,
+          shiftSummary: rebuilt.data.shiftSummary,
+          timeAccounting: rebuilt.data.timeAccounting,
+          recoveryProofPassed: rebuilt.recoveryProof?.passed ?? null,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 
