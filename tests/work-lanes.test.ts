@@ -687,8 +687,7 @@ describe('Verifier version & evidence integrity guards (0.3.0)', () => {
     expect(morning.shiftSummary.counts.behavioralReplayCandidates).toBe(0);
     expect(morning.shiftSummary.counts.rerunStatisticsCandidates).toBe(1);
     const morningHtml = renderMorningReportHtml(morning, { mode: 'static' });
-    expect(morningHtml).toContain('Rerun Statistics (1)');
-    expect(morningHtml).toContain('Behavioral Replay (0)');
+    expect(morningHtml).toContain('Evidence: 0 proved by replaying the bug, 0 by code check only, 1 by rerun statistics.');
     expect(morningHtml).toContain('data-evidence-kind="rerun_statistics"');
     expect(morningHtml).not.toContain('>FAIL (Reproduced)<');
     expect(morningHtml).not.toContain('>PASS (Fixed)<');

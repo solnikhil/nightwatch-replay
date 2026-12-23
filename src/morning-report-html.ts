@@ -4,8 +4,9 @@ import path from 'node:path';
 import { redactSecrets } from './isolation.js';
 import type { FlakyDiagnosisRecord } from './types.js';
 import { CLIENT_PUBLIC_WORD } from './crew/honest.js';
-import type { MorningAttention } from './morning-attention.js';
-import type { MorningDriftEntry, MorningDriftSection, MorningTimeAccounting, MorningWatchFlaky } from './morning-drift.js';
+import { MORNING_REPORT_CSS } from './morning-report-css.js';
+import { renderAlso, renderEarlierPrs, renderFlakyTable, renderGates, renderNight, renderQueueHead, renderVerdict, sharedGates, sharedRule } from './morning-report-front.js';
+import type { MorningTimeAccounting, MorningWatchFlaky } from './morning-drift.js';
 import {
   buildMorningReport,
   sanitizeMorningReportForExport,
@@ -84,19 +85,6 @@ function renderExternalLink(url: string | null | undefined, label: string): stri
     return `<span class="missing">${safeText(label)}</span>`;
   }
   return `<a class="ext-link" href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${safeText(label)} ↗</a>`;
-}
-
-function priorityBadge(card: MorningCandidateCard): { cls: string; text: string } {
-  if (card.latestDecision?.action === 'approved') {
-    return { cls: 'badge-pass', text: 'Approved · Ready' };
-  }
-  if (card.latestDecision?.action === 'rejected') {
-    return { cls: 'badge-fail', text: 'Rejected · Draft' };
-  }
-  if (card.priorityBucket === 'action_needed') {
-    return { cls: 'badge-action', text: 'Action Needed' };
-  }
-  return { cls: 'badge-warn', text: 'Review / Blocked' };
 }
 
 function sonarBadgeClass(status: string | null, commitBound: boolean | null): string {
@@ -717,102 +705,63 @@ function renderCardActions(card: MorningCandidateCard, mode: 'live' | 'static'):
   </div>`;
 }
 
-function renderCandidateCard(card: MorningCandidateCard, mode: 'live' | 'static'): string {
-  const badge = priorityBadge(card);
-  const titleText =
-    card.finding.title ?? `${card.finding.findingId} (${card.runId})`;
-  let evidenceBadge = '<span class="pill badge-draft">Static Re-check</span>';
-  if (card.evidenceKind === 'behavioral_replay') {
-    evidenceBadge = '<span class="pill badge-pass">Behavioral Replay</span>';
-  } else if (card.evidenceKind === 'rerun_statistics') {
-    evidenceBadge = '<span class="pill badge-warn">Rerun Statistics</span>';
-  }
+function renderCandidateCard(card: MorningCandidateCard, mode: 'live' | 'static', stopNote: string | undefined, id: string, queue: readonly MorningCandidateCard[]): string {
+  const { finding, pr } = card;
+  const fullTitle = finding.title ?? `${finding.findingId} (${card.runId})`;
+  const file = finding.file?.split('/').at(-1);
+  const prLabel = pr.prNumber === null || pr.prNumber === undefined ? '' : pr.prUrl ? renderExternalLink(pr.prUrl, `PR #${pr.prNumber}`) : `PR #${pr.prNumber}`;
+  const line = finding.line === null ? '' : `<span class="line">:${safeText(finding.line)}</span>`;
+  const flags = [
+    card.isFixtureRepair ? 'Fixture Smoke Only' : '',
+    card.supersededByRunId ? `Superseded by ${card.supersededByRunId}` : '',
+    card.workLane ? `Lane: ${card.workLane}` : '',
+  ].filter(Boolean);
+  const actions = renderCardActions(card, mode);
+  // Buttons sit on the row only when there is a decision to make. Otherwise they stay with the evidence.
+  const upFront = mode === 'live' && card.approvalEligibility.canApprove && stopNote === undefined;
+  // The gates already show a missing test run. Any other blocker is spelled out on the row.
+  const blockers = card.publicTests.outcome === 'not_run' ? card.approvalEligibility.blockers.filter((b) => !/^Public tests were not run/.test(b)) : card.approvalEligibility.blockers;
+  const visible = blockers.length > 0 ? `Blocked: ${safeText(blockers.join(' '))}` : '';
 
   return `
-  <article class="panel candidate-card" data-bucket="${escapeHtml(card.priorityBucket)}" data-evidence-kind="${escapeHtml(card.evidenceKind)}" data-candidate-key="${escapeHtml(card.candidateKey)}">
-    <div class="card-head">
-      <div class="card-title-wrap">
-        <div class="pill-row">
-          <span class="rank-chip">#${card.priorityRank}</span>
-          <span class="pill ${badge.cls}">${safeText(badge.text)}</span>
-          ${evidenceBadge}
-          ${card.workLane ? `<span class="mini-pill">lane: ${safeText(card.workLane)}</span>` : ''}
-          ${card.isFixtureRepair ? '<span class="pill badge-warn">Fixture Smoke Only</span>' : ''}
-          ${
-            card.supersededByRunId
-              ? `<span class="pill badge-neutral">Superseded by ${safeText(card.supersededByRunId)}</span>`
-              : ''
-          }
-          <span class="mini-pill">run: <code>${safeText(card.runId)}</code></span>
-          <span class="mini-pill">state: ${safeText(card.stateLabel)}</span>
-        </div>
-        <h2 class="card-title">${safeText(titleText)}</h2>
-        <div class="subline">${safeText(card.priorityReason)}</div>
-      </div>
+  <article class="candidate-card" ${id ? `id="${escapeHtml(id)}" tabindex="-1"` : ''} data-bucket="${escapeHtml(card.priorityBucket)}" data-evidence-kind="${escapeHtml(card.evidenceKind)}" data-candidate-key="${escapeHtml(card.candidateKey)}">
+    <div class="card-name">
+      <h3 class="card-title">${prLabel} ${file ? `${safeText(file)}${line}` : safeText(fullTitle)}</h3>
+      ${sharedRule(queue) ? '' : `<p class="card-rule">${safeText(finding.ruleId ?? 'Rule not recorded')}: ${safeText(fullTitle)}</p>`}
+      ${flags.length > 0 ? `<p class="card-rule badge-warn">${safeText(flags.join(' · '))}</p>` : ''}
     </div>
-
-    ${renderFindingAndMinimization(card)}
-    ${renderLaneAProvenanceBox(card)}
-    ${renderReplayAndTests(card)}
-    ${renderGateReceiptDiff(card)}
-    ${renderAuditHistory(card)}
-    ${renderCardActions(card, mode)}
+    ${renderGates(card, stopNote !== undefined, sharedGates(queue), safeText)}
+    ${visible ? `<p class="card-why">${visible}</p>` : ''}
+    <details class="evidence">
+      <summary>Evidence</summary>
+      <div class="sheet">
+      <p class="note">${safeText(card.priorityReason)}</p>
+      <p class="note">${safeText(fullTitle)} Run <code>${safeText(card.runId)}</code>, state ${safeText(card.stateLabel)}, queue position ${card.priorityRank}.</p>
+      ${renderFindingAndMinimization(card)}
+      ${renderLaneAProvenanceBox(card)}
+      ${renderReplayAndTests(card)}
+      ${renderGateReceiptDiff(card)}
+      ${renderAuditHistory(card)}
+      ${upFront ? '' : actions}
+      </div>
+    </details>
+    ${upFront ? `<div class="sheet">${actions}</div>` : ''}
   </article>`;
 }
 
-function renderAttention(attention: MorningAttention | undefined): string {
-  if (!attention || attention.items.length === 0) return '';
-  return `
-  <section class="panel attention" aria-label="What needs you">
-    <h2>${safeText(attention.headline)}</h2>
-    ${attention.facts ? `<p class="attention-facts">${safeText(attention.facts)}</p>` : ''}
-    <ul>${attention.items.map((item) => `<li class="attention-${item.tone}"><strong>${safeText(item.title)}</strong><span>${safeText(item.detail)}</span></li>`).join('')}</ul>
-  </section>`;
-}
-
-function renderDriftEntry(e: MorningDriftEntry): string {
-  const cause = e.causedByUpstreamCommit
-    ? `caused by upstream commit <code>${safeText(shortSha(e.causedByUpstreamCommit))}</code>`
-    : 'no upstream commit recorded';
-  const files =
-    e.conflictFiles.length > 0 ? ` · conflict files: ${e.conflictFiles.map((f) => `<code>${safeText(f)}</code>`).join(', ')}` : '';
-  return `
-      <div class="detail-box" style="margin-bottom: 10px;">
-        <div class="pill-row">
-          <span class="pill ${e.outcome === 'still_valid' ? 'badge-pass' : 'badge-warn'}">${safeText(e.outcome.replaceAll('_', ' '))}</span>
-          <span class="mini-pill">${safeText(e.prId)}</span>
-          <span class="mini-pill">head <code>${safeText(shortSha(e.headCommit))}</code></span>
-        </div>
-        <div class="kv-list">
-          <div><span class="kv-k">What happened</span><span>${safeText(e.description)} — ${cause}${files}</span></div>
-          ${e.reason ? `<div><span class="kv-k">Reason</span><span>${safeText(e.reason)}</span></div>` : ''}
-          ${e.method ? `<div><span class="kv-k">Method</span><span>${safeText(e.method)}</span></div>` : ''}
-        </div>
-      </div>`;
-}
-
-function renderDriftSection(drift: MorningDriftSection | undefined): string {
-  if (!drift) return '';
-  const human =
-    drift.needsHuman.length > 0
-      ? `<h3>Needs a human (${drift.needsHuman.length})</h3>${drift.needsHuman.map(renderDriftEntry).join('')}`
-      : '';
-  const valid =
-    drift.stillValid.length > 0
-      ? `<h3>Still valid (${drift.stillValid.length})</h3>${drift.stillValid.map(renderDriftEntry).join('')}`
-      : '';
-  return `
-  <section class="panel" aria-label="Upstream Drift">
-    <div class="section-head">
-      <div>
-        <h2>Upstream Drift${drift.needsHuman.length > 0 ? ' — action needed' : ''}</h2>
-        <div class="subline">Upstream commits checked: ${drift.backlogSteps} backlog (already upstream when the shift began), ${drift.arrivedSteps} arrived during the shift. ${safeText(drift.note)}</div>
-      </div>
-    </div>
-    ${human}
-    ${valid}
-    <div class="subline">${safeText(drift.unchanged.line)}</div>
-  </section>`;
+function renderQueue(data: MorningReportData, mode: 'live' | 'static'): string {
+  if (data.decisionQueue.length === 0) {
+    return '<p class="note">No verified repair candidates in the decision queue yet.</p>';
+  }
+  const stops = new Map((data.reviewNotes ?? []).filter((n) => n.verdict === 'do_not_approve').map((n) => [n.pr, n.note]));
+  const used = new Set<string>();
+  const cards = data.decisionQueue.map((card) => {
+    const pr = card.pr.prNumber;
+    const id = pr === null || pr === undefined || used.has(`pr-${pr}`) ? '' : `pr-${pr}`;
+    used.add(id);
+    return renderCandidateCard(card, mode, pr === null || pr === undefined ? undefined : stops.get(pr), id, data.decisionQueue);
+  });
+  return `<div class="queue-list">${cards.join('')}</div>`;
 }
 
 function fmtDuration(ms: number): string {
@@ -974,7 +923,10 @@ function renderClientScript(mode: 'live' | 'static'): string {
       btn.addEventListener('click', function () {
         const targetBucket = btn.getAttribute('data-filter');
         const targetKind = btn.getAttribute('data-filter-kind');
-        for (const b of filterBtns) b.classList.toggle('is-active', b === btn);
+        for (const b of filterBtns) {
+          b.classList.toggle('is-active', b === btn);
+          b.setAttribute('aria-pressed', String(b === btn));
+        }
         for (const c of cards) {
           const bucket = c.getAttribute('data-bucket') || '';
           const kind = c.getAttribute('data-evidence-kind') || '';
@@ -986,6 +938,30 @@ function renderClientScript(mode: 'live' | 'static'): string {
         }
       });
     }
+
+    function reveal(hash) {
+      const target = hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+      if (!target) return;
+      if (target.hidden && filterBtns[0]) filterBtns[0].click();
+      for (let el = target; el; el = el.parentElement) if (el.tagName === 'DETAILS') el.open = true;
+      const evidence = target.querySelector(':scope > .evidence');
+      if (evidence) {
+        evidence.open = true;
+        target.focus({ preventScroll: true });
+      }
+      target.classList.remove('is-target');
+      void target.offsetWidth;
+      target.classList.add('is-target');
+      target.scrollIntoView();
+    }
+    document.addEventListener('click', function (event) {
+      const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
+      if (link) setTimeout(function () { reveal(link.getAttribute('href') || ''); }, 0);
+    });
+    if (window.location.hash) reveal(window.location.hash);
+    window.addEventListener('beforeprint', function () {
+      for (const d of Array.from(document.querySelectorAll('.evidence'))) d.open = true;
+    });
 
     function showStatus(actionsEl, message, isError) {
       const box = actionsEl.querySelector('.js-action-status');
@@ -1153,205 +1129,6 @@ function renderClientScript(mode: 'live' | 'static'): string {
   </script>`;
 }
 
-const MORNING_REPORT_CSS = `
-  :root {
-    --bg: #0a0f1d;
-    --panel: #11182c;
-    --panel-alt: #16203a;
-    --border: #253459;
-    --text: #e8eefb;
-    --muted: #98a7c7;
-    --accent: #60a5fa;
-    --action: #38bdf8;
-    --pass: #22c55e;
-    --warn: #f59e0b;
-    --fail: #ef4444;
-    --draft: #a78bfa;
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  html { -webkit-text-size-adjust: 100%; max-width: 100%; }
-  body {
-    margin: 0;
-    max-width: 100%;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-    background: var(--bg);
-    color: var(--text);
-    line-height: 1.5;
-    font-size: 14px;
-  }
-  .wrap { width: 100%; max-width: 1220px; margin: 0 auto; padding: 16px 12px 48px; overflow-wrap: anywhere; }
-  .topbar {
-    display: flex; flex-direction: column; gap: 12px;
-    border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px;
-    min-width: 0; max-width: 100%;
-  }
-  .topbar > div, .section-head > div, .card-title-wrap { min-width: 0; max-width: 100%; }
-  h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.02em; line-height: 1.25; overflow-wrap: anywhere; }
-  h2 { margin: 0 0 8px; font-size: 16px; color: #dbeafe; overflow-wrap: anywhere; }
-  h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .subline { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
-  .muted { color: var(--muted); }
-  .small { font-size: 12px; }
-  .missing { color: #cbd5e1; font-style: italic; opacity: 0.85; }
-  .text-fail { color: #fca5a5; }
-  .panel {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-    padding: 14px; margin-bottom: 16px; min-width: 0; max-width: 100%;
-  }
-  .attention { border-color: var(--accent); padding: 18px; }
-  .attention h2 { font-size: 22px; line-height: 1.3; margin: 0 0 12px; }
-  .attention .attention-facts { margin: -6px 0 14px; color: var(--muted); }
-  .attention ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .attention li { border-left: 4px solid var(--muted); padding: 4px 0 4px 12px; }
-  .attention li span { display: block; color: var(--muted); }
-  .attention .attention-stop { border-left-color: var(--fail); }
-  .attention .attention-look { border-left-color: var(--warn); }
-  .section-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; min-width: 0; max-width: 100%; }
-  .kpi-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; min-width: 0; }
-  .kpi-card {
-    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
-    min-width: 0; max-width: 100%; overflow-wrap: anywhere;
-  }
-  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
-  .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
-  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
-  .meter { height: 5px; background: #0a1224; border-radius: 999px; overflow: hidden; margin-top: 8px; }
-  .meter > span { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); }
-  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
-  .filter-btn {
-    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
-    border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600;
-    cursor: pointer; min-height: 40px; max-width: 100%; white-space: normal; text-align: center;
-  }
-  .filter-btn.is-active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
-  .pill-row, .source-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
-  .pill {
-    display: inline-block; padding: 3px 9px; border-radius: 999px;
-    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
-    max-width: 100%; overflow-wrap: anywhere;
-  }
-  .mini-pill {
-    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px;
-    background: rgba(148, 163, 184, 0.12); border: 1px solid var(--border); color: var(--muted);
-    max-width: 100%; overflow-wrap: anywhere;
-  }
-  .rank-chip {
-    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700;
-    background: rgba(96, 165, 250, 0.2); color: #bfdbfe; border: 1px solid rgba(96, 165, 250, 0.45);
-  }
-  .badge-action { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
-  .badge-pass { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.42); }
-  .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.42); }
-  .badge-fail { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.42); }
-  .badge-draft { background: rgba(167, 139, 250, 0.18); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.42); }
-  .badge-neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
-  .card-head { margin-bottom: 12px; min-width: 0; }
-  .card-title { margin: 8px 0 4px; font-size: 17px; color: #f8fafc; overflow-wrap: anywhere; }
-  .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 10px; min-width: 0; }
-  .detail-box {
-    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
-    overflow-wrap: anywhere; min-width: 0; max-width: 100%;
-  }
-  .kv-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; margin-top: 6px; min-width: 0; }
-  .kv-list > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; min-width: 0; max-width: 100%; }
-  .kv-list > div > * { min-width: 0; max-width: 100%; }
-  .kv-k { color: var(--muted); min-width: 0; flex: 0 0 auto; font-size: 12px; }
-  .replay-compare { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0 8px; min-width: 0; }
-  .replay-col { background: #0c1324; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; max-width: 100%; }
-  .replay-role { font-size: 12px; font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
-  pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; max-width: 100%; overflow-x: auto; }
-  .code-fail { color: #fca5a5; background: rgba(239, 68, 68, 0.12); padding: 1px 5px; border-radius: 4px; }
-  .code-pass { color: #86efac; background: rgba(34, 197, 94, 0.12); padding: 1px 5px; border-radius: 4px; }
-  .code-pre {
-    background: #080d1a; border: 1px solid var(--border); border-radius: 8px;
-    padding: 10px; max-width: 100%; overflow-x: auto; white-space: pre; word-break: normal;
-    margin: 8px 0 0; color: #cfe2ff;
-  }
-  .mono-excerpt {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    margin-top: 8px; padding: 6px 8px; background: #0c1324; border-radius: 6px;
-    border: 1px solid var(--border); max-width: 100%; overflow-x: auto; overflow-wrap: anywhere;
-  }
-  a.ext-link { color: #93c5fd; text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
-  a.ext-link:hover { text-decoration: underline; }
-  .disclosure {
-    margin-top: 8px; border: 1px solid var(--border); border-radius: 8px;
-    background: rgba(10, 15, 29, 0.5); padding: 8px 10px; min-width: 0; max-width: 100%;
-  }
-  .disclosure.compact { margin-top: 8px; padding: 6px 8px; }
-  .disclosure summary { cursor: pointer; font-weight: 600; font-size: 13px; color: #cbd5e1; overflow-wrap: anywhere; }
-  .disclosure-body { margin-top: 8px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-  .event-list { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 0; }
-  .event-list li { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-  .audit-box {
-    background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.3);
-    border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; min-width: 0; max-width: 100%;
-  }
-  .audit-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #7dd3fc; margin-bottom: 4px; }
-  .card-actions { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%; }
-  .action-buttons { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; }
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center;
-    min-height: 44px; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 14px;
-    cursor: pointer; border: 1px solid transparent; text-decoration: none;
-    max-width: 100%; white-space: normal; text-align: center;
-  }
-  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn-primary { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; }
-  .btn-approve { background: #15803d; color: #fff; border-color: #22c55e; }
-  .btn-reject { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: rgba(239, 68, 68, 0.45); }
-  .btn-ghost { background: var(--panel-alt); color: var(--text); border-color: var(--border); }
-  .blockers-note { font-size: 12px; color: #fcd34d; overflow-wrap: anywhere; }
-  .confirm-drawer {
-    background: #0c1324; border: 1px solid #3b82f6; border-radius: 10px; padding: 12px;
-    display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%;
-  }
-  .drawer-title { font-weight: 700; font-size: 14px; color: #dbeafe; overflow-wrap: anywhere; }
-  .warning-line { font-size: 12px; color: #fcd34d; background: rgba(245, 158, 11, 0.12); padding: 6px 8px; border-radius: 6px; overflow-wrap: anywhere; }
-  .field-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; max-width: 100%; }
-  .text-input {
-    width: 100%; max-width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--border);
-    border-radius: 6px; padding: 8px 10px; font-size: 14px; font-family: inherit;
-  }
-  .check-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; min-width: 0; max-width: 100%; }
-  .check-row > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-  .drawer-btns { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
-  .action-status { padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; max-width: 100%; }
-  .status-ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
-  .status-err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; }
-  .rejected-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .rejected-item {
-    background: var(--panel-alt); border: 1px solid var(--border); border-left: 3px solid var(--fail);
-    border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
-    min-width: 0; max-width: 100%;
-  }
-  .rejected-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
-  .rejected-head > * { min-width: 0; max-width: 100%; }
-  .rejected-cause { font-size: 13px; color: #f1f5f9; overflow-wrap: anywhere; }
-  .empty-queue { text-align: center; padding: 28px 14px; color: var(--muted); }
-
-  @media (min-width: 640px) {
-    .wrap { padding: 20px 18px 56px; }
-    h1 { font-size: 26px; }
-    .kv-k { min-width: 112px; }
-    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .replay-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .action-buttons { flex-direction: row; flex-wrap: wrap; }
-    .section-head { flex-direction: row; justify-content: space-between; align-items: flex-start; }
-    .rejected-head { flex-direction: row; justify-content: space-between; align-items: center; }
-  }
-
-  @media (min-width: 1024px) {
-    .wrap { padding: 28px 24px 64px; }
-    .topbar { flex-direction: row; justify-content: space-between; align-items: flex-end; }
-    .kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-    .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .detail-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  }
-`;
-
 export function renderMorningReportHtml(
   data: MorningReportData,
   options: MorningReportRenderOptions = {},
@@ -1361,19 +1138,16 @@ export function renderMorningReportHtml(
     mode === 'live' && options.csrfToken
       ? `<meta name="nightwatch-csrf" content="${escapeHtml(options.csrfToken)}" />`
       : '';
-  const modeBadge =
-    mode === 'live'
-      ? '<span class="pill badge-pass">Live Local Dashboard · 127.0.0.1</span>'
-      : '<span class="pill badge-neutral">Static Export · Self-Contained · No Secrets</span>';
-
-  const queueCardsHtml =
-    data.decisionQueue.length > 0
-      ? data.decisionQueue.map((card) => renderCandidateCard(card, mode)).join('\n')
-      : '<div class="panel empty-queue">No verified repair candidates in the decision queue yet.</div>';
-
-  const counts = data.shiftSummary.counts;
-  const totalCount = data.decisionQueue.length;
-  const decidedCount = counts.humanApproved + counts.humanRejected;
+  const { shiftWindow } = data.shiftSummary;
+  const when = shiftWindow.startedAt && shiftWindow.endedAt ? `${formatIsoCompact(shiftWindow.startedAt)} to ${formatIsoCompact(shiftWindow.endedAt)}` : `Generated ${formatIsoCompact(data.generatedAt)}`;
+  const diagnoses = renderFlakyDiagnosesSection(data.flakyDiagnoses, data.watchFlaky);
+  const flakyTable = renderFlakyTable(data.watchFlaky, safeText);
+  const about = (anchor: string, field: 'title' | 'detail'): string => {
+    const lines = (data.attention?.items ?? []).filter((item) => item.anchor === anchor).map((item) => item[field].replace(/\.$/, ''));
+    return lines.length > 0 ? `<p class="note">${safeText(lines.join('. '))}.</p>` : '';
+  };
+  const failing = new Set((data.watchFlaky?.counts ?? []).filter((c) => c.failures > 0).map((c) => c.suite)).size;
+  const flakyTitle = failing > 0 ? `${pluralize(failing, 'test file', 'test files')} failed during reruns` : 'Flaky tests';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -1386,53 +1160,30 @@ export function renderMorningReportHtml(
   <style>${MORNING_REPORT_CSS}</style>
 </head>
 <body>
-  <div class="wrap">
-    <header class="topbar">
-      <div>
-        <div class="pill-row">
-          ${modeBadge}
-          <span class="mini-pill">Generated ${safeText(formatIsoCompact(data.generatedAt))}</span>
-        </div>
-        <h1>Nightwatch Replay — 9 AM Morning Report</h1>
-        <div class="subline">Autonomous repair decision queue · commit-bound Replay Receipts · human-in-the-loop approval (never merges)</div>
-      </div>
-      <nav class="filter-bar" aria-label="Filter decision queue">
-        <button type="button" class="filter-btn is-active js-filter-btn" data-filter="all">All (${totalCount})</button>
-        <button type="button" class="filter-btn js-filter-btn" data-filter="action_needed">Action Needed (${counts.readyForApproval})</button>
-        <button type="button" class="filter-btn js-filter-btn" data-filter="review_or_blocked">Review / Blocked (${counts.needsReviewOrBlocked})</button>
-        <button type="button" class="filter-btn js-filter-btn" data-filter="decided">Decided (${decidedCount})</button>
-        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="behavioral_replay">Behavioral Replay (${counts.behavioralReplayCandidates})</button>
-        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="static_recheck">Static Re-check (${counts.staticRecheckCandidates})</button>
-        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="rerun_statistics">Rerun Statistics (${counts.rerunStatisticsCandidates})</button>
-      </nav>
-    </header>
+  <main>
+    <div class="field"><div class="wrap">
+      <header class="masthead"><strong>Nightwatch Replay morning report</strong><span>${safeText(when)}</span></header>
+      ${renderVerdict(data.attention, safeText)}
+      <section id="queue" aria-label="Decision Queue">
+        ${renderQueueHead(data, safeText)}
+        ${renderQueue(data, mode)}
+      </section>
+    </div></div>
+    <div class="wrap">
+      ${renderAlso(data.attention, safeText)}
+      ${renderNight(data.shiftSummary, data.timeAccounting, safeText)}
+      ${flakyTable || diagnoses ? `<section id="flaky" aria-labelledby="flaky-h"><h2 id="flaky-h">${safeText(flakyTitle)}</h2>${about('flaky', 'title')}${flakyTable}${diagnoses ? `<details class="disclosure"><summary>How the flaky test was diagnosed</summary>${diagnoses}</details>` : ''}</section>` : ''}
+      ${renderEarlierPrs(data.drift, safeText)}
 
-    ${renderAttention(data.attention)}
-
-    ${data.crewActivity ? renderCrewActivity(data.crewActivity, safeText) : ''}
-
-    ${(data.drift?.needsHuman.length ?? 0) > 0 ? renderDriftSection(data.drift) : ''}
-
-    ${renderShiftSummarySection(data.shiftSummary)}
-
-    ${renderTimeAccountingSection(data.timeAccounting, data.watchFlaky)}
-
-    <section aria-label="Decision Queue">
-      <div class="section-head">
-        <div>
-          <h2>Decision Queue (${totalCount})</h2>
-          <div class="subline">Ordered by what needs a human decision first: SHA-bound ready candidates before blocked/local drafts and settled decisions.</div>
-        </div>
-      </div>
-      ${queueCardsHtml}
-    </section>
-
-    ${(data.drift?.needsHuman.length ?? 0) > 0 ? '' : renderDriftSection(data.drift)}
-
-    ${renderFlakyDiagnosesSection(data.flakyDiagnoses, data.watchFlaky)}
-
-    ${renderRejectedSection(data.rejectedAttempts)}
-  </div>
+      <section class="record" aria-labelledby="record-h">
+        <h2 id="record-h">The full record</h2>
+        <details><summary>Shift totals and spend</summary>${renderShiftSummarySection(data.shiftSummary)}${renderTimeAccountingSection(data.timeAccounting, data.watchFlaky)}</details>
+        <details id="failures"><summary>What failed or was rejected (${data.rejectedAttempts.length})</summary>${about('failures', 'detail')}${renderRejectedSection(data.rejectedAttempts)}</details>
+        ${data.crewActivity ? `<details><summary>Everything the crew did</summary>${renderCrewActivity(data.crewActivity, safeText)}</details>` : ''}
+      </section>
+      <footer>Nightwatch never merges. ${mode === 'live' ? 'Live local report on 127.0.0.1.' : 'Read-only export.'} Generated ${safeText(formatIsoCompact(data.generatedAt))}.</footer>
+    </div>
+  </main>
   ${renderClientScript(mode)}
 </body>
 </html>

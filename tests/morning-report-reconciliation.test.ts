@@ -593,7 +593,10 @@ describe('Morning Report reconciliation & exact Sonar matching', () => {
     expect(json.shiftSummary.recoveries.crashRecoveryCount).toBe(0);
     expect(json.shiftSummary.recoveries.explainedRestartCount).toBe(2);
     expect(html).toContain('2 automated restarts · interrupted work recorded for 2');
-    expect(html).toContain('Good morning. Nothing is ready to merge, and here is why.');
+    expect(json.attention.headline).toBe('Good morning. The one repair is not ready to approve.');
+    expect(html).toContain('<h1>The one repair is not ready to approve.</h1>');
+    // A check that never ran is a wall. It must not look passed or failed.
+    expect(html).toContain('<li class="gate gate-gap"><span class="gate-name">Public tests</span><span class="gate-value">Not run</span>');
     expect(summaryMd).toContain('## Controller restarts & recovery');
     expect(summaryMd).toContain('2 automated controller restart(s); what was interrupted is recorded for 2.');
     expect(summaryMd).toContain('cut off watcher step "Drift check at abc", which was started again after the restart');

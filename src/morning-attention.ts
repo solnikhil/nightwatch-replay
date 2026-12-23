@@ -13,6 +13,8 @@ export interface AttentionItem {
   readonly tone: 'stop' | 'look' | 'info';
   readonly title: string;
   readonly detail: string;
+  /** Id of the report section that holds the evidence. */
+  readonly anchor?: string;
 }
 
 export interface MorningAttention {
@@ -28,6 +30,14 @@ type Source = Pick<
 >;
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+const share = (n: number, total: number): string => (n === total && total > 1 ? `all ${total}` : `${n} of ${total}`);
+
+function testsLine(untested: number, total: number): string {
+  if (untested === 0) return 'Public tests ran for every one.';
+  if (untested === total) return total === 1 ? 'No public tests ran on it, so it stays in draft.' : 'No public tests ran on any of them, so all stay in draft.';
+  return `No public tests ran on ${untested} of them, so ${untested === 1 ? 'that one stays' : 'those stay'} in draft.`;
+}
 
 /** Later notes come from people or audits after the shift, so they are validated and never inferred. */
 export function parseReviewNotes(value: unknown): ReviewNote[] {
@@ -55,7 +65,8 @@ function draftItem(data: Source): AttentionItem | undefined {
   return {
     tone: ready > 0 ? 'look' : 'info',
     title: `${plural(cards.length, 'repair')} in the queue, ${ready} ready to approve`,
-    detail: `SonarQube passed ${sonar} of ${cards.length} on the exact commit. No public test ran for ${untested} of ${cards.length}, so those stay in draft.`,
+    detail: `SonarQube passed ${share(sonar, cards.length)} on the exact commit. ${testsLine(untested, cards.length)}`,
+    anchor: 'queue',
   };
 }
 
@@ -70,8 +81,8 @@ function flakyItems(data: Source): AttentionItem[] {
     const list = rows.map((r) => `${r.tz} ${r.failures}/${r.runs}`).join(', ');
     items.push(
       always
-        ? { tone: 'look', title: `${suite} fails every time in ${failing.map((r) => r.tz).join(', ')}`, detail: `Failures by timezone: ${list}. That is a repeatable timezone bug, not a flaky test.` }
-        : { tone: 'look', title: `${suite} is flaky`, detail: `Failures by timezone: ${list}.` },
+        ? { tone: 'look', title: `${suite} fails every time in ${failing.map((r) => r.tz).join(', ')}`, detail: `Failures by timezone: ${list}. That is a repeatable timezone bug, not a flaky test.`, anchor: 'flaky' }
+        : { tone: 'look', title: `${suite} is flaky`, detail: `Failures by timezone: ${list}.`, anchor: 'flaky' },
     );
   }
   return items;
@@ -84,6 +95,7 @@ function setupItem(data: Source): AttentionItem | undefined {
     tone: 'look',
     title: `${plural(blocked.length, 'paid repair')} blocked by our own test setup`,
     detail: 'The public tests could not load a file that is missing from the clean checkout, on the original code as well. These patches were never judged.',
+    anchor: 'failures',
   };
 }
 
@@ -94,6 +106,7 @@ function driftItem(data: Source): AttentionItem | undefined {
     tone: 'look',
     title: `${plural(prs.size, 'earlier PR')} no longer ${prs.size === 1 ? 'fits' : 'fit'} upstream`,
     detail: `${[...prs].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).join(', ')} conflict with or were overtaken by newer Umami commits.`,
+    anchor: 'earlier-prs',
   };
 }
 
@@ -109,18 +122,25 @@ function runFacts(summary: Source['shiftSummary']): string {
   ].join(' · ');
 }
 
+function headline(data: Source): string {
+  const { readyForApproval: ready, needsReviewOrBlocked: blocked } = data.shiftSummary.counts;
+  if (ready > 0) return `Good morning. ${plural(ready, 'repair')} ready for your decision.`;
+  if (blocked === 0) return 'Good morning. Nothing is waiting for your approval.';
+  return blocked === 1 ? 'Good morning. The one repair is not ready to approve.' : `Good morning. None of the ${blocked} repairs is ready to approve.`;
+}
+
 export function buildMorningAttention(data: Source): MorningAttention {
-  const ready = data.shiftSummary.counts.readyForApproval;
   const notes = (data.reviewNotes ?? []).map((n): AttentionItem => ({
     tone: n.verdict === 'do_not_approve' ? 'stop' : 'look',
     title: n.verdict === 'do_not_approve' ? `Do not approve PR #${n.pr}` : `Check PR #${n.pr} before approving`,
     detail: `${n.note} (Added after the shift by ${n.reviewer}, ${n.reviewedAt}.)`,
+    ...(data.decisionQueue.some((c) => c.pr.prNumber === n.pr) ? { anchor: `pr-${n.pr}` } : {}),
   }));
   const items = [draftItem(data), ...notes, ...flakyItems(data), setupItem(data), driftItem(data)].filter(
     (item): item is AttentionItem => item !== undefined,
   );
   return {
-    headline: ready > 0 ? `Good morning. ${plural(ready, 'repair')} ready for your decision.` : 'Good morning. Nothing is ready to merge, and here is why.',
+    headline: headline(data),
     facts: runFacts(data.shiftSummary),
     items,
   };

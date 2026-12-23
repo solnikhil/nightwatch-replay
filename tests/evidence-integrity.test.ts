@@ -607,8 +607,8 @@ describe('Evidence kind enforcement across receipts, PR bodies, and Morning Repo
     expect(morning.decisionQueue[0]!.minimization.status).toBe('not_applicable');
 
     const morningHtml = renderMorningReportHtml(morning, { mode: 'static' });
-    expect(morningHtml).toContain('Static Re-check (1)');
-    expect(morningHtml).toContain('Behavioral Replay (0)');
+    expect(morningHtml).toContain('Evidence: 0 proved by replaying the bug, 1 by code check only, 0 by rerun statistics.');
+    expect(morningHtml).toContain('It does not show how the code behaves when it runs.');
     expect(morningHtml).toContain('data-evidence-kind="static_recheck"');
     expect(morningHtml).toContain('static re-check: flagged construct removed; public tests pass; Sonar gate OK');
     expect(morningHtml).toContain('Not Applicable');
