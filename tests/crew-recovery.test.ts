@@ -135,9 +135,9 @@ describe('recovery proof on the crew', () => {
         nightwatchRunId: verificationRunId, status: 'succeeded',
       }));
       expect(cycle.invariants).toContainEqual(expect.objectContaining({
-        name: 'interrupted_run_recovered', passed: true, detail: expect.stringContaining('No Omega run was mid-flight'),
+        name: 'interrupted_run_recovered', passed: true, notTested: true,
       }));
     }
-    expect(fs.readFileSync(path.join(stateDir, 'recovery-proof-report.md'), 'utf8')).toContain('this kill did not test recovery');
+    expect(fs.readFileSync(path.join(stateDir, 'recovery-proof-report.md'), 'utf8')).toContain('**NOT TESTED**');
   }, 300_000);
 });

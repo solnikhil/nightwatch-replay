@@ -183,7 +183,7 @@ describe('real crew tools', () => {
     expect(preKill.omegaRuns).toContainEqual(expect.objectContaining({ nightwatchRunId: `${jobId}-verify` }));
     expect(verifyPostRecoveryInvariants({ mode: 'manual_reboot', preKill, postKill, postRecovery }).invariants)
       .toContainEqual(expect.objectContaining({
-        name: 'interrupted_run_recovered', passed: true, detail: expect.stringContaining('No Omega run was mid-flight'),
+        name: 'interrupted_run_recovered', passed: true, notTested: true,
       }));
 
     const tools = buildCrewTools(config(repo, stateDir), fakes(stateDir));
