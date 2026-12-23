@@ -1,4 +1,4 @@
-import { type ChildProcess, execFile } from 'node:child_process';
+import { type ChildProcess, type ExecFileException, execFile } from 'node:child_process';
 import { resolveExecutable } from './executable-resolver.js';
 import { readPidRecord, writePidRecord } from './scoped-tirion.js';
 
@@ -153,6 +153,44 @@ export async function terminateProcessTree(
   }
 }
 
+/** Classify a taskkill result; undefined means the caller should try SIGKILL. */
+export function classifyTaskkillResult(
+  pid: number,
+  reason: string,
+  error: ExecFileException | null,
+  stdout: string,
+  stderr: string,
+  targetAlive: boolean,
+): TerminateProcessResult | undefined {
+  const targetPrefix = `SUCCESS: The process with PID ${pid} `;
+  // A success for a child can mention the target as its parent. Match the subject PID.
+  if (error === null || stdout.split('\n').some((line) => {
+    const text = line.trim();
+    return text.startsWith(targetPrefix) && text.endsWith(' has been terminated.');
+  })) {
+    return {
+      pid,
+      terminated: true,
+      method: 'taskkill',
+      detail: `Successfully terminated process tree (reason: ${reason})`
+    };
+  }
+
+  // A missing process in the output might be a child, not the target.
+  if (!targetAlive && (
+    error.code === 128 || error.message.toLowerCase().includes('not found') || stderr.toLowerCase().includes('not found')
+  )) {
+    return {
+      pid,
+      terminated: true,
+      method: 'already-exited',
+      detail: 'Process was not found or already terminated'
+    };
+  }
+
+  return undefined;
+}
+
 /**
  * Windows-specific process tree termination using taskkill.
  */
@@ -160,7 +198,7 @@ async function terminateProcessTreeWindows(
   pid: number,
   reason: string
 ): Promise<TerminateProcessResult> {
-  // Check if process is already alive
+  // Check if the process has already exited
   if (!isProcessAlive(pid)) {
     return {
       pid,
@@ -176,27 +214,9 @@ async function terminateProcessTreeWindows(
       ['/PID', String(pid), '/T', '/F'],
       { windowsHide: true, timeout: 10000 },
       (error, stdout, stderr) => {
-        if (!error) {
-          resolve({
-            pid,
-            terminated: true,
-            method: 'taskkill',
-            detail: `Successfully terminated process tree (reason: ${reason})`
-          });
-          return;
-        }
-
-        const errorMsg = (error.message || stderr).toLowerCase();
-        const exitCode = (error as NodeJS.ErrnoException & { code?: number }).code;
-
-        // Exit code 128 or "not found" indicates process already exited
-        if (exitCode === 128 || errorMsg.includes('not found')) {
-          resolve({
-            pid,
-            terminated: true,
-            method: 'already-exited',
-            detail: 'Process was not found or already terminated'
-          });
+        const classified = classifyTaskkillResult(pid, reason, error, stdout, stderr, error !== null && isProcessAlive(pid));
+        if (classified) {
+          resolve(classified);
           return;
         }
 
@@ -207,7 +227,7 @@ async function terminateProcessTreeWindows(
             pid,
             terminated: true,
             method: 'sigkill',
-            detail: `Fallback SIGKILL used (taskkill failed: ${error.message})`
+            detail: `Fallback SIGKILL used (taskkill failed: ${error?.message})`
           });
         } catch (killError) {
           const killErrMsg = killError instanceof Error ? killError.message : String(killError);
