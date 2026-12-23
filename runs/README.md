@@ -20,12 +20,16 @@ Neither kill hit a Tirion repair. In the rehearsal, both did: each cut off a Fix
 
 ## What was corrected
 
-The shift ran on `60efb48`. Its [original export](2026-12-23-omega-crew-shift-v3-original/summary.md) is kept unchanged. The corrected export is rebuilt from the same recorded state and adds no repair or test result.
+The shift ran on `98c26db`. Its [original export](2026-12-23-omega-crew-shift-v3-original/summary.md) is kept unchanged. The corrected export is rebuilt from the same recorded state and adds no repair or test result.
 
 - The original showed the 39m 47s repair window as the whole shift, left out both restarts, and showed SonarQube results from before the PRs were analysed.
 - A first correction still called the second kill "between tasks" and gave it the time the shift ended. The run log shows otherwise, so the report now reads the log.
 - Four repairs were labelled "not reproduced". The real cause was ours: the public tests could not load a generated Prisma file in the clean checkout. The comparison above tests those four patches again with the file present.
 - [Review notes](2026-12-23-omega-crew-shift-v3-corrected/review-notes.json) were written after the shift and are marked that way in the report.
+
+## Commit IDs
+
+On 23 December, after the shift, we rewrote this repository's history to remove local folder paths. Nothing else in it changed. The commit IDs in these documents are the new ones, so IDs seen elsewhere from before then no longer match.
 
 ## Runs that failed first
 

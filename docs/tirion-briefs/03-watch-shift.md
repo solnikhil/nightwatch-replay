@@ -11,7 +11,7 @@ Pass `yield_time_ms: 30000` on those calls and on `node node_modules/typescript/
 survives your shell calls. If it says RUNNER DOWN, stop and report it; do not run tests another way.
 Do not run `npm run build` or touch `.nightwatch-drift-20261222c/`: a long run is using `dist/`.
 
-Status: item 1 is committed (1fe23fe, 6296b78) and the reviewer ran both drift test files on it: 28 of 28
+Status: item 1 is committed (f817a59, fe441fc) and the reviewer ran both drift test files on it: 28 of 28
 pass. Your new tests for the base control, the wording and the shared cache are written in the working tree
 but uncommitted: run that file, fix what fails, commit. One speed problem remains, measured by the
 reviewer: `checkDrift` filters `publicTestFiles` with one `git cat-file` process per file before the
