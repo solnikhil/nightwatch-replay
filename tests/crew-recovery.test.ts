@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CrewMailbox } from '../src/crew/mailbox.js';
+import { OmegaCheckpointEngine } from '../src/omega-checkpoints.js';
 import { captureRecoverySnapshot, runAutomatedRecoveryProof, verifyPostRecoveryInvariants, waitForRecovery } from '../src/recovery-proof.js';
 
 const dirs: string[] = [];
@@ -98,7 +99,7 @@ describe('recovery proof on the crew', () => {
     expect(result.invariants.find((i) => i.name === 'no_duplicate_prs')?.passed).toBe(false);
   });
 
-  it('passes two real kills of the default crew shift (built CLI, local publish, idle watch)', async () => {
+  it('passes two real kills of an idle crew shift with an already verified job (built CLI, local publish)', async () => {
     const dir = tmp();
     const repo = path.join(dir, 'repo');
     const stateDir = path.join(dir, 'state');
@@ -108,6 +109,14 @@ describe('recovery proof on the crew', () => {
     git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'base');
     const empty = path.join(dir, 'ranking.json');
     fs.writeFileSync(empty, JSON.stringify({ eligibleCandidates: [], laneACandidates: [] }));
+    const verificationRunId = 'job-already-verified-verify';
+    const omega = await OmegaCheckpointEngine.open(stateDir);
+    try {
+      const { record } = await omega.ensureRun(verificationRunId, repo);
+      await omega.completeVerification(record.id, 'rcpt_already_issued');
+    } finally {
+      omega.close();
+    }
 
     const proof = await runAutomatedRecoveryProof({
       cliEntryPath: path.resolve('dist', 'cli.js'),
@@ -121,6 +130,14 @@ describe('recovery proof on the crew', () => {
     expect(failures).toEqual([]);
     expect(proof.executedKills).toBe(2);
     expect(proof.passed).toBe(true);
+    for (const cycle of proof.cycles ?? []) {
+      expect(cycle.preKill.omegaRuns).toContainEqual(expect.objectContaining({
+        nightwatchRunId: verificationRunId, status: 'succeeded',
+      }));
+      expect(cycle.invariants).toContainEqual(expect.objectContaining({
+        name: 'interrupted_run_recovered', passed: true, detail: expect.stringContaining('No Omega run was mid-flight'),
+      }));
+    }
     expect(fs.readFileSync(path.join(stateDir, 'recovery-proof-report.md'), 'utf8')).toContain('this kill did not test recovery');
   }, 300_000);
 });
