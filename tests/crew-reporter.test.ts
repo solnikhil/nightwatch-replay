@@ -134,7 +134,7 @@ it('classifies unfinished work, unsettled spend, a deadline overrun, and no veri
   expect(markdown).toContain('unsettled_spend budget: 1 unsettled reservations ($1.00');
   expect(markdown).toContain('deadline_overrun run: stopped 900 ms after deadline');
   expect(markdown).toContain('no_fix_completed run: no fix passed verification');
-  expect(markdown).toContain('Repair 120 ms; drift 30 ms; flaky 20 ms; idle 830 ms.');
+  expect(markdown).toContain('Repair 120 ms (incl. Scout scans and SonarQube polling); drift 30 ms; flaky 20 ms; idle 830 ms.');
   expect(markdown).toContain('1 Scout refreshes, 1 SonarQube rechecks, 1 flaky rounds');
 });
 

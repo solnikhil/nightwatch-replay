@@ -433,6 +433,14 @@ describe('Morning Report reconciliation & exact Sonar matching', () => {
     // Run log with Scout ticks, skips, Publisher sonar poll, Watcher handoffs, and controller stopping
     const log = new RunLog(path.join(stateDir, 'runs'), runId);
     log.write('controller', '-', 'start', 'owner shift:23936');
+    log.write('scout', `${runId}-watch-2`, 'step_start', 'Scout tick (schedule)');
+    log.write('controller', '-', 'start', 'owner shift:21332');
+    log.write('scout', `${runId}-watch-2`, 'step_start', 'Scout tick (schedule)');
+    log.write('scout', `${runId}-watch-2`, 'step_end', 'Scout tick (schedule) (10 ms): done');
+    log.write('watcher', '-', 'step_start', 'Drift check at abc');
+    log.write('controller', '-', 'start', 'owner shift:10264');
+    log.write('watcher', '-', 'step_start', 'Drift check at abc');
+    log.write('watcher', '-', 'step_end', 'Drift check at abc (10 ms): done');
     log.write('scout', runId, 'step_end', 'Scout tick (run start) (20692 ms): found 66 Sonar candidate(s); admitted 17');
     log.write('scout', 'job-skip-1', 'skipped', 'open PR #1 already covers f1; nothing spent');
     log.write('scout', 'job-skip-2', 'skipped', 'open PR #2 already covers f2; nothing spent');
@@ -487,7 +495,7 @@ describe('Morning Report reconciliation & exact Sonar matching', () => {
     });
     await journal.step(jobOk, 'job', () => ({ json: JSON.stringify({ finding, repoBase: BASE_SHA, runId }) }));
 
-    // Persisted 2-cycle recovery-proof-report.json (1 recovered stale Omega checkpoint, 1 between tasks)
+    // Persisted 2-cycle recovery-proof-report.json (one with a delivery in flight, one without)
     const snapBase = (phase: RecoverySnapshot['phase'], resumeCount: number, running: boolean, rows: RecoverySnapshot['spendReservations']): RecoverySnapshot => ({
       capturedAt: phase === 'pre_kill' ? '2026-12-23T04:59:54.194Z' : phase === 'post_kill' ? '2026-12-23T04:59:58.627Z' : '2026-12-23T05:00:31.749Z',
       phase,
@@ -576,17 +584,21 @@ describe('Morning Report reconciliation & exact Sonar matching', () => {
         json.timeAccounting.idleMs +
         json.timeAccounting.overheadMs,
     ).toBe(json.timeAccounting.elapsedMs);
-    expect(html).toContain('Overhead (controller, restarts, scout, polling)');
-    expect(summaryMd).toContain('Overhead (controller, restarts, scout, polling) 331724 ms (5m 32s)');
+    expect(html).toContain('Overhead (controller and restarts)');
+    expect(summaryMd).toContain('Overhead (controller and restarts) 331724 ms (5m 32s)');
 
-    // 3. 2 automated controller restarts (1 stale Omega checkpoint recovered, 1 between tasks)
+    // 3. 2 automated controller restarts (one Scout tick and one drift check cut off)
     expect(json.shiftSummary.recoveries.totalCount).toBe(2);
     expect(json.shiftSummary.recoveries.controllerRestartCount).toBe(2);
-    expect(json.shiftSummary.recoveries.crashRecoveryCount).toBe(1);
-    expect(json.shiftSummary.recoveries.betweenTasksRestartCount).toBe(1);
-    expect(html).toContain('2 automated restarts (1 stale Omega checkpoint recovered, 1 between tasks)');
+    expect(json.shiftSummary.recoveries.crashRecoveryCount).toBe(0);
+    expect(json.shiftSummary.recoveries.explainedRestartCount).toBe(2);
+    expect(html).toContain('2 automated restarts · interrupted work recorded for 2');
+    expect(html).toContain('Good morning. Nothing is ready to merge, and here is why.');
     expect(summaryMd).toContain('## Controller restarts & recovery');
-    expect(summaryMd).toContain('2 automated controller restart(s) (1 recovered stale Omega checkpoint, 1 between tasks)');
+    expect(summaryMd).toContain('2 automated controller restart(s); what was interrupted is recorded for 2.');
+    expect(summaryMd).toContain('cut off watcher step "Drift check at abc", which was started again after the restart');
+    expect(summaryMd).toContain('work in flight finished after the restart (mailbox:d-a4f2b4ed42b20ec25982453b)');
+    expect(summaryMd).not.toContain('between tasks');
 
     // 4. Stale pre-PR Sonar corrected by exact PR #50 + HEAD_50, while public tests remain not_run and draft stays blocked
     const card = json.decisionQueue[0];
@@ -631,8 +643,8 @@ describe('Morning Report reconciliation & exact Sonar matching', () => {
     expect(json.shiftSummary.scout.replayableIssues).toBe(66);
     expect(json.shiftSummary.scout.admittedJobs).toBe(17);
     expect(json.shiftSummary.scout.skippedIssues).toBe(2);
-    expect(json.shiftSummary.scout.scoutScansCompleted).toBe(2);
-    expect(summaryMd).toContain('2 total Scout scans incl. initial');
+    expect(json.shiftSummary.scout.scoutScansCompleted).toBe(3);
+    expect(summaryMd).toContain('3 total Scout scans incl. initial');
     expect(summaryMd).toContain('1 Publisher SonarQube PR checks');
     expect(summaryMd).toContain('10 flaky trials');
     expect(summaryMd).toContain('1 distinct PRs alarmed');

@@ -1,4 +1,4 @@
-import type { CrewActivity } from './roles/reporter.js';
+import { groupProblems, type CrewActivity, type ProblemGroup } from './roles/reporter.js';
 import { formatDurationCompact, timeSummary, watcherSummary } from './report-runtime.js';
 
 type Text = (value: unknown) => string;
@@ -22,6 +22,11 @@ function renderJob(job: CrewActivity['jobs'][number], text: Text): string {
   </details>`;
 }
 
+function renderProblem(problem: ProblemGroup, text: Text): string {
+  const full = problem.reasons.join('\n\n');
+  return `<li><strong>${text(problem.kind)}</strong> · ${text(problem.target)} — ${text(problem.headline)}${full === problem.headline ? '' : `<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">${text(full)}</pre></details>`}</li>`;
+}
+
 export function renderCrewActivity(activity: CrewActivity, text: Text): string {
   const { runId, ended, problems, jobs, prs, pauses, budget } = activity;
   const elapsedMs = activity.endedAtMs === undefined ? undefined : Math.max(0, activity.endedAtMs - activity.startedAtMs);
@@ -40,7 +45,7 @@ export function renderCrewActivity(activity: CrewActivity, text: Text): string {
     <h2>Crew Activity</h2>
     <p>Run ${text(runId)} · ended: ${text(ended)} · started ${text(new Date(activity.startedAtMs).toISOString())} · deadline ${text(new Date(activity.deadlineMs).toISOString())}${elapsedPart}${repairPart}</p>
     <h3>Problems first</h3>
-    ${problems.length ? `<ul>${problems.map((p) => `<li><strong>${text(p.kind)}</strong> · ${text(p.target)} — ${text(p.reason)}</li>`).join('')}</ul>` : '<p>No problems recorded.</p>'}
+    ${problems.length ? `<ul>${groupProblems(problems).map((p) => renderProblem(p, text)).join('')}</ul>` : '<p>No problems recorded.</p>'}
     ${activity.time ? `<h3>Time totals</h3><p>${text(timeSummary(activity.time, elapsedMs))}</p>` : ''}
     ${restartsHtml}
     ${activity.watcher ? `<h3>Watcher activity</h3><p>${text(watcherSummary(activity.watcher))}</p>` : ''}
@@ -48,8 +53,8 @@ export function renderCrewActivity(activity: CrewActivity, text: Text): string {
     ${prs.map((pr) => renderPr(pr, text)).join('') || '<p>No PRs recorded.</p>'}
     <h3>Service-limit pauses</h3>
     ${pauses.length ? `<ul>${pauses.map((p) => `<li>${text(new Date(p.since).toISOString())} · ${text(p.service)} paused until ${text(new Date(p.notBefore).toISOString())} — ${text(p.reason)}</li>`).join('')}</ul>` : '<p>No service-limit pauses recorded.</p>'}
-    <h3>Job handoffs</h3>
-    ${jobs.map((job) => renderJob(job, text)).join('') || '<p>No jobs recorded.</p>'}
+    <details><summary>Job handoffs (${text(jobs.length)})</summary>
+    ${jobs.map((job) => renderJob(job, text)).join('') || '<p>No jobs recorded.</p>'}</details>
     <p>Budget: $${text(budget.committedUsd)} committed of $${text(budget.capUsd)}; ${text(budget.unsettled)} unsettled reservations.</p>
     <p>PR states above include later evaluations. Evidence receipts in the decision queue remain as originally issued.</p>
   </section>`;

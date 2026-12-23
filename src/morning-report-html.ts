@@ -4,6 +4,7 @@ import path from 'node:path';
 import { redactSecrets } from './isolation.js';
 import type { FlakyDiagnosisRecord } from './types.js';
 import { CLIENT_PUBLIC_WORD } from './crew/honest.js';
+import type { MorningAttention } from './morning-attention.js';
 import type { MorningDriftEntry, MorningDriftSection, MorningTimeAccounting, MorningWatchFlaky } from './morning-drift.js';
 import {
   buildMorningReport,
@@ -240,7 +241,12 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
       ? ` · Repair Window: ${safeText(formatIsoCompact(summary.repairWindow.startedAt))} → ${safeText(formatIsoCompact(summary.repairWindow.endedAt))} (<strong>${safeText(formatDuration(summary.repairWindow.durationMs))}</strong>)`
       : '';
 
-  const spanLabel = summary.stateSources.length > 1 ? 'Span' : 'Elapsed';
+  const spanLabel =
+    summary.stateSources.length > 1
+      ? 'Span'
+      : summary.isShift === false
+        ? 'Time between first and last record (not a shift)'
+        : 'Elapsed';
 
   let scoutMain = 'Missing';
   let scoutSub = 'No scout ranking data found';
@@ -251,7 +257,7 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
     scoutMain = `${scout.replayableIssues} candidates`;
     const parts = [
       `${scout.admittedJobs ?? 'Missing'} admitted`,
-      `${scout.skippedIssues ?? 0} covered by open PRs`,
+      scout.skippedIssues === null ? 'skips not recorded' : `${scout.skippedIssues} covered by open PRs`,
     ];
     if (scout.scoutScansCompleted) {
       parts.push(`${scout.scoutScansCompleted} scans`);
@@ -261,7 +267,7 @@ function renderShiftSummarySection(summary: ShiftSummary): string {
 
   const recoverySub =
     recoveries.controllerRestartCount && recoveries.controllerRestartCount > 0
-      ? `${recoveries.controllerRestartCount} ${recoveries.proofMode === 'automated_taskkill' ? 'automated ' : ''}restarts (${recoveries.crashRecoveryCount} stale Omega checkpoint recovered, ${recoveries.betweenTasksRestartCount ?? 0} between tasks)`
+      ? `${recoveries.controllerRestartCount} ${recoveries.proofMode === 'automated_taskkill' ? 'automated ' : ''}restarts · interrupted work recorded for ${recoveries.explainedRestartCount ?? 0}`
       : `${recoveries.crashRecoveryCount} crash stale · ${recoveries.requeueCount} requeues`;
 
   return `
@@ -753,6 +759,15 @@ function renderCandidateCard(card: MorningCandidateCard, mode: 'live' | 'static'
   </article>`;
 }
 
+function renderAttention(attention: MorningAttention | undefined): string {
+  if (!attention || attention.items.length === 0) return '';
+  return `
+  <section class="panel attention" aria-label="What needs you">
+    <h2>${safeText(attention.headline)}</h2>
+    <ul>${attention.items.map((item) => `<li class="attention-${item.tone}"><strong>${safeText(item.title)}</strong><span>${safeText(item.detail)}</span></li>`).join('')}</ul>
+  </section>`;
+}
+
 function renderDriftEntry(e: MorningDriftEntry): string {
   const cause = e.causedByUpstreamCommit
     ? `caused by upstream commit <code>${safeText(shortSha(e.causedByUpstreamCommit))}</code>`
@@ -819,7 +834,7 @@ function renderTimeAccountingSection(t: MorningTimeAccounting | undefined, flaky
       : '';
   const overheadRow =
     t.overheadMs !== undefined
-      ? `<div><span class="kv-k">Overhead (controller, restarts, scout, polling)</span>${fmtDuration(t.overheadMs)} (${t.overheadMs} ms)</div>`
+      ? `<div><span class="kv-k">Overhead (controller and restarts)</span>${fmtDuration(t.overheadMs)} (${t.overheadMs} ms)</div>`
       : '';
   return `
   <section class="panel" aria-label="Where the shift time went">
@@ -827,7 +842,7 @@ function renderTimeAccountingSection(t: MorningTimeAccounting | undefined, flaky
     <div class="subline">${safeText(t.note)}</div></div></div>
     <div class="kv-list">
       ${elapsedRow}
-      <div><span class="kv-k">Repairs</span>${fmtDuration(t.repairMs)} (${t.repairMs} ms)</div>
+      <div><span class="kv-k">Repairs (incl. Scout scans and SonarQube polling)</span>${fmtDuration(t.repairMs)} (${t.repairMs} ms)</div>
       <div><span class="kv-k">Drift checks</span>${fmtDuration(t.driftMs)} (${t.driftMs} ms)</div>
       <div><span class="kv-k">Flaky reruns</span>${fmtDuration(t.flakyMs)} (${t.flakyMs} ms)</div>
       <div><span class="kv-k">Idle waiting (not work)</span>${fmtDuration(t.idleMs)} (${t.idleMs} ms)</div>
@@ -837,7 +852,14 @@ function renderTimeAccountingSection(t: MorningTimeAccounting | undefined, flaky
   </section>`;
 }
 
-function renderFlakyDiagnosesSection(diagnoses: readonly FlakyDiagnosisRecord[]): string {
+function finalFlakyCounts(suite: string, flaky: MorningWatchFlaky | undefined): string {
+  const rows = (flaky?.counts ?? []).filter((c) => c.suite === suite);
+  if (rows.length === 0) return '';
+  const counts = rows.map((c) => `${c.tz} ${c.failures}/${c.runs}`).join(', ');
+  return `<div><span class="kv-k">Final counts, end of shift</span><strong>${safeText(counts)}</strong> · these replace the smaller sample below</div>`;
+}
+
+function renderFlakyDiagnosesSection(diagnoses: readonly FlakyDiagnosisRecord[], flaky: MorningWatchFlaky | undefined): string {
   if (diagnoses.length === 0) return '';
   const items = diagnoses
     .map((d) => {
@@ -856,6 +878,8 @@ function renderFlakyDiagnosesSection(diagnoses: readonly FlakyDiagnosisRecord[])
           <span class="mini-pill">root cause: <code>${safeText(d.rootCauseLocation)}</code></span>
         </div>
         <div class="kv-list">
+          ${finalFlakyCounts(d.suiteFile, flaky)}
+          <div><span class="kv-k">When diagnosed</span>${safeText(formatIsoCompact(d.createdAt))}. Everything below describes the sample at that time.</div>
           <div><span class="kv-k">Base Reruns (TZ=${safeText(rs.timezone ?? 'UTC')})</span><strong>${rs.baseFailures}/${rs.baseRuns} failed (${safeText(basePct)}%)</strong> · 95% Wilson CI [${(rs.baseWilsonCi95[0] * 100).toFixed(1)}%, ${(rs.baseWilsonCi95[1] * 100).toFixed(1)}%]</div>
           <div><span class="kv-k">Statistical Rule</span><code>${safeText(rs.statisticalRule.ruleName)}</code> — ${safeText(rs.statisticalRule.description)}</div>
           <div><span class="kv-k">Signals</span><span>shared state: ${safeText(rs.diagnosis.sharedStateSignals.join(', ') || 'none')} · timers: ${safeText(rs.diagnosis.timerSignals.join(', ') || 'none')}</span></div>
@@ -1173,6 +1197,13 @@ const MORNING_REPORT_CSS = `
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
     padding: 14px; margin-bottom: 16px; min-width: 0; max-width: 100%;
   }
+  .attention { border-color: var(--accent); padding: 18px; }
+  .attention h2 { font-size: 22px; line-height: 1.3; margin: 0 0 12px; }
+  .attention ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .attention li { border-left: 4px solid var(--muted); padding: 4px 0 4px 12px; }
+  .attention li span { display: block; color: var(--muted); }
+  .attention .attention-stop { border-left-color: var(--fail); }
+  .attention .attention-look { border-left-color: var(--warn); }
   .section-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; min-width: 0; max-width: 100%; }
   .kpi-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; min-width: 0; }
   .kpi-card {
@@ -1373,6 +1404,8 @@ export function renderMorningReportHtml(
       </nav>
     </header>
 
+    ${renderAttention(data.attention)}
+
     ${data.crewActivity ? renderCrewActivity(data.crewActivity, safeText) : ''}
 
     ${(data.drift?.needsHuman.length ?? 0) > 0 ? renderDriftSection(data.drift) : ''}
@@ -1393,7 +1426,7 @@ export function renderMorningReportHtml(
 
     ${(data.drift?.needsHuman.length ?? 0) > 0 ? '' : renderDriftSection(data.drift)}
 
-    ${renderFlakyDiagnosesSection(data.flakyDiagnoses)}
+    ${renderFlakyDiagnosesSection(data.flakyDiagnoses, data.watchFlaky)}
 
     ${renderRejectedSection(data.rejectedAttempts)}
   </div>

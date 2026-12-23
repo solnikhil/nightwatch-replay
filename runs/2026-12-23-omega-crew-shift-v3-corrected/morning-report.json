@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-23T12:14:38.504Z",
+  "generatedAt": "2026-12-23T13:40:24.130Z",
   "shiftSummary": {
+    "isShift": true,
     "shiftWindow": {
       "startedAt": "2026-12-23T04:27:58.253Z",
       "endedAt": "2026-12-23T10:57:58.601Z",
@@ -55,10 +56,10 @@
     },
     "recoveries": {
       "totalCount": 2,
-      "crashRecoveryCount": 1,
+      "crashRecoveryCount": 0,
       "requeueCount": 0,
       "controllerRestartCount": 2,
-      "betweenTasksRestartCount": 1,
+      "explainedRestartCount": 2,
       "proofMode": "automated_taskkill",
       "proofPassed": true,
       "events": [
@@ -66,15 +67,15 @@
           "runId": "crew-20261223042758253",
           "stateLabel": "nightwatch-crew-20261223-v3",
           "kind": "controller_restart",
-          "reason": "Automated controller restart #2 (taskkill PID 21332): killed between tasks (no Omega run mid-flight; shift deadline preserved).",
-          "timestamp": "2026-12-23T10:58:01.603Z"
+          "reason": "Controller restart #2 (taskkill PID 21332): cut off watcher step \"Drift check at 68e2b620c51c\", which was started again after the restart.",
+          "timestamp": "2026-12-23T06:04:19.343Z"
         },
         {
-          "runId": "mailbox:d-a4f2b4ed42b20ec25982453b",
+          "runId": "crew-20261223042758253",
           "stateLabel": "nightwatch-crew-20261223-v3",
-          "kind": "crash_recovery",
-          "reason": "Automated controller restart #1 (taskkill PID 23936): recovered 1 stale Omega checkpoint(s) (mailbox:d-a4f2b4ed42b20ec25982453b).",
-          "timestamp": "2026-12-23T05:00:31.749Z"
+          "kind": "controller_restart",
+          "reason": "Controller restart #1 (taskkill PID 23936): cut off scout step \"Scout tick (schedule)\", which was started again after the restart; work in flight finished after the restart (mailbox:d-a4f2b4ed42b20ec25982453b).",
+          "timestamp": "2026-12-23T05:00:09.931Z"
         }
       ]
     },
@@ -631,7 +632,7 @@
             "src/tracker/index.ts"
           ],
           "failingAssertions": [
-            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times\u001b[90m"
+            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times"
           ],
           "sharedStateSignals": [
             "addEventListener_without_matching_remove",
@@ -674,10 +675,10 @@
       "stateLabel": "nightwatch-crew-20261223-v3",
       "findingId": "sonar_typescript_s7773__src_lib_prisma_ts__getsessionp",
       "attemptIndex": null,
-      "category": "replay_failed",
-      "categoryLabel": "Static Re-check Rejected",
+      "category": "setup_blocked",
+      "categoryLabel": "Blocked by Test Setup",
       "status": "not_reproduced_on_base",
-      "rootCause": "Static re-check rpl_8ef90b4ca00646 on head f1d9314c4d48 returned verdict \"not_reproduced_on_base\" (base construct present=true, head construct removed=true, public tests=fail).",
+      "rootCause": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix.",
       "costUsd": null,
       "timestamp": "2026-12-23T05:09:12.186Z",
       "tirionSessionId": null,
@@ -690,10 +691,10 @@
       "stateLabel": "nightwatch-crew-20261223-v3",
       "findingId": "sonar_typescript_s7773__src_lib_prisma_ts__geteventpro",
       "attemptIndex": null,
-      "category": "replay_failed",
-      "categoryLabel": "Static Re-check Rejected",
+      "category": "setup_blocked",
+      "categoryLabel": "Blocked by Test Setup",
       "status": "not_reproduced_on_base",
-      "rootCause": "Static re-check rpl_cbbf1e4d91494e on head 1b3a568de686 returned verdict \"not_reproduced_on_base\" (base construct present=true, head construct removed=true, public tests=fail).",
+      "rootCause": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix.",
       "costUsd": null,
       "timestamp": "2026-12-23T05:07:16.946Z",
       "tirionSessionId": null,
@@ -706,10 +707,10 @@
       "stateLabel": "nightwatch-crew-20261223-v3",
       "findingId": "sonar_typescript_s7773__src_lib_prisma_ts__getproperty",
       "attemptIndex": null,
-      "category": "replay_failed",
-      "categoryLabel": "Static Re-check Rejected",
+      "category": "setup_blocked",
+      "categoryLabel": "Blocked by Test Setup",
       "status": "not_reproduced_on_base",
-      "rootCause": "Static re-check rpl_68f7f2a232bb4f on head 83bfd524f072 returned verdict \"not_reproduced_on_base\" (base construct present=true, head construct removed=true, public tests=fail).",
+      "rootCause": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix.",
       "costUsd": null,
       "timestamp": "2026-12-23T05:05:21.916Z",
       "tirionSessionId": null,
@@ -722,10 +723,10 @@
       "stateLabel": "nightwatch-crew-20261223-v3",
       "findingId": "sonar_typescript_s8786__src_lib_prisma_ts__parsefilter",
       "attemptIndex": null,
-      "category": "replay_failed",
-      "categoryLabel": "Static Re-check Rejected",
+      "category": "setup_blocked",
+      "categoryLabel": "Blocked by Test Setup",
       "status": "not_reproduced_on_base",
-      "rootCause": "Static re-check rpl_a97787c0bea04e on head 59bb9998dd21 returned verdict \"not_reproduced_on_base\" (base construct present=true, head construct removed=true, public tests=fail).",
+      "rootCause": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix.",
       "costUsd": null,
       "timestamp": "2026-12-23T05:03:25.834Z",
       "tirionSessionId": null,
@@ -811,6 +812,50 @@
       "tirionSessionId": "sess_896b7d1bac7d8a25",
       "modelSteps": 12,
       "worktreeHead": null
+    }
+  ],
+  "attention": {
+    "headline": "Good morning. Nothing is ready to merge, and here is why.",
+    "items": [
+      {
+        "tone": "info",
+        "title": "4 repairs in the queue, 0 ready to approve",
+        "detail": "SonarQube passed 4 of 4 on the exact commit. No public test ran for 4 of 4, so those stay in draft."
+      },
+      {
+        "tone": "stop",
+        "title": "Do not approve PR #50",
+        "detail": "The patch makes tracking calls that used to run together wait for each other. If one is rejected, the later events are never sent. SonarQube still passed it. (Added after the shift by a Claude Code audit, 2026-12-23.)"
+      },
+      {
+        "tone": "look",
+        "title": "src/tracker/index.test.ts is flaky",
+        "detail": "Failures by timezone: UTC 11/105, Asia/Kolkata 10/105, America/New_York 14/105."
+      },
+      {
+        "tone": "look",
+        "title": "src/lib/date.test.ts fails every time in Asia/Kolkata",
+        "detail": "Failures by timezone: UTC 0/100, Asia/Kolkata 100/100, America/New_York 0/100. That is a repeatable timezone bug, not a flaky test."
+      },
+      {
+        "tone": "look",
+        "title": "4 paid repairs blocked by our own test setup",
+        "detail": "The public tests could not load a file that is missing from the clean checkout, on the original code as well. These patches were never judged."
+      },
+      {
+        "tone": "look",
+        "title": "8 earlier PRs no longer fit upstream",
+        "detail": "#14, #15, #16, #17, #22, #29, #32, #46 conflict with or were overtaken by newer Umami commits."
+      }
+    ]
+  },
+  "reviewNotes": [
+    {
+      "pr": 50,
+      "verdict": "do_not_approve",
+      "note": "The patch makes tracking calls that used to run together wait for each other. If one is rejected, the later events are never sent. SonarQube still passed it.",
+      "reviewer": "a Claude Code audit",
+      "reviewedAt": "2026-12-23"
     }
   ],
   "drift": {
@@ -1180,7 +1225,7 @@
     "elapsedMs": 23400348,
     "trackedMs": 23068624,
     "overheadMs": 331724,
-    "note": "Tracked lane timers plus overhead (controller, restarts, scout scans, PR polling) reconcile to elapsed wall time. Idle waiting is time spent waiting, not work."
+    "note": "Overhead is elapsed time minus the tracked timers: controller work and restarts. Repair time includes Scout scans and SonarQube polling. Idle waiting is time spent waiting, not work."
   },
   "watchFlaky": {
     "counts": [
@@ -1201,9 +1246,9 @@
             "does not initialize when there is no currentScript and no hostUrl"
           ],
           "failingAssertions": [
-            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times\u001b[90m"
+            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times"
           ],
-          "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times\u001b[90m",
+          "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 2 times",
           "runIndex": 61
         },
         "flakeRate": 0.1048,
@@ -1230,9 +1275,9 @@
             "does not initialize when there is no currentScript and no hostUrl"
           ],
           "failingAssertions": [
-            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times\u001b[90m"
+            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times"
           ],
-          "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times\u001b[90m",
+          "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times",
           "runIndex": 38
         },
         "flakeRate": 0.0952,
@@ -1259,9 +1304,9 @@
             "does not initialize when there is no currentScript and no hostUrl"
           ],
           "failingAssertions": [
-            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times\u001b[90m"
+            "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times"
           ],
-          "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times\u001b[90m",
+          "errorExcerpt": "AssertionError: expected \"vi.fn()\" to not be called at all, but actually been called 1 times",
           "runIndex": 43
         },
         "flakeRate": 0.1333,
@@ -1639,6 +1684,26 @@
         "kind": "deadline_overrun",
         "target": "run",
         "reason": "stopped 348 ms after deadline"
+      },
+      {
+        "kind": "setup_blocked",
+        "target": "job-a573857f83d015c5",
+        "reason": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix."
+      },
+      {
+        "kind": "setup_blocked",
+        "target": "job-8aba11e391a70ae4",
+        "reason": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix."
+      },
+      {
+        "kind": "setup_blocked",
+        "target": "job-9f05d556d312b19c",
+        "reason": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix."
+      },
+      {
+        "kind": "setup_blocked",
+        "target": "job-3cd63d5fed05d3f3",
+        "reason": "Public tests could not load \"@/generated/prisma/client\" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict \"not_reproduced_on_base\" describes that setup failure, not the finding or the fix."
       }
     ],
     "jobs": [
@@ -3033,23 +3098,23 @@
     "recoveries": {
       "totalCount": 2,
       "controllerRestartCount": 2,
-      "crashRecoveryCount": 1,
-      "betweenTasksRestartCount": 1,
-      "summaryLine": "2 automated controller restart(s) (1 recovered stale Omega checkpoint, 1 between tasks).",
+      "crashRecoveryCount": 0,
+      "explainedRestartCount": 2,
+      "summaryLine": "2 automated controller restart(s); what was interrupted is recorded for 2.",
       "events": [
         {
           "runId": "crew-20261223042758253",
           "stateLabel": "nightwatch-crew-20261223-v3",
           "kind": "controller_restart",
-          "reason": "Automated controller restart #2 (taskkill PID 21332): killed between tasks (no Omega run mid-flight; shift deadline preserved).",
-          "timestamp": "2026-12-23T10:58:01.603Z"
+          "reason": "Controller restart #2 (taskkill PID 21332): cut off watcher step \"Drift check at 68e2b620c51c\", which was started again after the restart.",
+          "timestamp": "2026-12-23T06:04:19.343Z"
         },
         {
-          "runId": "mailbox:d-a4f2b4ed42b20ec25982453b",
+          "runId": "crew-20261223042758253",
           "stateLabel": "nightwatch-crew-20261223-v3",
-          "kind": "crash_recovery",
-          "reason": "Automated controller restart #1 (taskkill PID 23936): recovered 1 stale Omega checkpoint(s) (mailbox:d-a4f2b4ed42b20ec25982453b).",
-          "timestamp": "2026-12-23T05:00:31.749Z"
+          "kind": "controller_restart",
+          "reason": "Controller restart #1 (taskkill PID 23936): cut off scout step \"Scout tick (schedule)\", which was started again after the restart; work in flight finished after the restart (mailbox:d-a4f2b4ed42b20ec25982453b).",
+          "timestamp": "2026-12-23T05:00:09.931Z"
         }
       ]
     }

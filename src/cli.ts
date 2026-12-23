@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { parseReviewNotes } from './morning-attention.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -393,7 +394,7 @@ Commands:
   flaky-scan     --repo <path> [--suites <s1,s2>] [--runs 20] [--tz-variants <tz1,tz2>] [--out <jsonPath>]
   morning        --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>]
                  [--out <htmlPath>] [--json-out <jsonPath>] [--shift-cap-usd <usd>]
-  export-crew    --state-dir <path> --runs-dir <path> [--shift-cap-usd <usd>]
+  export-crew    --state-dir <path> --runs-dir <path> [--shift-cap-usd <usd>] [--review-notes <json>]
                  rebuilds a separate redacted export + recovery proof read-only from crew state
   serve          --state-dir <path> [--extra-state-dir <p1,p2>] [--scout-ranking <path>]
                  [--shift-cap-usd <usd>] [--port 4319]
@@ -639,10 +640,12 @@ Commands:
     if (!stateDir || !runsDir) {
       throw new Error('export-crew requires --state-dir <path> and --runs-dir <path>');
     }
+    const notesPath = strFlag(flags, 'review-notes');
     const rebuilt = await rebuildCrewExport({
       stateDir,
       runsDir,
       capUsd: numFlag(flags, 'shift-cap-usd'),
+      ...(notesPath ? { reviewNotes: parseReviewNotes(JSON.parse(fs.readFileSync(notesPath, 'utf8'))) } : {}),
     });
     console.log(
       JSON.stringify(

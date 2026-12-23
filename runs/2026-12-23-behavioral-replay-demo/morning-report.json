@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-23T12:16:03.237Z",
+  "generatedAt": "2026-12-23T13:41:18.721Z",
   "shiftSummary": {
+    "isShift": false,
     "shiftWindow": {
       "startedAt": "2026-12-21T17:48:11.673Z",
       "endedAt": "2026-12-23T12:16:02.672Z",
@@ -49,8 +50,8 @@
       "totalSettledUsd": 0.035878,
       "totalReservedUsd": 0.6,
       "activeUnsettledUsd": 0,
-      "totalCapUsd": 1,
-      "capSource": "override",
+      "totalCapUsd": 1.5,
+      "capSource": "run_caps_sum",
       "reservationCount": 1,
       "unsettledReservationCount": 0,
       "attemptCount": 1
@@ -250,5 +251,15 @@
       "modelSteps": null,
       "worktreeHead": null
     }
-  ]
+  ],
+  "attention": {
+    "headline": "Good morning. 1 repair ready for your decision.",
+    "items": [
+      {
+        "tone": "look",
+        "title": "1 repair in the queue, 1 ready to approve",
+        "detail": "SonarQube passed 1 of 1 on the exact commit. No public test ran for 0 of 1, so those stay in draft."
+      }
+    ]
+  }
 }

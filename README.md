@@ -1,24 +1,24 @@
 # Nightwatch Replay
 
-Nightwatch Replay is a durable six-role **Omega Crew** for overnight maintenance: it triages low-risk findings and flaky suites, runs budget-capped headless **Tirion** repairs, verifies candidates independently, and records draft PR outcomes and a 9 AM Morning Report. Built for **Windows + Node 24 (no Docker)**.
+**An overnight repair crew that shows its proof and never merges.** Omega coordinates six roles, Tirion writes every fix, and SonarQube has to pass the exact commit. When a bug can be reproduced, you replay the same input before and after the fix. When it can't, the report says so and the PR stays a draft. It runs on Windows and Node 24, without Docker.
 
-> **Evidence Integrity Notices (`CORRECTION.md`):**
-> - **1h Trial (`trial-20261222-1h`):** An independent audit of our initial 1-hour live trial (verifier `0.1.0`) uncovered a synthetic proxy timing loop in `typescript:S8786` minimization, static rule re-checks presented with behavioral replay labels, and stale Sonar gate text in PR bodies. All three defects were fixed in verifier `nightwatch-replay/0.2.0`, every trial PR body (#2–#17) was corrected against real base-vs-head re-verification, and the original trial artifacts (with the path redaction described below) plus full correction audit remain preserved in [`docs/evidence/trial-20261222-1h/CORRECTION.md`](docs/evidence/trial-20261222-1h/CORRECTION.md).
-> - **Work-Lanes Smoke (`lanes-smoke-20261222`):** A pre-launch review uncovered finding-specific pre-written tests in Lane A (`deterministic_author` / mislabeled `human_authored` for `typescript:S2871`, actually written pre-shift by developer AI agent Gemini Neon -> `developer_agent_authored`), `performance.now()` timing assertions eligible for PR commits, and an ordering-preference claim on `S2871` without an independent consumer/doc source. Original smoke files are preserved unmodified alongside [`docs/evidence/lanes-smoke-20261222/CORRECTION.md`](docs/evidence/lanes-smoke-20261222/CORRECTION.md) and [`lane-a-smoke-results.corrected.json`](docs/evidence/lanes-smoke-20261222/lane-a-smoke-results.corrected.json), and all fixes are verified in [`docs/evidence/lanes-smoke-fix-20261222/`](docs/evidence/lanes-smoke-fix-20261222/).
+[Morning Report](runs/2026-12-23-omega-crew-shift-v3-corrected/summary.md) · [Run log](runs/night-shift.log) · [All evidence](runs/README.md) · [SonarQube Cloud](https://sonarcloud.io/dashboard?id=solnikhil_nightwatch-replay) · [Umami draft PRs](https://github.com/solnikhil/umami/pulls)
 
----
+## Results
 
-## Night Shift evidence
+| What happened | Proof | Limit |
+| --- | --- | --- |
+| **Five slow regular expressions fixed.** An 8,000-character input went from 54–125 ms to under 0.1 ms. Public tests and SonarQube pass on each commit. | [Measurements](docs/evidence/trial-20261222-1h/CORRECTION.md) · [Re-check: same output on 300,000 random inputs each](docs/evidence/regex-repairs/recheck-output.txt) · PRs [2](https://github.com/solnikhil/umami/pull/2), [4](https://github.com/solnikhil/umami/pull/4), [5](https://github.com/solnikhil/umami/pull/5), [6](https://github.com/solnikhil/umami/pull/6), [7](https://github.com/solnikhil/umami/pull/7) | Made in the one-hour trial on 22 December, before the current crew, and verified afterwards. |
+| **6h 30m unattended**, through two forced process kills, for an estimated $0.73. | [Run log](runs/night-shift.log) · [Recovery proof](runs/2026-12-23-omega-crew-shift-v3-corrected/recovery-proof-report.md) | The kills hit a scan and an upstream check, not a repair. |
+| **Two kills in the middle of live repairs.** The crew picked both jobs up again and opened no duplicate PR. | [Recovery proof](runs/2026-12-23-rehearsal-3-mid-repair-kills/recovery-proof-report.md) | A separate 30-minute rehearsal. The interrupted Tirion session starts over. |
+| **Four draft PRs, none approved.** SonarQube passed all four, but no public test covered them. | [Morning Report](runs/2026-12-23-omega-crew-shift-v3-corrected/summary.md) | They are small static fixes, and [PR 50](https://github.com/solnikhil/umami/pull/50) should not be approved. |
+| {{BASE_README}} | [Comparison](runs/2026-12-23-plain-prompt-baseline/README.md) | One run per finding. |
 
-[Run log and corrected reports](runs/README.md) · [Submission kit and recording plan](docs/submission-kit.md) · [Umami draft PRs](https://github.com/solnikhil/umami/pulls) · [SonarQube Cloud](https://sonarcloud.io/dashboard?id=solnikhil_nightwatch-replay)
-
-On December 23 the crew ran unattended for 6h 30m with two automated restarts. It produced four static rechecks, all left in draft. No public tests were selected for those repairs. The behavioral replay command below uses separate earlier examples.
-
-**Privacy note.** Three archived shift logs (smoke, lanes-smoke-fix and the one-hour trial) use `<workspace>` in place of the local checkout parent. This is the only change to those log copies. The original correction notices describe the evidence at the time of each audit.
+Try it without spending anything: [replay two frozen bugs](#1-zero-spend-end-to-end-behavioral-replay-check-npm-run-e2e).
 
 ## What Nightwatch Replay Does
 
-The crew handles three kinds of maintenance work under a shared spend cap. The archived Umami trials below predate the crew cutover; the **6+ hour unattended run of the new crew is next** and has not yet been recorded.
+The crew handles three kinds of maintenance work under a shared spend cap.
 
 - **Never auto-merges.** PRs are draft by default. Automated promotion requires explicit `--allow-promote-ready` opt-in and both a passing commit-bound SonarQube gate and passing public tests.
 - **Protects pre-existing tests.** Verification compares SHA-256 digests against a clean base checkout and rejects edits or deletions.
@@ -68,7 +68,7 @@ A controller lease permits one controller per state directory. The SQLite WAL [s
 
 ## AI Tools Used
 
-- **Tirion — main build tool and overnight repair agent.** Tirion designed and built the six-role Omega Crew core ([`src/crew/`](src/crew/)), the drift and watch engines ([`src/drift-lane.ts`](src/drift-lane.ts), [`src/drift-command.ts`](src/drift-command.ts), [`src/watch-shift.ts`](src/watch-shift.ts), [`src/runs-export.ts`](src/runs-export.ts)), and the helper extraction and legacy-core removal ([`src/evidence-prep.ts`](src/evidence-prep.ts), [`src/pr-markdown.ts`](src/pr-markdown.ts), [`src/scoped-tirion.ts`](src/scoped-tirion.ts)). Fixer uses Tirion for every live headless repair session. See the [design plan](docs/omega-crew-plan.md) and [build briefs](docs/tirion-briefs/).
+- **Tirion — main build tool and overnight repair agent.** Tirion designed and built the six-role Omega Crew core ([`src/crew/`](src/crew/)), the drift and watch engines ([`src/drift-lane.ts`](src/drift-lane.ts), [`src/drift-command.ts`](src/drift-command.ts), [`src/watch-shift.ts`](src/watch-shift.ts), [`src/runs-export.ts`](src/runs-export.ts)), and the helper extraction and legacy-core removal ([`src/evidence-prep.ts`](src/evidence-prep.ts), [`src/pr-markdown.ts`](src/pr-markdown.ts), [`src/scoped-tirion.ts`](src/scoped-tirion.ts)). Fixer uses Tirion for every live headless repair session. See the [recorded sessions and the commits they made](docs/tirion-build-sessions.md), the [design plan](docs/omega-crew-plan.md) and the [build briefs](docs/tirion-briefs/).
 - **Claude Code, OpenAI Codex, and Gemini — supporting tools.** They helped with initial scaffolding, early modules (`sonar-scout`, `sonar-gate`, `morning-report`, `ledger-store`, `evidence-freezer`, `lane-a-additive-test`, and `lane-b-flaky-test`), architecture planning, independent code audits, and test review.
 
 ## How Tirion and SonarQube / SonarCloud Are Used
@@ -93,9 +93,17 @@ Replay receipts and reports distinguish three evidence kinds. An evidence kind d
 
 ---
 
-## Real Evidence & Audit Trail
+## Corrections and earlier evidence
 
-These archived artifacts document runs and PRs from before the six-role crew cutover. They are not results of the upcoming 6+ hour crew run.
+We have corrected our own evidence several times. Each correction is published next to what it replaces, and the [evidence index](runs/README.md) covers the long shift.
+
+> **Evidence Integrity Notices (`CORRECTION.md`):**
+> - **1h Trial (`trial-20261222-1h`):** An independent audit of our initial 1-hour live trial (verifier `0.1.0`) uncovered a synthetic proxy timing loop in `typescript:S8786` minimization, static rule re-checks presented with behavioral replay labels, and stale Sonar gate text in PR bodies. All three defects were fixed in verifier `nightwatch-replay/0.2.0`, every trial PR body (#2–#17) was corrected against real base-vs-head re-verification, and the original trial artifacts (with the path redaction described below) plus full correction audit remain preserved in [`docs/evidence/trial-20261222-1h/CORRECTION.md`](docs/evidence/trial-20261222-1h/CORRECTION.md).
+> - **Work-Lanes Smoke (`lanes-smoke-20261222`):** A pre-launch review uncovered finding-specific pre-written tests in Lane A (`deterministic_author` / mislabeled `human_authored` for `typescript:S2871`, actually written pre-shift by developer AI agent Gemini Neon -> `developer_agent_authored`), `performance.now()` timing assertions eligible for PR commits, and an ordering-preference claim on `S2871` without an independent consumer/doc source. Original smoke files are preserved unmodified alongside [`docs/evidence/lanes-smoke-20261222/CORRECTION.md`](docs/evidence/lanes-smoke-20261222/CORRECTION.md) and [`lane-a-smoke-results.corrected.json`](docs/evidence/lanes-smoke-20261222/lane-a-smoke-results.corrected.json), and all fixes are verified in [`docs/evidence/lanes-smoke-fix-20261222/`](docs/evidence/lanes-smoke-fix-20261222/).
+
+**Privacy note.** Three archived shift logs (smoke, lanes-smoke-fix and the one-hour trial) use `<workspace>` in place of the local checkout parent. This is the only change to those log copies. The original correction notices describe the evidence at the time of each audit.
+
+The runs below are from before the six-role crew.
 
 - **1-Hour Unattended Trial & Evidence Integrity Correction:**
   - **[`docs/evidence/trial-20261222-1h/CORRECTION.md`](docs/evidence/trial-20261222-1h/CORRECTION.md)** — Full transparent disclosure of the `0.1.0` proxy-oracle/labeling defects, the `0.2.0` fixes, and post-trial real base-vs-head re-verification of all 16 trial PRs (#2–#17): **6** `behavioral_replay` (`target_function`), **5** `static_recheck` (`extracted_regex`), **5** `static_recheck` (`S7773`), **16/16** live SHA-bound SonarCloud PR gates `OK` (`0` new issues), **$1.0835** settled Tirion spend (`$1.4335` committed including 1 preserved unsettled crash reservation).
@@ -267,7 +275,8 @@ node dist/cli.js replay --state-dir .\.nightwatch-overnight --run-id 'REPLACE_WI
 
 - **Worker isolation is not an OS security boundary yet:** Environment allowlisting, isolated git worktrees, Tirion `--shell-sandbox required`, and protected-test SHA-256 checks enforce credential separation and test integrity for trusted/semi-trusted repos, but do not substitute for VM/container isolation of untrusted code. On Windows, `node_modules` is linked via a directory junction (a writable filesystem pointer, not a read-only mount). Use a restricted OS account without publishing credentials for untrusted repos.
 - **Static re-checks are not behavioral proof:** Rules like `typescript:S7773` (ES6 `Number.parseInt`/`Number.parseFloat` equivalence) or `typescript:S8786` inside framework/DB/React-coupled modules cannot be reproduced as standalone behavioral failures; Nightwatch explicitly tags them `static_recheck` rather than `behavioral_replay`.
-- **Supported Sonar rules:** Currently scopes autonomous repairs to 5 low-risk maintainability/reliability TypeScript rules (`typescript:S7767`, `typescript:S8786`, `typescript:S2871`, `typescript:S7773`, `typescript:S6638`) with co-located public unit tests or through Lane A's additive-test policy. Security vulnerabilities, security hotspots, secrets, Docker, CI workflows, and sensitive paths are skipped for human review.
+- **Supported Sonar rules:** Currently scopes autonomous repairs to eight TypeScript rules. Four (`S7767`, `S8786`, `S2871`, `S7773`) need co-located public tests or Lane A's additive-test policy. Four more (`S9383`, `S7727`, `S3923`, `S6638`) are checked with the TypeScript compiler, and stay in draft when no public test covers them. Security vulnerabilities, security hotspots, secrets, Docker, CI workflows, and sensitive paths are skipped for human review.
+- **Generated files in clean checkouts:** Nightwatch does not run the target's code generators. Umami tests that import the generated Prisma client cannot load, so those repairs are reported as blocked by setup rather than judged.
 - **Host power settings:** `nightwatch preflight` inspects and warns about Windows sleep/hibernate timeouts (especially DC/battery sleep) but intentionally never modifies OS power configuration; keep the machine plugged into AC power for overnight runs.
 - **Upstream Umami test flake:** As documented in [`tools/BASELINE.md`](tools/BASELINE.md), `src/tracker/index.test.ts` exhibits intermittent upstream flake and `src/lib/date.test.ts` fails outside `TZ=UTC`; Nightwatch runs protected public tests under `TZ=UTC` scoped to the candidate target's test files.
 

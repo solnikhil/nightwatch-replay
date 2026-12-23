@@ -15,12 +15,13 @@ import { exportRunsDir } from '../../runs-export.js';
 import type { TimeAccounting } from '../../watch-shift.js';
 import { formatDurationCompact, readCrewRuntime, timeSummary, watcherSummary, type WatcherActivity } from '../report-runtime.js';
 import { writeAtomic } from '../atomic.js';
-import type { BudgetRow, CrewBudget } from '../budget.js';
+import { countTornReservations, type BudgetRow, type CrewBudget } from '../budget.js';
 import type { StopReason } from '../controller.js';
 import { describeRun } from '../honest.js';
 import { CrewJournal } from '../journal.js';
 import { PauseStore, type Pause } from '../limits.js';
 import type { CrewMailbox } from '../mailbox.js';
+import { failureHeadline, type MorningAttention, type ReviewNote } from '../../morning-attention.js';
 import { MessageError, validateMessage, type CrewMessage } from '../messages.js';
 import { isPrOutcome, reportPrs, type CrewPrActivity, type PublishedPr } from '../report-prs.js';
 import { readRunLogEvents } from '../runlog.js';
@@ -44,7 +45,7 @@ interface Handoff {
 
 export interface CrewActivity {
   readonly runId: string;
-  readonly ended: StopReason;
+  readonly ended: StopReason | 'unknown';
   readonly startedAtMs: number;
   readonly deadlineMs: number;
   readonly endedAtMs?: number;
@@ -57,7 +58,7 @@ export interface CrewActivity {
     readonly totalCount: number;
     readonly controllerRestartCount: number;
     readonly crashRecoveryCount: number;
-    readonly betweenTasksRestartCount: number;
+    readonly explainedRestartCount: number;
     readonly summaryLine: string;
     readonly events: readonly RecoveryEventSummary[];
   };
@@ -81,8 +82,10 @@ export interface ReporterInput {
   readonly startedAtMs: number;
   readonly deadlineMs: number;
   readonly endedAtMs?: number;
-  readonly ended: StopReason;
+  /** `unknown` when the log holds no stop event, so the run may have been cut off. */
+  readonly ended: StopReason | 'unknown';
   readonly capUsd: number;
+  readonly reviewNotes?: readonly ReviewNote[];
   readonly mailbox: Pick<CrewMailbox, 'deliveries'>;
   readonly journal: Pick<CrewJournal, 'records' | 'result'>;
   readonly budget: Pick<CrewBudget, 'committedUsd' | 'unsettled'>;
@@ -207,18 +210,45 @@ async function readActivity(input: ReporterInput): Promise<CrewActivity> {
   };
 }
 
+const ANSI = new RegExp(`${String.fromCodePoint(27)}\\[[\\d;]*m`, 'g');
+/** Test output is recorded with terminal colours, which are noise in a report. */
+const withoutAnsi = (text: string): string => text.replace(ANSI, '');
+
 const inline = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+export interface ProblemGroup {
+  readonly kind: string;
+  readonly target: string;
+  readonly headline: string;
+  readonly reasons: readonly string[];
+}
+
+/** One line per problem, with repeated drift alarms for the same PR folded together. */
+export function groupProblems(problems: CrewActivity['problems']): ProblemGroup[] {
+  const groups = new Map<string, { kind: string; target: string; reasons: string[] }>();
+  problems.forEach((problem, index) => {
+    const pr = problem.kind === 'drift_alarm' ? /#\d+/.exec(problem.target)?.[0] : undefined;
+    const key = pr ? `drift:${pr}` : String(index);
+    const group = groups.get(key) ?? { kind: problem.kind, target: pr ? `PR ${pr}` : problem.target, reasons: [] };
+    group.reasons.push(problem.reason);
+    groups.set(key, group);
+  });
+  return [...groups.values()].map((group) => ({
+    ...group,
+    headline: `${group.reasons.length > 1 ? `${group.reasons.length} alarms, latest: ` : ''}${failureHeadline(group.reasons.at(-1)!)}`,
+  }));
+}
 
 function formatRecoverySummaryLine(recoveries: MorningReportData['shiftSummary']['recoveries']): string {
   const restarts = recoveries.controllerRestartCount ?? 0;
   if (restarts > 0) {
     const modeLabel = recoveries.proofMode === 'automated_taskkill' ? 'automated controller' : 'controller';
-    return `${restarts} ${modeLabel} restart(s) (${recoveries.crashRecoveryCount} recovered stale Omega checkpoint, ${recoveries.betweenTasksRestartCount ?? 0} between tasks).`;
+    return `${restarts} ${modeLabel} restart(s); what was interrupted is recorded for ${recoveries.explainedRestartCount ?? 0}.`;
   }
   return `${recoveries.totalCount} recovery event(s) (${recoveries.crashRecoveryCount} crash stale, ${recoveries.requeueCount} requeue).`;
 }
 
-export function renderCrewSummaryMarkdown(activity: CrewActivity): string {
+export function renderCrewSummaryMarkdown(activity: CrewActivity, attention?: MorningAttention): string {
   const { runId, ended, problems, prs, pauses, jobs, budget } = activity;
   const elapsedMs = activity.endedAtMs === undefined ? undefined : Math.max(0, activity.endedAtMs - activity.startedAtMs);
   const repairLine =
@@ -235,8 +265,10 @@ export function renderCrewSummaryMarkdown(activity: CrewActivity): string {
         ]
       : [];
   return [
-    `# Crew run ${runId}`, `ended: ${ended}`, '', '## Problems',
-    ...(problems.length ? problems.map((p) => `- ${p.kind} ${p.target}: ${inline(p.reason)}`) : ['- None recorded']),
+    `# Crew run ${runId}`, `ended: ${ended}`,
+    ...(attention ? ['', `## ${attention.headline}`, ...attention.items.map((item) => `- **${item.title}.** ${inline(item.detail)}`)] : []),
+    '', '## Problems',
+    ...(problems.length ? groupProblems(problems).map((p) => `- ${p.kind} ${p.target}: ${p.headline}`) : ['- None recorded']),
     '', '## Time totals',
     ...(elapsedMs === undefined ? [] : [`Elapsed wall time: ${elapsedMs} ms (${formatDurationCompact(elapsedMs)}).`]),
     ...(repairLine ? [repairLine] : []),
@@ -250,7 +282,7 @@ export function renderCrewSummaryMarkdown(activity: CrewActivity): string {
     ...pauses.map((p) => `- ${p.service} paused until ${new Date(p.notBefore).toISOString()}: ${inline(p.reason)}`),
     '', '## Crew handoffs',
     ...jobs.flatMap((job) => [`- ${job.jobId}${job.title ? `: ${inline(job.title)}` : ''}`,
-      ...job.handoffs.map((h) => `  - ${h.from} → ${h.to}: ${h.kind} — ${inline(h.why)}${h.detail && h.detail !== h.why ? `; ${inline(h.detail)}` : ''}`)]),
+      ...job.handoffs.map((h) => `  - ${h.from} → ${h.to}: ${h.kind} — ${h.kind === 'fix_failed' ? failureHeadline(h.why) : `${inline(h.why)}${h.detail && h.detail !== h.why ? `; ${inline(h.detail)}` : ''}`}`)]),
     '', `Budget: $${budget.committedUsd} committed of $${budget.capUsd}; ${budget.unsettled} unsettled reservations.`, '',
   ].join('\n');
 }
@@ -276,6 +308,7 @@ export async function buildCrewReports(input: ReporterInput): Promise<{
       shiftBudgetCapUsd: input.capUsd,
       crewEndedAtMs: input.endedAtMs,
       recordedOnly: true,
+      reviewNotes: input.reviewNotes,
     }),
   ]);
   // If the Watcher had not sent its alarm before a kill, the ledger is still authoritative.
@@ -291,22 +324,25 @@ export async function buildCrewReports(input: ReporterInput): Promise<{
           totalCount: recoveries.totalCount,
           controllerRestartCount: recoveries.controllerRestartCount ?? 0,
           crashRecoveryCount: recoveries.crashRecoveryCount,
-          betweenTasksRestartCount: recoveries.betweenTasksRestartCount ?? 0,
+          explainedRestartCount: recoveries.explainedRestartCount ?? 0,
           summaryLine: formatRecoverySummaryLine(recoveries),
           events: recoveries.events,
         }
       : undefined;
+  const setupProblems = morning.rejectedAttempts
+    .filter((entry) => entry.category === 'setup_blocked')
+    .map((entry) => ({ kind: 'setup_blocked', target: entry.runId, reason: entry.rootCause }));
   const combined: CrewActivity = {
     ...crewActivity,
     ...(morning.shiftSummary.repairWindow ? { repairWindow: morning.shiftSummary.repairWindow } : {}),
     ...(crewRecoveries ? { recoveries: crewRecoveries } : {}),
-    problems: [...crewActivity.problems, ...ledgerProblems],
+    problems: [...crewActivity.problems, ...setupProblems, ...ledgerProblems],
   };
   const data = sanitizeMorningReportForExport({ ...morning, crewActivity: combined });
   return {
-    summaryMarkdown: redactSecrets(renderCrewSummaryMarkdown(combined)),
-    morningHtml: redactSecrets(renderMorningReportHtml(data, { mode: 'static' })),
-    morningJson: `${redactSecrets(JSON.stringify(data, null, 2))}\n`,
+    summaryMarkdown: withoutAnsi(redactSecrets(renderCrewSummaryMarkdown(combined, morning.attention))),
+    morningHtml: withoutAnsi(redactSecrets(renderMorningReportHtml(data, { mode: 'static' }))),
+    morningJson: `${redactSecrets(JSON.stringify(data, null, 2)).replace(/\\u001b\[[\d;]*m/g, '')}\n`,
     data,
   };
 }
@@ -331,14 +367,15 @@ function summarizeBudgetJsonlReadOnly(file: string): {
     return { totalEvents: 0, reserveEvents: 0, settleEvents: 0, distinctReservations: 0, committedUsd: 0, unsettled: [] };
   }
   const rows: BudgetRow[] = [];
-  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+  const text = fs.readFileSync(file, 'utf8');
+  for (const line of text.split('\n')) {
     if (!line.trim()) continue;
     try {
       const row = JSON.parse(line) as BudgetRow;
       if ((row.t === 'reserve' || row.t === 'settle') && typeof row.id === 'string' && Number.isFinite(row.usd)) {
         rows.push(row);
       }
-    } catch { /* ignore torn line */ }
+    } catch { /* counted below at the full session cap, as CrewBudget does */ }
   }
   const reserves = new Map<string, Extract<BudgetRow, { t: 'reserve' }>>();
   const settled = new Map<string, number>();
@@ -364,6 +401,8 @@ function summarizeBudgetJsonlReadOnly(file: string): {
       unsettled.push(r);
     }
   }
+  const sessionCap = Math.max(0, ...[...reserves.values()].map((r) => r.usd));
+  committed += countTornReservations(text) * sessionCap;
   return {
     totalEvents: rows.length,
     reserveEvents,
@@ -382,6 +421,7 @@ export async function rebuildCrewExport(params: {
   readonly stateDir: string;
   readonly runsDir: string;
   readonly capUsd?: number;
+  readonly reviewNotes?: readonly ReviewNote[];
 }): Promise<{
   readonly writtenPaths: readonly string[];
   readonly data: MorningReportData;
@@ -404,10 +444,10 @@ export async function rebuildCrewExport(params: {
   const { events } = readRunLogEvents(shiftLogPath);
   const stopEv = events.findLast((e) => e.role === 'controller' && e.event === 'stopping');
   const endedRaw = stopEv?.detail.trim();
-  const ended: StopReason =
-    endedRaw === 'deadline' || endedRaw === 'stop_file' || endedRaw === 'step_error' || endedRaw === 'lease_lost'
+  const ended: StopReason | 'unknown' =
+    endedRaw === 'deadline' || endedRaw === 'idle_done' || endedRaw === 'stop_file' || endedRaw === 'step_error' || endedRaw === 'lease_lost'
       ? endedRaw
-      : 'idle_done';
+      : 'unknown';
 
   let endedAtMs: number | undefined;
   const existingMorningPath = path.join(stateDir, 'reports', 'morning-report.json');
@@ -455,6 +495,7 @@ export async function rebuildCrewExport(params: {
     budget,
     pauses,
     waits,
+    ...(params.reviewNotes ? { reviewNotes: params.reviewNotes } : {}),
   });
 
   let recoveryProof: RecoveryProofVerification | null = null;

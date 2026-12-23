@@ -52,6 +52,13 @@
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
     padding: 14px; margin-bottom: 16px; min-width: 0; max-width: 100%;
   }
+  .attention { border-color: var(--accent); padding: 18px; }
+  .attention h2 { font-size: 22px; line-height: 1.3; margin: 0 0 12px; }
+  .attention ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .attention li { border-left: 4px solid var(--muted); padding: 4px 0 4px 12px; }
+  .attention li span { display: block; color: var(--muted); }
+  .attention .attention-stop { border-left-color: var(--fail); }
+  .attention .attention-look { border-left-color: var(--warn); }
   .section-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; min-width: 0; max-width: 100%; }
   .kpi-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; min-width: 0; }
   .kpi-card {
@@ -203,7 +210,7 @@
       <div>
         <div class="pill-row">
           <span class="pill badge-neutral">Static Export · Self-Contained · No Secrets</span>
-          <span class="mini-pill">Generated 2026-12-23 12:14:38 UTC</span>
+          <span class="mini-pill">Generated 2026-12-23 13:40:24 UTC</span>
         </div>
         <h1>Nightwatch Replay — 9 AM Morning Report</h1>
         <div class="subline">Autonomous repair decision queue · commit-bound Replay Receipts · human-in-the-loop approval (never merges)</div>
@@ -219,11 +226,17 @@
       </nav>
     </header>
 
+    
+  <section class="panel attention" aria-label="What needs you">
+    <h2>Good morning. Nothing is ready to merge, and here is why.</h2>
+    <ul><li class="attention-info"><strong>4 repairs in the queue, 0 ready to approve</strong><span>SonarQube passed 4 of 4 on the exact commit. No public test ran for 4 of 4, so those stay in draft.</span></li><li class="attention-stop"><strong>Do not approve PR #50</strong><span>The patch makes tracking calls that used to run together wait for each other. If one is rejected, the later events are never sent. SonarQube still passed it. (Added after the shift by a Claude Code audit, 2026-12-23.)</span></li><li class="attention-look"><strong>src/tracker/index.test.ts is flaky</strong><span>Failures by timezone: UTC 11/105, Asia/Kolkata 10/105, America/New_York 14/105.</span></li><li class="attention-look"><strong>src/lib/date.test.ts fails every time in Asia/Kolkata</strong><span>Failures by timezone: UTC 0/100, Asia/Kolkata 100/100, America/New_York 0/100. That is a repeatable timezone bug, not a flaky test.</span></li><li class="attention-look"><strong>4 paid repairs blocked by our own test setup</strong><span>The public tests could not load a file that is missing from the clean checkout, on the original code as well. These patches were never judged.</span></li><li class="attention-look"><strong>8 earlier PRs no longer fit upstream</strong><span>#14, #15, #16, #17, #22, #29, #32, #46 conflict with or were overtaken by newer Umami commits.</span></li></ul>
+  </section>
+
     <section aria-label="Crew Activity">
     <h2>Crew Activity</h2>
     <p>Run crew-20261223042758253 · ended: deadline · started 2026-12-23T04:27:58.253Z · deadline 2026-12-23T10:57:58.253Z · elapsed 6h 30m 0s · repair window 39m 47s</p>
     <h3>Problems first</h3>
-    <ul><li><strong>fix_failed</strong> · job-54713353b98984fa — warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+    <ul><li><strong>fix_failed</strong> · job-54713353b98984fa — Tirion used all 12 model requests before it finished.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
 warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
 warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
 tirion: session sess_896b7d1bac7d8a25
@@ -240,7 +253,7 @@ tool: apply_patch, src/tracker/index.ts
 tool: grep, typescript:S9383
 tirion: incomplete after 1m 02s, 11 tool calls, 1 file, claude-haiku-4-5-20251001, 221,219 input and 4,583 output tokens, $0.07, session sess_896b7d1bac7d8a25
 warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
-</li><li><strong>fix_failed</strong> · job-622409a15b43f04a — Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_6ee5f9383bde0231d3b71a64&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/lib/react.ts: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;no unambiguous repair of the flagged expression in its enclosing function&quot;}]}</li><li><strong>fix_failed</strong> · job-0d18ac0b7be7d8f1 — warning: --allow-tool pattern &quot;search*&quot; matched no known tool
+</pre></details></li><li><strong>fix_failed</strong> · job-622409a15b43f04a — The independent check rejected the patch: no unambiguous repair of the flagged expression in its enclosing function.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_6ee5f9383bde0231d3b71a64&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/lib/react.ts: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;no unambiguous repair of the flagged expression in its enclosing function&quot;}]}</pre></details></li><li><strong>fix_failed</strong> · job-0d18ac0b7be7d8f1 — Tirion used all 12 model requests before it finished.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">warning: --allow-tool pattern &quot;search*&quot; matched no known tool
 warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
 warning: --deny-tool pattern &quot;web_*&quot; matched no known tool
 tirion: session sess_2db3210ad1fee855
@@ -259,7 +272,7 @@ tool: apply_patch
 tool: apply_patch, failed: expected `:` at line 1 column 47
 tirion: incomplete after 53s, 12 tool calls, 1 failed, 3 files, claude-haiku-4-5-20251001, 226,961 input and 3,637 output tokens, $0.07, session sess_2db3210ad1fee855
 warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn · invalid apply_patch arguments, run it again
-</li><li><strong>fix_failed</strong> · job-663fd0a1cc2e99e4 — ents/input/LanguageMenu.tsx
+</pre></details></li><li><strong>fix_failed</strong> · job-663fd0a1cc2e99e4 — Tirion used all 12 model requests before it finished.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">ents/input/LanguageMenu.tsx
 tool: grep, useLocale
 tool: read_slice, src/components/hooks/useLocale.ts
 tool: grep, saveLocale\(
@@ -276,11 +289,27 @@ tool: shell, git add src/components/input/LanguageMenu.tsx &amp;&amp; git commit
 tool: shell, git add src/components/input/LanguageMenu.tsx &amp;&amp; git commit -m &#39;Fix: add rejection handler to saveLocale promise in LanguageMenu.handleSelect&#39; &amp;&amp; git status --short, denied: `shell` is denied for this run by the `--deny-tool` / `denyTools` pattern &quot;shell*&quot;. Run restrictions are fixed before the run starts and cannot be widened from inside it: use the tools you have, or report what is blocked and why it is needed.
 tirion: incomplete after 50s, 13 tool calls, 2 incomplete, 3 files, claude-haiku-4-5-20251001, 219,526 input and 3,187 output tokens, $0.07, session sess_60523092f314dcdc
 warning: stopped at the model-request limit for one turn before the work was finished. Tirion used all 12 model requests available for this turn, run it again
-</li><li><strong>fix_failed</strong> · job-d17cf66cefc33d7e — not_run: TypeScript compiler unavailable: TS5103: Invalid value for &#39;--ignoreDeprecations&#39;. (project types not loaded)</li><li><strong>fix_failed</strong> · job-94e366c8c08661e1 — Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_1b1fe4af385890d0f738e850&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/components/metrics/ListTable.tsx: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;no unambiguous repair of the flagged expression in its enclosing function&quot;}]}</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#46&quot;,&quot;a2303ad18611cb4343390e0616a9850543b1d89d&quot;,&quot;242ec3fa8860b9571dc0bae4daddbe18144c1b66&quot;] — drift: solnikhil/umami#46 is conflict at upstream 242ec3fa8860</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#32&quot;,&quot;a4f395576bc184934f55d2bc2a7bd4dd68478f03&quot;,&quot;ba4c40b6f38ebad9f5c192da8d53e128e5a8e281&quot;] — drift: solnikhil/umami#32 is conflict at upstream ba4c40b6f38e</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#29&quot;,&quot;a2e64f3eb1d657e93192957d57fac5af6e583f32&quot;,&quot;dce3cb71b18c3bd305caa1a5bd17ced84b98fdf9&quot;] — drift: solnikhil/umami#29 is conflict at upstream dce3cb71b18c</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#29&quot;,&quot;a2e64f3eb1d657e93192957d57fac5af6e583f32&quot;,&quot;8fdb36b0c809b4e04dcbdcc50f1c44370b8319dd&quot;] — drift: solnikhil/umami#29 is conflict at upstream 8fdb36b0c809</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#46&quot;,&quot;a2303ad18611cb4343390e0616a9850543b1d89d&quot;,&quot;b2d5ee9cfd25f23e59a2a3874311633eec8169ab&quot;] — drift: solnikhil/umami#46 is conflict at upstream b2d5ee9cfd25</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#14&quot;,&quot;95164d1bd4a3de893e8324025122d1165f56020d&quot;,&quot;8c4359192ef2a90e529a9a290cc10ed679ff6c83&quot;] — drift: solnikhil/umami#14 is conflict at upstream 8c4359192ef2</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#17&quot;,&quot;bd1c650e87408d741f3b621696162792a8dca7b7&quot;,&quot;e7b57392d6db5d00dd5f7740200534ab929fb011&quot;] — drift: solnikhil/umami#17 is conflict at upstream e7b57392d6db</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#16&quot;,&quot;546e9216848bb97a33ba3591a10043eb47264d2f&quot;,&quot;e7b57392d6db5d00dd5f7740200534ab929fb011&quot;] — drift: solnikhil/umami#16 is conflict at upstream e7b57392d6db</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#15&quot;,&quot;8fc8dd3f0facf4581bc07d37a825005eb14eca84&quot;,&quot;e7b57392d6db5d00dd5f7740200534ab929fb011&quot;] — drift: solnikhil/umami#15 is conflict at upstream e7b57392d6db</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#22&quot;,&quot;d68ed33aa32dd0b09447c0361e8e23865e2f4c58&quot;,&quot;e7b57392d6db5d00dd5f7740200534ab929fb011&quot;] — drift: solnikhil/umami#22 is conflict at upstream e7b57392d6db</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#17&quot;,&quot;bd1c650e87408d741f3b621696162792a8dca7b7&quot;,&quot;a93391f663e2881879f9403dc8573fdcac485e5e&quot;] — drift: solnikhil/umami#17 is conflict at upstream a93391f663e2</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#16&quot;,&quot;546e9216848bb97a33ba3591a10043eb47264d2f&quot;,&quot;a93391f663e2881879f9403dc8573fdcac485e5e&quot;] — drift: solnikhil/umami#16 is conflict at upstream a93391f663e2</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#15&quot;,&quot;8fc8dd3f0facf4581bc07d37a825005eb14eca84&quot;,&quot;a93391f663e2881879f9403dc8573fdcac485e5e&quot;] — drift: solnikhil/umami#15 is conflict at upstream a93391f663e2</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#17&quot;,&quot;bd1c650e87408d741f3b621696162792a8dca7b7&quot;,&quot;2bcfea1e9d79909f4f8293c150a6946e9830168f&quot;] — drift: solnikhil/umami#17 is conflict at upstream 2bcfea1e9d79</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#16&quot;,&quot;546e9216848bb97a33ba3591a10043eb47264d2f&quot;,&quot;2bcfea1e9d79909f4f8293c150a6946e9830168f&quot;] — drift: solnikhil/umami#16 is conflict at upstream 2bcfea1e9d79</li><li><strong>drift_alarm</strong> · drift:[&quot;solnikhil/umami#15&quot;,&quot;8fc8dd3f0facf4581bc07d37a825005eb14eca84&quot;,&quot;2bcfea1e9d79909f4f8293c150a6946e9830168f&quot;] — drift: solnikhil/umami#15 is conflict at upstream 2bcfea1e9d79</li><li><strong>pr_blocked</strong> · PR #50 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #51 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #52 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #53 — public tests not_run; left as draft</li><li><strong>deadline_overrun</strong> · run — stopped 348 ms after deadline</li></ul>
-    <h3>Time totals</h3><p>Repair 2124035 ms; drift 2010721 ms; flaky 18933868 ms; idle 0 ms. Overhead (controller, restarts, scout, polling) 331724 ms (5m 32s); tracked + overhead = 23400348 ms (6h 30m 0s).</p>
+</pre></details></li><li><strong>fix_failed</strong> · job-d17cf66cefc33d7e — not_run: TypeScript compiler unavailable: TS5103: Invalid value for &#39;--ignoreDeprecations&#39;. (project types not loaded)</li><li><strong>fix_failed</strong> · job-94e366c8c08661e1 — The independent check rejected the patch: no unambiguous repair of the flagged expression in its enclosing function.<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Independent evidence verification failed after attempt 1: {&quot;findingId&quot;:&quot;sonar_bug_1b1fe4af385890d0f738e850&quot;,&quot;evidenceKind&quot;:&quot;static_recheck&quot;,&quot;method&quot;:&quot;TypeScript compiler API: frozen expression text and enclosing function&quot;,&quot;types&quot;:&quot;src/components/metrics/ListTable.tsx: project types loaded&quot;,&quot;total&quot;:1,&quot;passed&quot;:0,&quot;failed&quot;:1,&quot;results&quot;:[{&quot;kind&quot;:&quot;defect&quot;,&quot;passed&quot;:false,&quot;error&quot;:&quot;no unambiguous repair of the flagged expression in its enclosing function&quot;}]}</pre></details></li><li><strong>drift_alarm</strong> · PR #46 — 2 alarms, latest: drift: solnikhil/umami#46 is conflict at upstream b2d5ee9cfd25<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">drift: solnikhil/umami#46 is conflict at upstream 242ec3fa8860
+
+drift: solnikhil/umami#46 is conflict at upstream b2d5ee9cfd25</pre></details></li><li><strong>drift_alarm</strong> · PR #32 — drift: solnikhil/umami#32 is conflict at upstream ba4c40b6f38e</li><li><strong>drift_alarm</strong> · PR #29 — 2 alarms, latest: drift: solnikhil/umami#29 is conflict at upstream 8fdb36b0c809<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">drift: solnikhil/umami#29 is conflict at upstream dce3cb71b18c
+
+drift: solnikhil/umami#29 is conflict at upstream 8fdb36b0c809</pre></details></li><li><strong>drift_alarm</strong> · PR #14 — drift: solnikhil/umami#14 is conflict at upstream 8c4359192ef2</li><li><strong>drift_alarm</strong> · PR #17 — 3 alarms, latest: drift: solnikhil/umami#17 is conflict at upstream 2bcfea1e9d79<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">drift: solnikhil/umami#17 is conflict at upstream e7b57392d6db
+
+drift: solnikhil/umami#17 is conflict at upstream a93391f663e2
+
+drift: solnikhil/umami#17 is conflict at upstream 2bcfea1e9d79</pre></details></li><li><strong>drift_alarm</strong> · PR #16 — 3 alarms, latest: drift: solnikhil/umami#16 is conflict at upstream 2bcfea1e9d79<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">drift: solnikhil/umami#16 is conflict at upstream e7b57392d6db
+
+drift: solnikhil/umami#16 is conflict at upstream a93391f663e2
+
+drift: solnikhil/umami#16 is conflict at upstream 2bcfea1e9d79</pre></details></li><li><strong>drift_alarm</strong> · PR #15 — 3 alarms, latest: drift: solnikhil/umami#15 is conflict at upstream 2bcfea1e9d79<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">drift: solnikhil/umami#15 is conflict at upstream e7b57392d6db
+
+drift: solnikhil/umami#15 is conflict at upstream a93391f663e2
+
+drift: solnikhil/umami#15 is conflict at upstream 2bcfea1e9d79</pre></details></li><li><strong>drift_alarm</strong> · PR #22 — drift: solnikhil/umami#22 is conflict at upstream e7b57392d6db</li><li><strong>pr_blocked</strong> · PR #50 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #51 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #52 — public tests not_run; left as draft</li><li><strong>pr_blocked</strong> · PR #53 — public tests not_run; left as draft</li><li><strong>deadline_overrun</strong> · run — stopped 348 ms after deadline</li><li><strong>setup_blocked</strong> · job-a573857f83d015c5 — Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not t...<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</pre></details></li><li><strong>setup_blocked</strong> · job-8aba11e391a70ae4 — Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not t...<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</pre></details></li><li><strong>setup_blocked</strong> · job-9f05d556d312b19c — Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not t...<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</pre></details></li><li><strong>setup_blocked</strong> · job-3cd63d5fed05d3f3 — Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not t...<details><summary>Recorded output</summary><pre style="white-space:pre-wrap">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</pre></details></li></ul>
+    <h3>Time totals</h3><p>Repair 2124035 ms (incl. Scout scans and SonarQube polling); drift 2010721 ms; flaky 18933868 ms; idle 0 ms. Overhead (controller and restarts) 331724 ms (5m 32s); tracked + overhead = 23400348 ms (6h 30m 0s).</p>
     <h3>Controller restarts &amp; recovery</h3>
-    <p>2 automated controller restart(s) (1 recovered stale Omega checkpoint, 1 between tasks).</p>
-    <ul><li>2026-12-23T10:58:01.603Z · <strong>controller_restart</strong> · Automated controller restart #2 (taskkill PID 21332): killed between tasks (no Omega run mid-flight; shift deadline preserved).</li><li>2026-12-23T05:00:31.749Z · <strong>crash_recovery</strong> · Automated controller restart #1 (taskkill PID 23936): recovered 1 stale Omega checkpoint(s) (mailbox:d-a4f2b4ed42b20ec25982453b).</li></ul>
+    <p>2 automated controller restart(s); what was interrupted is recorded for 2.</p>
+    <ul><li>2026-12-23T06:04:19.343Z · <strong>controller_restart</strong> · Controller restart #2 (taskkill PID 21332): cut off watcher step &quot;Drift check at 68e2b620c51c&quot;, which was started again after the restart.</li><li>2026-12-23T05:00:09.931Z · <strong>controller_restart</strong> · Controller restart #1 (taskkill PID 23936): cut off scout step &quot;Scout tick (schedule)&quot;, which was started again after the restart; work in flight finished after the restart (mailbox:d-a4f2b4ed42b20ec25982453b).</li></ul>
     <h3>Watcher activity</h3><p>25 Scout refreshes, 0 SonarQube rechecks, 369 flaky rounds, 1 flaky diagnoses queued, 16 drift alarms; 25 upstream fetches (0 failed), 124 backlog and 2 new drift steps (26 total Scout scans incl. initial; 4 Publisher SonarQube PR checks; 1845 flaky trials; 8 distinct PRs alarmed).</p>
     <h3>Pull requests — latest recorded state</h3>
     <article class="panel">
@@ -318,7 +347,7 @@ warning: stopped at the model-request limit for one turn before the work was fin
   </article>
     <h3>Service-limit pauses</h3>
     <p>No service-limit pauses recorded.</p>
-    <h3>Job handoffs</h3>
+    <details><summary>Job handoffs (34)</summary>
     <details class="panel"><summary>job-54713353b98984fa · Promises must be awaited, end with a call to .catch, end with a call to .then with a rejection handler or be explicitly marked as ignored with the `void` operator.</summary>
     <ol><li>scout → fixer: <strong>fix_job</strong> · attempt 1 (acknowledged) — sonarqube typescript:S9383 in src/tracker/index.ts</li><li>fixer → reporter: <strong>fix_failed</strong> · attempt 1 (queued) — warning: --allow-tool pattern &quot;search*&quot; matched no known tool
 warning: --allow-tool pattern &quot;find_*&quot; matched no known tool
@@ -474,7 +503,7 @@ warning: stopped at the model-request limit for one turn before the work was fin
   </details><details class="panel"><summary>flaky-suite:[&quot;src/tracker/index.test.ts&quot;,&quot;71b7be542490e6b7b342e4cf6873af592fbc1833&quot;]</summary>
     <ol><li>watcher → scout: <strong>flaky_detected</strong> · attempt 1 (acknowledged) — src/tracker/index.test.ts failed 2/45 times in Asia/Kolkata</li></ol>
     <details><summary>Journal steps</summary><ul><li>2026-12-23T07:11:03.047Z · scout-flaky-diagnosis: succeeded</li><li>2026-12-23T07:11:03.079Z · scout-batch:crew-20261223042758253: succeeded</li></ul></details>
-  </details>
+  </details></details>
     <p>Budget: $0.725891 committed of $8; 0 unsettled reservations.</p>
     <p>PR states above include later evaluations. Evidence receipts in the decision queue remain as originally issued.</p>
   </section>
@@ -925,7 +954,7 @@ warning: stopped at the model-request limit for one turn before the work was fin
       <div class="kpi-card">
         <div class="kpi-label">Recoveries Performed</div>
         <div class="kpi-val">2</div>
-        <div class="kpi-sub">2 automated restarts (1 stale Omega checkpoint recovered, 1 between tasks)</div>
+        <div class="kpi-sub">2 automated restarts · interrupted work recorded for 2</div>
       </div>
     </div>
 
@@ -944,10 +973,10 @@ warning: stopped at the model-request limit for one turn before the work was fin
       <div class="disclosure-body">
         <ul class="event-list"><li>
               <span class="pill badge-action">Controller Restart</span>
-              <code>crew-20261223042758253</code> (nightwatch-crew-20261223-v3) · <code>Automated controller restart #2 (taskkill PID 21332): killed between tasks (no Omega run mid-flight; shift deadline preserved).</code> · <span class="muted">2026-12-23 10:58:01 UTC</span>
+              <code>crew-20261223042758253</code> (nightwatch-crew-20261223-v3) · <code>Controller restart #2 (taskkill PID 21332): cut off watcher step &quot;Drift check at 68e2b620c51c&quot;, which was started again after the restart.</code> · <span class="muted">2026-12-23 06:04:19 UTC</span>
             </li><li>
-              <span class="pill badge-warn">Crash Recovery</span>
-              <code>mailbox:d-a4f2b4ed42b20ec25982453b</code> (nightwatch-crew-20261223-v3) · <code>Automated controller restart #1 (taskkill PID 23936): recovered 1 stale Omega checkpoint(s) (mailbox:d-a4f2b4ed42b20ec25982453b).</code> · <span class="muted">2026-12-23 05:00:31 UTC</span>
+              <span class="pill badge-action">Controller Restart</span>
+              <code>crew-20261223042758253</code> (nightwatch-crew-20261223-v3) · <code>Controller restart #1 (taskkill PID 23936): cut off scout step &quot;Scout tick (schedule)&quot;, which was started again after the restart; work in flight finished after the restart (mailbox:d-a4f2b4ed42b20ec25982453b).</code> · <span class="muted">2026-12-23 05:00:09 UTC</span>
             </li></ul>
       </div>
     </details>
@@ -956,14 +985,14 @@ warning: stopped at the model-request limit for one turn before the work was fin
     
   <section class="panel" aria-label="Where the shift time went">
     <div class="section-head"><div><h2>Where the shift time went</h2>
-    <div class="subline">Tracked lane timers plus overhead (controller, restarts, scout scans, PR polling) reconcile to elapsed wall time. Idle waiting is time spent waiting, not work.</div></div></div>
+    <div class="subline">Overhead is elapsed time minus the tracked timers: controller work and restarts. Repair time includes Scout scans and SonarQube polling. Idle waiting is time spent waiting, not work.</div></div></div>
     <div class="kv-list">
       <div><span class="kv-k">Elapsed wall time</span><strong>6h 30m 0s</strong> (23400348 ms)</div>
-      <div><span class="kv-k">Repairs</span>35m 24s (2124035 ms)</div>
+      <div><span class="kv-k">Repairs (incl. Scout scans and SonarQube polling)</span>35m 24s (2124035 ms)</div>
       <div><span class="kv-k">Drift checks</span>33m 31s (2010721 ms)</div>
       <div><span class="kv-k">Flaky reruns</span>5h 15m 34s (18933868 ms)</div>
       <div><span class="kv-k">Idle waiting (not work)</span>0s (0 ms)</div>
-      <div><span class="kv-k">Overhead (controller, restarts, scout, polling)</span>5m 32s (331724 ms)</div>
+      <div><span class="kv-k">Overhead (controller and restarts)</span>5m 32s (331724 ms)</div>
       <div><span class="kv-k"><code>src/tracker/index.test.ts</code> @ 71b7be5424 · TZ=UTC</span>11/105 failed over 21 round(s) · 95% Wilson CI [5.9%, 17.8%] · flaky</div><div><span class="kv-k"><code>src/tracker/index.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>10/105 failed over 21 round(s) · 95% Wilson CI [5.3%, 16.7%] · flaky</div><div><span class="kv-k"><code>src/tracker/index.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>14/105 failed over 21 round(s) · 95% Wilson CI [8.1%, 21.1%] · flaky</div><div><span class="kv-k"><code>src/tracker/popstate.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate-hash.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate-hash.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/tracker/popstate-hash.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/105 failed over 21 round(s) · 95% Wilson CI [0.0%, 3.5%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/date.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/date.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>100/100 failed over 20 round(s) · 95% Wilson CI [96.3%, 100.0%] · consistently_failing</div><div><span class="kv-k"><code>src/lib/date.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/rate-limit.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/rate-limit.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/rate-limit.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/totp.test.ts</code> @ 71b7be5424 · TZ=UTC</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/totp.test.ts</code> @ 71b7be5424 · TZ=Asia/Kolkata</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div><div><span class="kv-k"><code>src/lib/two-factor/totp.test.ts</code> @ 71b7be5424 · TZ=America/New_York</span>0/100 failed over 20 round(s) · 95% Wilson CI [0.0%, 3.7%] · consistently_passing</div>
     </div>
   </section>
@@ -1621,6 +1650,8 @@ warning: stopped at the model-request limit for one turn before the work was fin
           <span class="mini-pill">root cause: <code>existing_test_file</code></span>
         </div>
         <div class="kv-list">
+          <div><span class="kv-k">Final counts, end of shift</span><strong>UTC 11/105, Asia/Kolkata 10/105, America/New_York 14/105</strong> · these replace the smaller sample below</div>
+          <div><span class="kv-k">When diagnosed</span>2026-12-23 07:11:02 UTC. Everything below describes the sample at that time.</div>
           <div><span class="kv-k">Base Reruns (TZ=Asia/Kolkata)</span><strong>2/45 failed (4.4%)</strong> · 95% Wilson CI [1.2%, 14.8%]</div>
           <div><span class="kv-k">Statistical Rule</span><code>min_2_fail_2_pass_wilson_95</code> — Classified flaky iff failedRuns &gt;= 2 and passedRuns &gt;= 2 out of N isolated runs in the same timezone (two-sided 95% Wilson score interval strictly excludes 0 and 1 for sufficient N).</div>
           <div><span class="kv-k">Signals</span><span>shared state: addEventListener_without_matching_remove, window_global_mutation, document_defineProperty, vi_resetModules_shared_dom, location_hash_or_history_mutation, shared_listener_leak_comment · timers: setTimeout_usage, vi_waitFor_polling, vi_useFakeTimers, wall_clock_Date_or_performance</span></div>
@@ -1642,7 +1673,7 @@ warning: stopped at the model-request limit for one turn before the work was fin
       <div class="rejected-item">
         <div class="rejected-head">
           <div class="pill-row">
-            <span class="pill badge-fail">Static Re-check Rejected</span>
+            <span class="pill badge-fail">Blocked by Test Setup</span>
             <span class="mini-pill">run: <code>job-a573857f83d015c5</code></span>
             <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
             
@@ -1654,13 +1685,13 @@ warning: stopped at the model-request limit for one turn before the work was fin
             2026-12-23 05:09:12 UTC
           </div>
         </div>
-        <div class="rejected-cause">Static re-check rpl_8ef90b4ca00646 on head f1d9314c4d48 returned verdict &quot;not_reproduced_on_base&quot; (base construct present=true, head construct removed=true, public tests=fail).</div>
+        <div class="rejected-cause">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</div>
         <div class="muted small">Head: <code>f1d9314c4d</code></div>
       </div>
       <div class="rejected-item">
         <div class="rejected-head">
           <div class="pill-row">
-            <span class="pill badge-fail">Static Re-check Rejected</span>
+            <span class="pill badge-fail">Blocked by Test Setup</span>
             <span class="mini-pill">run: <code>job-8aba11e391a70ae4</code></span>
             <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
             
@@ -1672,13 +1703,13 @@ warning: stopped at the model-request limit for one turn before the work was fin
             2026-12-23 05:07:16 UTC
           </div>
         </div>
-        <div class="rejected-cause">Static re-check rpl_cbbf1e4d91494e on head 1b3a568de686 returned verdict &quot;not_reproduced_on_base&quot; (base construct present=true, head construct removed=true, public tests=fail).</div>
+        <div class="rejected-cause">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</div>
         <div class="muted small">Head: <code>1b3a568de6</code></div>
       </div>
       <div class="rejected-item">
         <div class="rejected-head">
           <div class="pill-row">
-            <span class="pill badge-fail">Static Re-check Rejected</span>
+            <span class="pill badge-fail">Blocked by Test Setup</span>
             <span class="mini-pill">run: <code>job-9f05d556d312b19c</code></span>
             <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
             
@@ -1690,13 +1721,13 @@ warning: stopped at the model-request limit for one turn before the work was fin
             2026-12-23 05:05:21 UTC
           </div>
         </div>
-        <div class="rejected-cause">Static re-check rpl_68f7f2a232bb4f on head 83bfd524f072 returned verdict &quot;not_reproduced_on_base&quot; (base construct present=true, head construct removed=true, public tests=fail).</div>
+        <div class="rejected-cause">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</div>
         <div class="muted small">Head: <code>83bfd524f0</code></div>
       </div>
       <div class="rejected-item">
         <div class="rejected-head">
           <div class="pill-row">
-            <span class="pill badge-fail">Static Re-check Rejected</span>
+            <span class="pill badge-fail">Blocked by Test Setup</span>
             <span class="mini-pill">run: <code>job-3cd63d5fed05d3f3</code></span>
             <span class="mini-pill">state: nightwatch-crew-20261223-v3</span>
             
@@ -1708,7 +1739,7 @@ warning: stopped at the model-request limit for one turn before the work was fin
             2026-12-23 05:03:25 UTC
           </div>
         </div>
-        <div class="rejected-cause">Static re-check rpl_a97787c0bea04e on head 59bb9998dd21 returned verdict &quot;not_reproduced_on_base&quot; (base construct present=true, head construct removed=true, public tests=fail).</div>
+        <div class="rejected-cause">Public tests could not load &quot;@/generated/prisma/client&quot; in the clean checkout of the original code, so they could not judge this patch. The recorded verdict &quot;not_reproduced_on_base&quot; describes that setup failure, not the finding or the fix.</div>
         <div class="muted small">Head: <code>59bb9998dd</code></div>
       </div>
       <div class="rejected-item">

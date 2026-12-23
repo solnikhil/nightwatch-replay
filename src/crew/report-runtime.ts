@@ -70,14 +70,14 @@ export function formatDurationCompact(ms: number): string {
 }
 
 export function timeSummary(time: TimeAccounting, elapsedMs?: number): string {
-  const base = `Repair ${time.repairMs} ms; drift ${time.driftMs} ms; flaky ${time.flakyMs} ms; idle ${time.idleMs} ms.`;
+  const base = `Repair ${time.repairMs} ms (incl. Scout scans and SonarQube polling); drift ${time.driftMs} ms; flaky ${time.flakyMs} ms; idle ${time.idleMs} ms.`;
   if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs) || elapsedMs < 0) {
     return base;
   }
   const trackedMs = time.repairMs + time.driftMs + time.flakyMs + time.idleMs;
   const overheadMs = Math.max(0, Math.round(elapsedMs) - trackedMs);
   return (
-    `${base} Overhead (controller, restarts, scout, polling) ${overheadMs} ms (${formatDurationCompact(overheadMs)}); ` +
+    `${base} Overhead (controller and restarts) ${overheadMs} ms (${formatDurationCompact(overheadMs)}); ` +
     `tracked + overhead = ${trackedMs + overheadMs} ms (${formatDurationCompact(trackedMs + overheadMs)}).`
   );
 }

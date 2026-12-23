@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildRepairPrompt } from '../src/tirion-runner.js';
 import { captureBugTarget, type BugRule } from '../src/sonar-bug-target.js';
 import { compareCompilerObservations, observeCompiler } from '../src/sonar-compiler.js';
@@ -18,6 +18,8 @@ beforeAll(() => {
   fs.writeFileSync(path.join(root, 'tsconfig.json'), config);
 });
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+// These compiler checks are synchronous. Yielding lets Vitest's worker answer before its 60 s limit.
+afterEach(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
 function fixture(ruleId: BugRule, source: string, line: number) {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);

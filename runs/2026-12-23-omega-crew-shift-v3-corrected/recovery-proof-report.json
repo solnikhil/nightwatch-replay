@@ -47,7 +47,7 @@
         {
           "name": "interrupted_run_recovered",
           "passed": true,
-          "detail": "Recovered 1 interrupted Omega run(s) via recovered_stale checkpoint: mailbox:d-a4f2b4ed42b20ec25982453b."
+          "detail": "1 crew work item(s) in flight at the kill finished after the restart: mailbox:d-a4f2b4ed42b20ec25982453b."
         }
       ],
       "preKill": {
@@ -4983,7 +4983,8 @@
         {
           "name": "interrupted_run_recovered",
           "passed": true,
-          "detail": "No Omega run was mid-flight at kill time (shift was between tasks); this kill did not test recovery of interrupted work."
+          "notTested": true,
+          "detail": "No journal step or mailbox delivery was in flight at the kill, so it did not test recovery of interrupted work. Watcher steps are not tracked here; the run log shows any it cut off."
         }
       ],
       "preKill": {
@@ -11480,7 +11481,8 @@
     {
       "name": "interrupted_run_recovered",
       "passed": true,
-      "detail": "No Omega run was mid-flight at kill time (shift was between tasks); this kill did not test recovery of interrupted work."
+      "notTested": true,
+      "detail": "No journal step or mailbox delivery was in flight at the kill, so it did not test recovery of interrupted work. Watcher steps are not tracked here; the run log shows any it cut off."
     }
   ],
   "preKill": {

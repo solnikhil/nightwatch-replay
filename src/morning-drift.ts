@@ -144,7 +144,7 @@ export function loadMorningDriftAndTime(
       ...(validElapsed !== undefined ? { elapsedMs: validElapsed, trackedMs, overheadMs } : {}),
       note:
         validElapsed !== undefined
-          ? 'Tracked lane timers plus overhead (controller, restarts, scout scans, PR polling) reconcile to elapsed wall time. Idle waiting is time spent waiting, not work.'
+          ? 'Overhead is elapsed time minus the tracked timers: controller work and restarts. Repair time includes Scout scans and SonarQube polling. Idle waiting is time spent waiting, not work.'
           : 'Idle waiting is time spent waiting, not work.',
     };
   }

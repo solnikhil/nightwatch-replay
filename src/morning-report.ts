@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { describeInterrupted, restartEvidence } from './crew/restart-evidence.js';
+import { buildMorningAttention, type MorningAttention, type ReviewNote } from './morning-attention.js';
 import path from 'node:path';
 import type { DurableRunRecord } from '@future-agi/omega-core';
 import { inferLegacyEvidenceKind } from './evidence-freezer.js';
@@ -59,6 +61,8 @@ export interface MorningReportBuildOptions {
   readonly crewEndedAtMs?: number;
   /** Crew reports use persisted receipts, without inspecting Git or opening the legacy workflow stores for writing. */
   readonly recordedOnly?: boolean;
+  /** Notes added after the shift by a named reviewer. */
+  readonly reviewNotes?: readonly ReviewNote[];
 }
 
 export interface RecoveryEventSummary {
@@ -136,6 +140,8 @@ export interface ShiftSchedulerSummary {
 }
 
 export interface ShiftSummary {
+  /** False when no shift was recorded, so the window only spans the first and last record. */
+  readonly isShift?: boolean;
   readonly shiftWindow: {
     readonly startedAt: string | null;
     readonly endedAt: string | null;
@@ -177,7 +183,8 @@ export interface ShiftSummary {
     readonly crashRecoveryCount: number;
     readonly requeueCount: number;
     readonly controllerRestartCount?: number;
-    readonly betweenTasksRestartCount?: number;
+    /** Restarts whose interrupted work is known, from the run log or from the kill snapshots. */
+    readonly explainedRestartCount?: number;
     readonly proofMode?: 'automated_taskkill' | 'manual_reboot' | null;
     readonly proofPassed?: boolean | null;
     readonly events: readonly RecoveryEventSummary[];
@@ -319,6 +326,7 @@ export type RejectedAttemptCategory =
   | 'step_limit'
   | 'interrupted_crash'
   | 'replay_failed'
+  | 'setup_blocked'
   | 'sonar_unbound'
   | 'human_rejected'
   | 'approve_refused'
@@ -354,6 +362,8 @@ export interface MorningReportData {
   readonly timeAccounting?: MorningTimeAccounting;
   readonly watchFlaky?: MorningWatchFlaky;
   readonly crewActivity?: CrewActivity;
+  readonly attention?: MorningAttention;
+  readonly reviewNotes?: readonly ReviewNote[];
 }
 
 interface CrewRunFile {
@@ -792,7 +802,7 @@ function loadScoutSummary(
       fetchedAt,
       totalOpenIssues: null,
       replayableIssues: candidatesFound,
-      skippedIssues: skippedCount > 0 ? skippedCount : candidatesFound !== null ? Math.max(0, candidatesFound - totalAdmitted) : null,
+      skippedIssues: skippedCount > 0 ? skippedCount : null,
       admittedJobs: totalAdmitted,
       scoutScansCompleted: tickEvents.length,
       skipReasonBreakdown: skippedCount > 0 ? { already_covered_by_open_pr: skippedCount } : null,
@@ -955,12 +965,22 @@ function collectShiftWindow(
   };
 }
 
+/** Work that was in flight before the kill and had an outcome afterwards. */
+function interruptedWorkFinished(kill: NonNullable<RecoveryProofVerification['cycles']>[number]): string[] {
+  const inFlight = new Set(
+    kill.preKill.omegaRuns.filter((r) => r.status === 'running' || r.status === 'queued').map((r) => r.nightwatchRunId),
+  );
+  return kill.postRecovery.omegaRuns
+    .filter((r) => inFlight.has(r.nightwatchRunId) && r.status !== 'running' && r.status !== 'queued')
+    .map((r) => r.nightwatchRunId);
+}
+
 function collectRecoveries(snapshots: readonly StateDirSnapshot[]): ShiftSummary['recoveries'] {
   const events: RecoveryEventSummary[] = [];
   let crashRecoveryCount = 0;
   let requeueCount = 0;
   let controllerRestartCount = 0;
-  let betweenTasksRestartCount = 0;
+  let explainedRestartCount = 0;
   let proofMode: 'automated_taskkill' | 'manual_reboot' | null = null;
   let proofPassed: boolean | null = null;
 
@@ -990,65 +1010,41 @@ function collectRecoveries(snapshots: readonly StateDirSnapshot[]): ShiftSummary
       }
     }
 
-    if (snap.recoveryProof) {
-      proofMode = snap.recoveryProof.mode;
-      proofPassed = snap.recoveryProof.passed;
-      const cycles = snap.recoveryProof.cycles ?? [];
-      for (const cycle of cycles) {
-        controllerRestartCount += 1;
-        const preRunning = cycle.preKill.omegaRuns.filter(
-          (r) => r.status === 'running' || r.status === 'queued',
-        );
-        const preIds = new Set(preRunning.map((r) => r.nightwatchRunId));
-        const recoveredIds = cycle.postRecovery.omegaRuns
-          .filter(
-            (r) =>
-              preIds.has(r.nightwatchRunId) &&
-              r.checkpointReasons.some((reason) => reason.startsWith('recovered_stale:')),
-          )
-          .map((r) => r.nightwatchRunId);
-        if (recoveredIds.length > 0) {
-          crashRecoveryCount += recoveredIds.length;
-          events.push({
-            runId: recoveredIds.join(', '),
-            stateLabel: snap.stateLabel,
-            kind: 'crash_recovery',
-            reason: `Automated controller restart #${cycle.cycleIndex} (${cycle.killMethod} PID ${cycle.killedPid ?? 'n/a'}): recovered ${recoveredIds.length} stale Omega checkpoint(s) (${recoveredIds.join(', ')}).`,
-            timestamp: cycle.postRecovery.capturedAt,
-          });
-        } else {
-          betweenTasksRestartCount += 1;
-          const shiftId =
-            cycle.postRecovery.shiftRun?.shiftId ??
-            cycle.preKill.shiftRun?.shiftId ??
-            snap.crewRun?.runId ??
-            'shift';
-          events.push({
-            runId: shiftId,
-            stateLabel: snap.stateLabel,
-            kind: 'controller_restart',
-            reason: `Automated controller restart #${cycle.cycleIndex} (${cycle.killMethod} PID ${cycle.killedPid ?? 'n/a'}): killed between tasks (no Omega run mid-flight; shift deadline preserved).`,
-            timestamp: cycle.postRecovery.capturedAt,
-          });
-        }
-      }
-    } else if (snap.crewRun && snap.crewRun.resumeCount > 0) {
-      const starts = snap.crewLogEvents.filter((e) => e.role === 'controller' && e.event === 'start');
-      const restartEvents = starts.slice(1);
-      const count = Math.max(snap.crewRun.resumeCount, restartEvents.length);
-      controllerRestartCount += count;
-      betweenTasksRestartCount += count;
-      for (let i = 0; i < count; i++) {
-        const ev = restartEvents[i];
-        const tsMs = ev ? Date.parse(ev.at) : NaN;
-        events.push({
-          runId: snap.crewRun.runId,
-          stateLabel: snap.stateLabel,
-          kind: 'controller_restart',
-          reason: `Controller restart #${i + 1}${ev?.detail ? ` (${ev.detail})` : ''}.`,
-          timestamp: Number.isFinite(tsMs) ? new Date(tsMs).toISOString() : new Date(snap.crewRun.startedAtMs).toISOString(),
-        });
-      }
+    // A proof left behind by an earlier shift says nothing about this one.
+    const proofShiftId = snap.recoveryProof?.postRecovery.shiftRun?.shiftId ?? snap.recoveryProof?.preKill.shiftRun?.shiftId;
+    const proof =
+      snap.recoveryProof && (!snap.crewRun || proofShiftId === undefined || proofShiftId === snap.crewRun.runId)
+        ? snap.recoveryProof
+        : null;
+    if (proof) {
+      proofMode = proof.mode;
+      proofPassed = proof.passed;
+    }
+    const kills = proof?.cycles ?? [];
+    const restarts = snap.crewRun ? restartEvidence(snap.crewLogEvents) : [];
+    const count = Math.max(kills.length, restarts.length, snap.crewRun?.resumeCount ?? 0);
+    for (let i = 0; i < count; i++) {
+      const kill = kills[i];
+      const restart = restarts[i];
+      const killLabel = kill ? ` (${kill.killMethod} PID ${kill.killedPid ?? 'n/a'})` : '';
+      const finished = kill ? interruptedWorkFinished(kill) : [];
+      const findings = [
+        ...(restart ? [describeInterrupted(restart.interrupted)] : []),
+        ...(finished.length > 0 ? [`work in flight finished after the restart (${finished.join(', ')})`] : []),
+        ...(!restart && finished.length === 0 ? ['no run-log record of what it interrupted'] : []),
+      ];
+      controllerRestartCount += 1;
+      if ((restart?.interrupted.length ?? 0) > 0 || finished.length > 0) explainedRestartCount += 1;
+      events.push({
+        runId: snap.crewRun?.runId ?? proofShiftId ?? 'shift',
+        stateLabel: snap.stateLabel,
+        kind: 'controller_restart',
+        reason: `Controller restart #${i + 1}${killLabel}: ${findings.join('; ')}.`,
+        timestamp:
+          restart?.restartedAt ??
+          kill?.postKill.capturedAt ??
+          new Date(snap.crewRun?.startedAtMs ?? 0).toISOString(),
+      });
     }
   }
 
@@ -1060,7 +1056,7 @@ function collectRecoveries(snapshots: readonly StateDirSnapshot[]): ShiftSummary
     ...(controllerRestartCount > 0
       ? {
           controllerRestartCount,
-          betweenTasksRestartCount,
+          explainedRestartCount,
           proofMode,
           proofPassed,
         }
@@ -1344,6 +1340,12 @@ function collectUnsettledReservationFailures(
   return out;
 }
 
+/** The module the public tests could not import on the base commit, when that is why they failed there. */
+function missingTestImport(replay: DifferentialReplayResult): string | null {
+  if (replay.differentialVerdict !== 'not_reproduced_on_base' || publicOutcome(replay.base) !== 'fail') return null;
+  return /(?:Failed to resolve import|Cannot find (?:module|package)) \\?["']([^"'\\]+)/.exec(replay.base.publicTestsSummary)?.[1] ?? null;
+}
+
 function collectFailedReplayEntries(
   snap: StateDirSnapshot,
   findingByRun: ReadonlyMap<string, string>,
@@ -1357,6 +1359,26 @@ function collectFailedReplayEntries(
       replayOutput: rpl.base.independentEvidenceOutput,
     });
     const isBehavioral = kind === 'behavioral_replay';
+    const missing = missingTestImport(rpl);
+    if (missing) {
+      out.push({
+        id: `${snap.stateLabel}:${rpl.runId}:replay-${rpl.replayId}`,
+        runId: rpl.runId,
+        stateLabel: snap.stateLabel,
+        findingId: lookupFindingId(findingByRun, rpl.runId),
+        attemptIndex: null,
+        category: 'setup_blocked',
+        categoryLabel: 'Blocked by Test Setup',
+        status: rpl.differentialVerdict,
+        rootCause: `Public tests could not load "${missing}" in the clean checkout of the original code, so they could not judge this patch. The recorded verdict "${rpl.differentialVerdict}" describes that setup failure, not the finding or the fix.`,
+        costUsd: null,
+        timestamp: rpl.executedAt,
+        tirionSessionId: null,
+        modelSteps: null,
+        worktreeHead: rpl.headCommit,
+      });
+      continue;
+    }
     out.push({
       id: `${snap.stateLabel}:${rpl.runId}:replay-${rpl.replayId}`,
       runId: rpl.runId,
@@ -1660,7 +1682,7 @@ function resolvePriorityBucket(params: {
   if (params.publicResult === 'not_run') {
     const sonarNote =
       params.effectiveSonarGate.status === 'passed' && params.effectiveSonarGate.commitBound
-        ? `Sonar PR gate passed, ${params.effectiveSonarGate.newIssuesCount ?? 0} new issues; `
+        ? `Sonar PR gate passed, ${params.effectiveSonarGate.newIssuesCount ?? 'unknown'} new issues; `
         : '';
     return {
       bucket: 'review_or_blocked',
@@ -2054,6 +2076,7 @@ export async function buildMorningReport(
       repairWindow.durationMs !== shiftWindow.durationMs);
   const scheduler = collectSchedulerSummary(snapshots);
   const shiftSummary: ShiftSummary = {
+    isShift: snapshots.some((s) => s.crewRun !== null || s.latestShiftRun !== null),
     shiftWindow,
     ...(hasSeparateRepairWindow ? { repairWindow } : {}),
     scout: loadScoutSummary(snapshots, options.scoutRankingPath),
@@ -2080,6 +2103,15 @@ export async function buildMorningReport(
   };
 
   const extra = loadMorningDriftAndTime(path.resolve(options.stateDir), shiftWindow.durationMs);
+  const reviewNotes = options.reviewNotes ?? [];
+  const attention = buildMorningAttention({
+    decisionQueue,
+    rejectedAttempts,
+    reviewNotes,
+    shiftSummary,
+    ...(extra.drift ? { drift: extra.drift } : {}),
+    ...(extra.watchFlaky ? { watchFlaky: extra.watchFlaky } : {}),
+  });
   return {
     schemaVersion: 1,
     generatedAt: options.generatedAt ?? new Date().toISOString(),
@@ -2087,6 +2119,8 @@ export async function buildMorningReport(
     decisionQueue,
     flakyDiagnoses,
     rejectedAttempts,
+    attention,
+    ...(reviewNotes.length > 0 ? { reviewNotes } : {}),
     ...(extra.drift ? { drift: extra.drift } : {}),
     ...(extra.timeAccounting ? { timeAccounting: extra.timeAccounting } : {}),
     ...(extra.watchFlaky ? { watchFlaky: extra.watchFlaky } : {}),

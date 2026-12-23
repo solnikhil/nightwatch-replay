@@ -17,7 +17,7 @@
 | `no_double_charged_reservations` | **PASS** | 13 distinct spend reservations (13 settled; 13 inner ledger settlements matched to crew envelopes); 0 pre-kill unsettled reservation(s) preserved; committed $0.725891 <= $8.00 cap. |
 | `no_orphan_processes` | **PASS** | 0 surviving Tirion processes after kill and after recovery; 0 unreleased worker leases. |
 | `shift_deadline_preserved` | **PASS** | Shift crew-20261223042758253 resumed (1 -> 2) keeping startedAt=2026-12-23T04:27:58.253Z and deadlineAt=2026-12-23T10:57:58.253Z. |
-| `interrupted_run_recovered` | **PASS** | No Omega run was mid-flight at kill time (shift was between tasks); this kill did not test recovery of interrupted work. |
+| `interrupted_run_recovered` | **PASS** | Tested in 1 of 2 kills; each kill's own row is below. |
 
 ## Multi-Kill Cycle Breakdown
 
@@ -29,7 +29,7 @@
 | `no_double_charged_reservations` | **PASS** | 9 distinct spend reservations (9 settled; 9 inner ledger settlements matched to crew envelopes); 0 pre-kill unsettled reservation(s) preserved; committed $0.569462 <= $8.00 cap. |
 | `no_orphan_processes` | **PASS** | 0 surviving Tirion processes after kill; all pre-kill worker leases released on resume (shift remains active for next scheduled kill). |
 | `shift_deadline_preserved` | **PASS** | Shift crew-20261223042758253 resumed (0 -> 1) keeping startedAt=2026-12-23T04:27:58.253Z and deadlineAt=2026-12-23T10:57:58.253Z. |
-| `interrupted_run_recovered` | **PASS** | Recovered 1 interrupted Omega run(s) via recovered_stale checkpoint: mailbox:d-a4f2b4ed42b20ec25982453b. |
+| `interrupted_run_recovered` | **PASS** | 1 crew work item(s) in flight at the kill finished after the restart: mailbox:d-a4f2b4ed42b20ec25982453b. |
 
 ### Kill Cycle #2 — **PASS** (PID 21332, taskkill, planned 94.80 min (5688.0s), elapsed 96.21 min (5772.8s))
 
@@ -39,7 +39,7 @@
 | `no_double_charged_reservations` | **PASS** | 13 distinct spend reservations (13 settled; 13 inner ledger settlements matched to crew envelopes); 0 pre-kill unsettled reservation(s) preserved; committed $0.725891 <= $8.00 cap. |
 | `no_orphan_processes` | **PASS** | 0 surviving Tirion processes after kill and after recovery; 0 unreleased worker leases. |
 | `shift_deadline_preserved` | **PASS** | Shift crew-20261223042758253 resumed (1 -> 2) keeping startedAt=2026-12-23T04:27:58.253Z and deadlineAt=2026-12-23T10:57:58.253Z. |
-| `interrupted_run_recovered` | **PASS** | No Omega run was mid-flight at kill time (shift was between tasks); this kill did not test recovery of interrupted work. |
+| `interrupted_run_recovered` | **NOT TESTED** | No journal step or mailbox delivery was in flight at the kill, so it did not test recovery of interrupted work. Watcher steps are not tracked here; the run log shows any it cut off. |
 
 
 ## Snapshot Timeline

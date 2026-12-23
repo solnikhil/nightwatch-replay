@@ -1,6 +1,6 @@
 # Nightwatch Replay — Approved 6-Hour Unattended Shift Runbook (Windows, No Docker)
 
-> **Status:** Approved by Nikhil (**6h**, **`$8.00` total hard cap**, **`$0.35` per session**, **`--publish github`** draft PRs only, two cryptographically randomized process-tree kills between **30 and 300 minutes** via **`recovery-proof run --kills 2`**). **Prepared and preflight-verified — do NOT start until Astra reviews and launches.**
+> **Status:** Approved (**6h**, **`$8.00` total hard cap**, **`$0.35` per session**, **`--publish github`** draft PRs only, two cryptographically randomized process-tree kills between **30 and 300 minutes** via **`recovery-proof run --kills 2`**). **Completed on 23 December 2026; see the [results](../runs/README.md).**
 
 > **Pre-Launch Evidence Integrity Correction:** Prior to launch, `docs/evidence/lanes-smoke-20261222/CORRECTION.md` corrected the earlier smoke provenance (`S2871` relabeled `developer_agent_authored` by Gemini Neon and downgraded to `static_recheck`), removed all finding-specific pre-written tests/tables from the shift path, blocked timing assertions from ever landing in PR diffs, and updated the kill schedule to 2 random kills across `30–300` minutes. Re-verified in `docs/evidence/lanes-smoke-fix-20261222/`.
 
@@ -65,7 +65,7 @@ Verify:
 
 ## 3. Exact Approved 6-Hour Launch Command (With Automated Random Kill & Resume)
 
-> **Do NOT run until Astra gives the go-ahead.** Run `preflight` (Section 2) against the exact same fresh `--state-dir` first.
+> Run `preflight` (Section 2) against the exact same fresh `--state-dir` first.
 
 ```powershell
 # Start in the nightwatch-replay repository root.

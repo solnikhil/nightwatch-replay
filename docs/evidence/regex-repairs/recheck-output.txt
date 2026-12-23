@@ -1,0 +1,4 @@
+PR 2 mismatches/300k: 0 n=8000 old 88.04ms new 0.0012ms | n=32000 old 1454.02ms new 0.0008ms
+PR 4 mismatches/300k: 0 n=8000 old 97.01ms new 0.0006ms | n=32000 old 1889.84ms new 0.0006ms
+PR 7 mismatches/300k: 0 n=8000 old 86.84ms new 0.0093ms | n=32000 old 1252.90ms new 0.0402ms
+PR 5/6 mismatches/300k: 0 n=8000 old 80.11ms new 0.0005ms | n=32000 old 1277.11ms new 0.0006ms

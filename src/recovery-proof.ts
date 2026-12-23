@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { resolveExecutable } from './executable-resolver.js';
 import { listOpenGitHubPrs, type OpenGitHubPrInfo } from './github-publisher.js';
-import { CREW_LEASE_RUN_ID, readCrewSnapshot } from './crew/recovery-snapshot.js';
+import { CREW_LEASE_RUN_ID, isCrewCompletion, readCrewSnapshot } from './crew/recovery-snapshot.js';
 import { redactSecrets } from './isolation.js';
 import { scopedTirionPids } from './scoped-tirion.js';
 import { NightwatchLedgerStore } from './ledger-store.js';
@@ -49,11 +49,15 @@ export interface RecoverySnapshot {
   readonly openGitHubPrs: readonly OpenGitHubPrInfo[];
   readonly liveProcessTree: readonly ProcessTreeNode[];
   readonly liveTirionPids: readonly number[];
+  /** Checks that could not be read. An empty list above then proves nothing. */
+  readonly unavailableChecks?: readonly ('github_prs' | 'tirion_processes')[];
 }
 
 export interface RecoveryInvariantResult {
   readonly name: string;
   readonly passed: boolean;
+  /** Nothing went wrong, but this kill gave the check nothing to test. */
+  readonly notTested?: boolean;
   readonly detail: string;
 }
 
@@ -291,17 +295,22 @@ export function inspectLiveProcessTree(rootPid: number | null): ProcessTreeNode[
 }
 
 export function listLiveTirionPids(): number[] {
+  try {
+    return probeLiveTirionPids();
+  } catch {
+    return [];
+  }
+}
+
+/** Throws when the process list cannot be read, so "none found" is never a guess. */
+function probeLiveTirionPids(): number[] {
   if (process.platform === 'win32') {
-    try {
-      const out = execFileSync(
-        getSystem32Exe('tasklist.exe'),
-        ['/FI', 'IMAGENAME eq tirion.exe', '/FO', 'CSV', '/NH'],
-        { encoding: 'utf8', windowsHide: true, timeout: 10_000 },
-      );
-      return parseWindowsTasklistPids(out);
-    } catch {
-      return [];
-    }
+    const out = execFileSync(
+      getSystem32Exe('tasklist.exe'),
+      ['/FI', 'IMAGENAME eq tirion.exe', '/FO', 'CSV', '/NH'],
+      { encoding: 'utf8', windowsHide: true, timeout: 10_000 },
+    );
+    return parseWindowsTasklistPids(out);
   }
   try {
     const out = execFileSync('/usr/bin/pgrep', ['-x', 'tirion'], {
@@ -312,8 +321,10 @@ export function listLiveTirionPids(): number[] {
       .split(/\r?\n/)
       .map((s) => Number.parseInt(s.trim(), 10))
       .filter((n) => Number.isInteger(n) && n > 0);
-  } catch {
-    return [];
+  } catch (error) {
+    // pgrep exits 1 when nothing matches.
+    if ((error as { status?: unknown }).status === 1) return [];
+    throw error;
   }
 }
 
@@ -381,6 +392,7 @@ export async function captureRecoverySnapshot(params: {
     }
   }
 
+  const unavailableChecks: ('github_prs' | 'tirion_processes')[] = [];
   let openGitHubPrs: OpenGitHubPrInfo[] = [];
   if (params.githubPublishRepo) {
     try {
@@ -388,7 +400,7 @@ export async function captureRecoverySnapshot(params: {
         ? [...params.openPrsLoader(params.githubPublishRepo)]
         : listOpenGitHubPrs({ repoFullName: params.githubPublishRepo });
     } catch {
-      openGitHubPrs = [];
+      unavailableChecks.push('github_prs');
     }
   }
 
@@ -404,7 +416,13 @@ export async function captureRecoverySnapshot(params: {
   }
 
   const inspectTree = params.processTreeInspector ?? inspectLiveProcessTree;
-  const inspectTirion = params.liveTirionInspector ?? listLiveTirionPids;
+  const inspectTirion = params.liveTirionInspector ?? probeLiveTirionPids;
+  let tirionPids: readonly number[] = [];
+  try {
+    tirionPids = inspectTirion();
+  } catch {
+    unavailableChecks.push('tirion_processes');
+  }
 
   return {
     capturedAt: new Date().toISOString(),
@@ -419,11 +437,15 @@ export async function captureRecoverySnapshot(params: {
     ledgerPrCandidates,
     openGitHubPrs,
     liveProcessTree: inspectTree(params.controllerPid ?? null),
-    liveTirionPids: scopedTirionPids(stateDir, inspectTirion(), [params.controllerPid]),
+    liveTirionPids: scopedTirionPids(stateDir, [...tirionPids], [params.controllerPid]),
+    ...(unavailableChecks.length > 0 ? { unavailableChecks } : {}),
   };
 }
 
 function checkNoDuplicatePrs(post: RecoverySnapshot): RecoveryInvariantResult {
+  if (post.unavailableChecks?.includes('github_prs')) {
+    return { name: 'no_duplicate_prs', passed: false, detail: 'The open GitHub PR list could not be read, so duplicates were not ruled out.' };
+  }
   const seenLedgerBranches = new Set<string>();
   const dupLedgerBranches: string[] = [];
   const seenFindingBase = new Set<string>();
@@ -615,6 +637,9 @@ function checkNoOrphans(
   postRecovery: RecoverySnapshot,
   allowActiveNextWorker = false,
 ): RecoveryInvariantResult {
+  if ([postKill, postRecovery].some((s) => s?.unavailableChecks?.includes('tirion_processes'))) {
+    return { name: 'no_orphan_processes', passed: false, detail: 'The process list could not be read, so leftover Tirion processes were not ruled out.' };
+  }
   const postKillTirion = postKill?.liveTirionPids.length ?? 0;
   if (allowActiveNextWorker) {
     const preLeasePids = new Set(preKill.activeWorkerLeases.map((l) => l.pid));
@@ -674,7 +699,7 @@ function checkInterruptedRunRecovered(
   const preRunning = pre.omegaRuns.filter((r) => r.status === 'running' || r.status === 'queued');
   const preIds = new Set(preRunning.map((r) => r.nightwatchRunId));
   const recoveredRuns = post.omegaRuns.filter((r) =>
-    r.checkpointReasons.some((reason) => reason.startsWith('recovered_stale:')),
+    r.checkpointReasons.some((reason) => isCrewCompletion(reason) || reason.startsWith('recovered_stale:')),
   );
   const stillStuckRunning = post.omegaRuns.filter((r) =>
     (r.status === 'running' && (!allowActiveNextWorker || preIds.has(r.nightwatchRunId))) ||
@@ -686,12 +711,14 @@ function checkInterruptedRunRecovered(
     return {
       name: 'interrupted_run_recovered',
       passed,
+      ...(passed ? { notTested: true } : {}),
       detail: passed
-        ? `No Omega run was mid-flight at kill time (shift was between tasks); this kill did not test recovery of interrupted work.`
+        ? 'No journal step or mailbox delivery was in flight at the kill, so it did not test recovery of interrupted work. Watcher steps are not tracked here; the run log shows any it cut off.'
         : `Post-recovery still has ${stillStuckRunning.length} Omega run(s) stuck in 'running'.`,
     };
   }
 
+  const crewIds = new Set(post.omegaRuns.filter((r) => r.checkpointReasons.some(isCrewCompletion)).map((r) => r.nightwatchRunId));
   const recoveredPreIds = recoveredRuns
     .filter((r) => preIds.has(r.nightwatchRunId))
     .map((r) => r.nightwatchRunId);
@@ -700,7 +727,9 @@ function checkInterruptedRunRecovered(
     name: 'interrupted_run_recovered',
     passed,
     detail: passed
-      ? `Recovered ${recoveredPreIds.length} interrupted Omega run(s) via recovered_stale checkpoint: ${recoveredPreIds.join(', ')}.`
+      ? recoveredPreIds.every((id) => crewIds.has(id))
+        ? `${recoveredPreIds.length} crew work item(s) in flight at the kill finished after the restart: ${recoveredPreIds.join(', ')}.`
+        : `Recovered ${recoveredPreIds.length} interrupted Omega run(s) via recovered_stale checkpoint: ${recoveredPreIds.join(', ')}.`
       : `Interrupted Omega run(s) [${Array.from(preIds).join(', ')}] not cleanly recovered (recovered=[${recoveredPreIds.join(', ')}], stuckRunning=${stillStuckRunning.length}).`,
   };
 }
@@ -751,6 +780,28 @@ function formatDelayLabel(ms: number | null): string {
   return `${(ms / 1000).toFixed(2)}s`;
 }
 
+function invariantRow(inv: RecoveryInvariantResult): string {
+  const label = inv.notTested ? 'NOT TESTED' : inv.passed ? 'PASS' : 'FAIL';
+  return `| \`${inv.name}\` | **${label}** | ${redactSecrets(inv.detail)} |`;
+}
+
+/** With several kills, the interrupted-work row covers all of them rather than only the last. */
+function overallInvariants(proof: RecoveryProofVerification): readonly RecoveryInvariantResult[] {
+  const cycles = proof.cycles ?? [];
+  if (cycles.length < 2) return proof.invariants;
+  return proof.invariants.map((inv) => {
+    if (inv.name !== 'interrupted_run_recovered') return inv;
+    const rows = cycles.flatMap((c) => c.invariants.filter((i) => i.name === inv.name));
+    const tested = rows.filter((r) => !r.notTested);
+    return {
+      name: inv.name,
+      passed: rows.every((r) => r.passed),
+      ...(tested.length === 0 ? { notTested: true } : {}),
+      detail: `Tested in ${tested.length} of ${cycles.length} kills; each kill's own row is below.`,
+    };
+  });
+}
+
 export function renderRecoveryProofMarkdown(proof: RecoveryProofVerification): string {
   const lines: string[] = [
     `# Pull-the-Plug Recovery Proof Report`,
@@ -789,9 +840,7 @@ export function renderRecoveryProofMarkdown(proof: RecoveryProofVerification): s
     '| --- | --- | --- |',
   );
 
-  for (const inv of proof.invariants) {
-    lines.push(`| \`${inv.name}\` | **${inv.passed ? 'PASS' : 'FAIL'}** | ${redactSecrets(inv.detail)} |`);
-  }
+  for (const inv of overallInvariants(proof)) lines.push(invariantRow(inv));
 
   if (proof.cycles && proof.cycles.length > 1) {
     lines.push('', '## Multi-Kill Cycle Breakdown', '');
@@ -804,7 +853,7 @@ export function renderRecoveryProofMarkdown(proof: RecoveryProofVerification): s
         '| --- | --- | --- |',
       );
       for (const inv of cycle.invariants) {
-        lines.push(`| \`${inv.name}\` | **${inv.passed ? 'PASS' : 'FAIL'}** | ${redactSecrets(inv.detail)} |`);
+        lines.push(invariantRow(inv));
       }
       lines.push('');
     }
