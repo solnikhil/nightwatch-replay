@@ -20,6 +20,7 @@ import {
   type ProtectedTestAudit,
   type ReplayCheckResult,
   type RerunStatisticsEvidence,
+  type StaticFinding,
 } from './types.js';
 import { classifyVitestRun, NOT_RUN_EXIT_CODE, additiveOutcome, publicOutcome, rejects } from './crew/honest.js';
 import type { TestOutcome } from './crew/messages.js';
@@ -68,6 +69,7 @@ async function runTrackedNodeCommand(params: {
   readonly env: Record<string, string>;
   readonly timeoutMs: number;
   readonly processRegistry: ProcessTreeRegistry;
+  readonly stdin?: string;
 }): Promise<SubprocessRunResult> {
   params.processRegistry.throwIfAborted();
   const start = Date.now();
@@ -75,7 +77,7 @@ async function runTrackedNodeCommand(params: {
     const child = spawn(process.execPath, params.args, {
       cwd: params.cwd,
       env: params.env,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [params.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });
 
@@ -121,28 +123,34 @@ async function runTrackedNodeCommand(params: {
     child.on('close', (code) => {
       finish(code);
     });
+    if (child.stdin) {
+      // A worker that exits before consuming its request is reported by its exit status/output.
+      child.stdin.on('error', () => {});
+      child.stdin.end(params.stdin);
+    }
   });
 }
 
-function frozenBugRule(evidence: FrozenEvidenceBundle): boolean {
-  if (evidence.evidenceKind !== 'static_recheck' || !evidence.files.some((f) => f.relativePath === 'finding.json')) return false;
-  const payload = JSON.parse(fs.readFileSync(path.join(evidence.evidenceDir, 'finding.json'), 'utf8')) as {
-    selectedFinding?: { ruleId?: string }; baseCommit?: string; staticMethod?: string;
-  };
+function frozenCompilerFinding(evidence: FrozenEvidenceBundle): StaticFinding | undefined {
+  if (evidence.evidenceKind !== 'static_recheck' || !evidence.files.some((f) => f.relativePath === 'finding.json')) return;
+  const { selectedFinding, baseCommit, staticMethod } = JSON.parse(
+    fs.readFileSync(path.join(evidence.evidenceDir, 'finding.json'), 'utf8'),
+  ) as { selectedFinding?: StaticFinding; baseCommit?: string; staticMethod?: string };
   // Previously frozen S6638 bundles keep their historical script and evidence semantics.
-  return payload.baseCommit === evidence.baseCommit && payload.staticMethod === STATIC_METHOD &&
-    isBugRule(payload.selectedFinding?.ruleId ?? '');
+  if (baseCommit === evidence.baseCommit && staticMethod === STATIC_METHOD && isBugRule(selectedFinding?.ruleId ?? '')) {
+    return selectedFinding;
+  }
 }
 
 async function compilerEvidence(params: {
   worktreeDir: string; evidence: FrozenEvidenceBundle; processRegistry: ProcessTreeRegistry;
   compilerPhase?: 'base' | 'head'; changedTypeScriptFiles?: readonly string[]; timeoutMs?: number;
-}): Promise<EvidenceRun> {
+}, finding: StaticFinding): Promise<EvidenceRun> {
   const worker = fileURLToPath(new URL(import.meta.url.endsWith('.ts') ? './sonar-compiler-worker.ts' : './sonar-compiler-worker.js', import.meta.url));
-  const args = [worker, params.evidence.evidenceDir, params.compilerPhase ?? 'head', JSON.stringify(params.changedTypeScriptFiles ?? [])];
   const result = await runTrackedNodeCommand({
-    args: worker.endsWith('.ts') ? [resolveTsxCliPath(), ...args] : args,
+    args: worker.endsWith('.ts') ? [resolveTsxCliPath(), worker] : [worker],
     cwd: params.worktreeDir, env: buildIsolatedWorkerEnv(process.env, { TZ: 'UTC' }),
+    stdin: JSON.stringify({ finding, base: params.compilerPhase === 'base', changedFiles: params.changedTypeScriptFiles ?? [] }),
     timeoutMs: params.timeoutMs ?? 60_000, processRegistry: params.processRegistry,
   });
   let compilerObservation: CompilerObservation | undefined;
@@ -193,7 +201,8 @@ export async function runIndependentEvidenceCheck(params: {
     };
   }
 
-  if (frozenBugRule(params.evidence)) return compilerEvidence(params);
+  const finding = frozenCompilerFinding(params.evidence);
+  if (finding) return compilerEvidence(params, finding);
 
   const tsxCli = resolveTsxCliPath();
   const tsconfigPath = path.join(params.worktreeDir, 'tsconfig.json');
@@ -583,7 +592,7 @@ export async function runDifferentialReplay(params: {
     };
   }
 
-  const compilerRule = frozenBugRule(params.evidence);
+  const compilerRule = frozenCompilerFinding(params.evidence) !== undefined;
   const changedTypeScriptFiles = compilerRule ? execFileSync(resolveExecutable('git'), [
     '--git-dir', params.mirrorDir, 'diff', '--no-renames', '--name-only', '-z', params.baseCommit, params.headCommit, '--',
   ], { encoding: 'utf8', timeout: 10_000, windowsHide: true }).split('\0').filter((file) => /\.[cm]?tsx?$/i.test(file)) : undefined;
