@@ -16,7 +16,9 @@ Start with the [Morning Report](2026-12-23-omega-crew-shift-v3-corrected/morning
 1. **10:30 IST:** a scheduled Scout scan. Its mailbox delivery was still in flight and finished after the restart.
 2. **11:34 IST:** a Watcher drift check, which was started again after the restart.
 
-Neither kill hit a Tirion repair. In the rehearsal, both did: each cut off a Fixer step that the restarted crew picked up again. The interrupted Tirion session itself starts over, and its reserved cost stays charged.
+Neither kill hit a Tirion repair. In the rehearsal, both did: each cut off a Fixer step that the restarted crew picked up again. The interrupted Tirion session itself starts over, and its reserved cost stays charged. The repair hit by the second kill went on to open [PR 34](https://github.com/solnikhil/umami/pull/34) as a draft. That shows recovery, not a good fix: PR 34 has the same flaw as PR 50.
+
+The recovery proof's "0 duplicate PRs" means no finding got two PRs. It does not compare patches: PRs 34 and 36, for different findings, are identical.
 
 ## What was corrected
 

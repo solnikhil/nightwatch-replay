@@ -1,0 +1,13 @@
+diff --git a/src/components/share/SimpleShareEditForm.tsx b/src/components/share/SimpleShareEditForm.tsx
+index d7d9d53..ddbbbb6 100644
+--- a/src/components/share/SimpleShareEditForm.tsx
++++ b/src/components/share/SimpleShareEditForm.tsx
+@@ -47,7 +47,7 @@ export function SimpleShareEditForm({
+       }
+     };
+ 
+-    loadShare();
++    void loadShare();
+   }, [get, modified, shareId]);
+ 
+   const handleSubmit = async (data: { name: string; allowFilter?: boolean; theme?: string }) => {

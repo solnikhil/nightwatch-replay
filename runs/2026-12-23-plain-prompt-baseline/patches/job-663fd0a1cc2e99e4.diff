@@ -1,0 +1,13 @@
+diff --git a/src/components/input/LanguageMenu.tsx b/src/components/input/LanguageMenu.tsx
+index c42dd74..1ab3fc7 100644
+--- a/src/components/input/LanguageMenu.tsx
++++ b/src/components/input/LanguageMenu.tsx
+@@ -15,7 +15,7 @@ export function LanguageMenu({ onSelect }: LanguageMenuProps) {
+   const { locale, saveLocale } = useLocale();
+ 
+   const handleSelect = (value: string) => {
+-    saveLocale(value);
++    void saveLocale(value);
+     onSelect?.(value);
+   };
+ 

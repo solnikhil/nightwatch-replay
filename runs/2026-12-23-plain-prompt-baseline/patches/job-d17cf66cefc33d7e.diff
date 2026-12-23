@@ -1,0 +1,11 @@
+diff --git a/packages/mcp/tsup.config.ts b/packages/mcp/tsup.config.ts
+index 94204f3..218530a 100644
+--- a/packages/mcp/tsup.config.ts
++++ b/packages/mcp/tsup.config.ts
+@@ -9,5 +9,5 @@ export default defineConfig({
+   clean: true,
+   splitting: false,
+   target: 'es2022',
+-  banner: ({ format }) => (format === 'esm' ? {} : {}),
++  banner: () => ({}),
+ });

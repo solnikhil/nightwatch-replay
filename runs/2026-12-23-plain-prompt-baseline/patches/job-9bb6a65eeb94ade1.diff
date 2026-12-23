@@ -1,0 +1,22 @@
+diff --git a/src/components/hooks/useLocale.ts b/src/components/hooks/useLocale.ts
+index 81e93e6..80ca1dc 100644
+--- a/src/components/hooks/useLocale.ts
++++ b/src/components/hooks/useLocale.ts
+@@ -55,7 +55,7 @@ export function useLocale() {
+ 
+   useEffect(() => {
+     if (!messages[locale]) {
+-      saveLocale(locale);
++      void saveLocale(locale);
+     }
+   }, [locale]);
+ 
+@@ -69,7 +69,7 @@ export function useLocale() {
+     const locale = url.searchParams.get('locale');
+ 
+     if (locale) {
+-      saveLocale(locale);
++      void saveLocale(locale);
+     }
+   }, []);
+ 

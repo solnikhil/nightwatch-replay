@@ -14,6 +14,12 @@ runs/*/*
 !runs/*/*.html
 !runs/*/*.json
 runs/*/*/**
+# The reviewed plain-prompt comparison also publishes its patches and scripts.
+!runs/2026-12-23-plain-prompt-baseline/*.mjs
+!runs/2026-12-23-plain-prompt-baseline/patches/
+!runs/2026-12-23-plain-prompt-baseline/patches/*.diff
+!runs/2026-12-23-plain-prompt-baseline/crew-prisma-patches/
+!runs/2026-12-23-plain-prompt-baseline/crew-prisma-patches/*.diff
 
 # Sensitive and live state exclusions also apply inside runs/.
 .env

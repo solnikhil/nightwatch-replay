@@ -1,0 +1,13 @@
+diff --git a/src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx b/src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx
+index 5c3eb37..01265aa 100644
+--- a/src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx
++++ b/src/app/(main)/websites/[websiteId]/settings/ShareEditForm.tsx
+@@ -57,7 +57,7 @@ export function ShareEditForm({
+         setIsLoading(false);
+       }
+     };
+-    loadShare();
++    void loadShare();
+   }, [shareId, modified]);
+ 
+   const handleSubmit = async (data: any) => {

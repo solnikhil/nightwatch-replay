@@ -1,0 +1,13 @@
+diff --git a/src/app/(main)/UpdateNotice.tsx b/src/app/(main)/UpdateNotice.tsx
+index 5725468..d326d52 100644
+--- a/src/app/(main)/UpdateNotice.tsx
++++ b/src/app/(main)/UpdateNotice.tsx
+@@ -38,7 +38,7 @@ export function UpdateNotice({ user, config }) {
+ 
+   useEffect(() => {
+     if (allowUpdate) {
+-      checkVersion();
++      void checkVersion();
+     }
+   }, [allowUpdate]);
+ 

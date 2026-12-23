@@ -1,0 +1,83 @@
+Prisma tests with the generated client copied into the checkout: npx vitest run src/lib/prisma.test.ts
+Recorded 23 December 2026. Colour codes removed and local paths shortened.
+
+=== original code
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/base
+
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  13:31:18
+   Duration  5.93s (environment 68%, setup 23%, tests 6%, transform 3%)
+
+=== crew patch, job-3cd63d5fed05d3f3
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/crew-3cd63d5fed05d3f3
+
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  13:31:36
+   Duration  5.79s (environment 68%, setup 24%, tests 4%, transform 3%, import 1%)
+
+=== plain patch, job-3cd63d5fed05d3f3
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/plain-3cd63d5fed05d3f3
+
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  13:31:36
+   Duration  5.79s (environment 68%, setup 24%, tests 4%, transform 3%, import 1%)
+
+=== crew patch, job-8aba11e391a70ae4
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/crew-8aba11e391a70ae4
+
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  13:31:55
+   Duration  7.12s (environment 71%, setup 21%, tests 4%, transform 3%)
+
+=== plain patch, job-8aba11e391a70ae4
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/plain-8aba11e391a70ae4
+
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  13:31:55
+   Duration  7.07s (environment 71%, setup 21%, tests 4%, transform 3%)
+
+=== crew patch, job-9f05d556d312b19c
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/crew-9f05d556d312b19c
+
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  13:32:13
+   Duration  6.27s (environment 68%, setup 23%, tests 5%, transform 3%)
+
+=== plain patch, job-9f05d556d312b19c
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/plain-9f05d556d312b19c
+
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  13:32:13
+   Duration  6.18s (environment 68%, setup 23%, tests 5%, transform 3%, import 1%)
+
+=== crew patch, job-a573857f83d015c5
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/crew-a573857f83d015c5
+
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  13:32:35
+   Duration  6.62s (environment 68%, setup 23%, tests 5%, transform 3%)
+
+=== plain patch, job-a573857f83d015c5
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/plain-a573857f83d015c5
+
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  13:32:35
+   Duration  6.62s (environment 68%, setup 23%, tests 5%, transform 3%)

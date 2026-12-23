@@ -8,9 +8,9 @@
 
 | What happened | Proof | Limit |
 | --- | --- | --- |
-| **Five slow regular expressions fixed.** An 8,000-character input went from 54–125 ms to under 0.1 ms. Public tests and SonarQube pass on each commit. | [Measurements](docs/evidence/trial-20261222-1h/CORRECTION.md) · [Re-check: same output on 300,000 random inputs each](docs/evidence/regex-repairs/recheck-output.txt) · PRs [2](https://github.com/solnikhil/umami/pull/2), [4](https://github.com/solnikhil/umami/pull/4), [5](https://github.com/solnikhil/umami/pull/5), [6](https://github.com/solnikhil/umami/pull/6), [7](https://github.com/solnikhil/umami/pull/7) | Made in the one-hour trial on 22 December, before the current crew, and verified afterwards. |
+| **Five slow regular expressions fixed.** An 8,000-character input went from 54–125 ms to under 0.1 ms. Public tests and SonarQube pass on each commit. | [Measurements](docs/evidence/trial-20261222-1h/CORRECTION.md) · [Re-check: same output on 300,000 random inputs each](docs/evidence/regex-repairs/recheck-output.txt) · PRs [2](https://github.com/solnikhil/umami/pull/2), [4](https://github.com/solnikhil/umami/pull/4), [5](https://github.com/solnikhil/umami/pull/5), [6](https://github.com/solnikhil/umami/pull/6), [7](https://github.com/solnikhil/umami/pull/7) | Made in the one-hour trial on 22 December, before the current crew, and verified afterwards. A sixth fix, [PR 12](https://github.com/solnikhil/umami/pull/12), is left out because it also changes behaviour: it throws an error on an unmatched `{` that the old code left alone. |
 | **6h 30m unattended**, through two forced process kills, for an estimated $0.73. | [Run log](runs/night-shift.log) · [Recovery proof](runs/2026-12-23-omega-crew-shift-v3-corrected/recovery-proof-report.md) | The kills hit a scan and an upstream check, not a repair. |
-| **Two kills in the middle of live repairs.** The crew picked both jobs up again and opened no duplicate PR. | [Recovery proof](runs/2026-12-23-rehearsal-3-mid-repair-kills/recovery-proof-report.md) | A separate 30-minute rehearsal. The interrupted Tirion session starts over. |
+| **Two kills in the middle of live repairs.** The crew picked both jobs up again and opened no second PR for the same finding. | [Recovery proof](runs/2026-12-23-rehearsal-3-mid-repair-kills/recovery-proof-report.md) | A separate 30-minute rehearsal. The interrupted Tirion session starts over. Two of its PRs, for different findings, contain [the same patch](#known-limitations). |
 | **Four draft PRs, none approved.** SonarQube passed all four, but no public test covered them. | [Morning Report](runs/2026-12-23-omega-crew-shift-v3-corrected/summary.md) | They are small static fixes, and [PR 50](https://github.com/solnikhil/umami/pull/50) should not be approved. |
 | **Compared with one plain Tirion prompt** on the same 17 findings. The plain prompt offered 17 patches, and two break the build or types. The crew offered four, and none do. It also wrongly held back four good fixes. | [Comparison](runs/2026-12-23-plain-prompt-baseline/README.md) | One run per finding. |
 
@@ -149,11 +149,25 @@ npm run check:coverage
 
 ### 1. Zero-Spend End-to-End Behavioral Replay Check (`npm run e2e`)
 
-Replays frozen `0.2.0` behavioral bundles for Umami **PR #1** (`typescript:S7767` `parseTime`) and **PR #6** (`typescript:S8786` `excludeShareFilterParam`) against their real base and head commits, validates commit-bound receipts, and exports the Morning Report — **$0.00 Tirion spend and 0 PRs created**:
+This replays two real bugs, from Umami [PR 1](https://github.com/solnikhil/umami/pull/1) and [PR 6](https://github.com/solnikhil/umami/pull/6), on the code before and after each fix. It spends nothing and opens no PRs. You need Node 24 and Git, but not Tirion, Docker or a database.
+
+Run this in PowerShell from an empty folder with a short path, such as `C:\nw`:
 
 ```powershell
+git clone https://github.com/solnikhil/nightwatch-replay.git
+git -c core.longpaths=true clone https://github.com/solnikhil/umami.git umami-reference
+
+# Umami only installs with pnpm 12.3.4. Corepack comes with Node 24 and runs that exact version.
+Set-Location umami-reference
+corepack pnpm@12.3.4 install --frozen-lockfile
+
+Set-Location ..\nightwatch-replay
+npm ci
+npm run build
 npm run e2e -- --repo ..\umami-reference
 ```
+
+The output should show `"passed": true` and `"differentialVerdict": "fixed"` twice. If it says `not_reproduced_on_base`, Umami's dependencies are probably missing, so check that the `corepack` step succeeded.
 
 ### 2. Pre-Flight Check Before an Unattended Shift
 
@@ -273,6 +287,7 @@ node dist/cli.js replay --state-dir .\.nightwatch-overnight --run-id 'REPLACE_WI
 
 ## Known Limitations
 
+- **Duplicate patches:** Nightwatch checks for duplicates by SonarQube issue, not by patch. When several issues sit in one function, the crew can fix all of them for each issue and open identical PRs. On Umami, PRs 39, 41, 44 and 50 contain the same patch, and so do 34 and 36.
 - **Worker isolation is not an OS security boundary yet:** Environment allowlisting, isolated git worktrees, Tirion `--shell-sandbox required`, and protected-test SHA-256 checks enforce credential separation and test integrity for trusted/semi-trusted repos, but do not substitute for VM/container isolation of untrusted code. On Windows, `node_modules` is linked via a directory junction (a writable filesystem pointer, not a read-only mount). Use a restricted OS account without publishing credentials for untrusted repos.
 - **Static re-checks are not behavioral proof:** Rules like `typescript:S7773` (ES6 `Number.parseInt`/`Number.parseFloat` equivalence) or `typescript:S8786` inside framework/DB/React-coupled modules cannot be reproduced as standalone behavioral failures; Nightwatch explicitly tags them `static_recheck` rather than `behavioral_replay`.
 - **Supported Sonar rules:** Currently scopes autonomous repairs to eight TypeScript rules. Four (`S7767`, `S8786`, `S2871`, `S7773`) need co-located public tests or Lane A's additive-test policy. Four more (`S9383`, `S7727`, `S3923`, `S6638`) are checked with the TypeScript compiler, and stay in draft when no public test covers them. Security vulnerabilities, security hotspots, secrets, Docker, CI workflows, and sensitive paths are skipped for human review.

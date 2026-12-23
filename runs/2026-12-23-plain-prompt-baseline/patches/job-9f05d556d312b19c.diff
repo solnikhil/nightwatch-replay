@@ -1,0 +1,13 @@
+diff --git a/src/lib/prisma.ts b/src/lib/prisma.ts
+index 4d6047a..b43691b 100644
+--- a/src/lib/prisma.ts
++++ b/src/lib/prisma.ts
+@@ -374,7 +374,7 @@ function getPropertyFilterQuery(
+     switch (dataType) {
+       case DATA_TYPE.number: {
+         const col = 'cast(number_value as decimal)';
+-        params[valParam] = parseFloat(value) || 0;
++        params[valParam] = Number.parseFloat(value) || 0;
+         const opMap: Record<string, string> = {
+           [OPERATORS.equals]: `${col} = {{${valParam}}}`,
+           [OPERATORS.notEquals]: `${col} != {{${valParam}}}`,
