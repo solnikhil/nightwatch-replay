@@ -1,0 +1,224 @@
+Umami tracker, before and after the plain prompt's patch (patches/job-4bbf91875c48c38f.diff).
+Recorded 23 December 2026. Colour codes removed and local paths shortened.
+
+=== Original code: npx rollup -c rollup.tracker.config.js (exit 0)
+src/tracker/index.ts → public/script.js...
+created public/script.js in 5.5s
+
+=== Patched code: npx rollup -c rollup.tracker.config.js (exit 1)
+src/tracker/index.ts → public/script.js...
+(!) [plugin typescript] src/tracker/index.ts (320:5): @rollup/plugin-typescript TS2304: Cannot find name '__COLLECT_API_HOST__'.
+<workspace>/nightwatch-baseline/ptest/plain-4bbf/src/tracker/index.ts:320:5
+
+320     __COLLECT_API_HOST__ ||
+        ~~~~~~~~~~~~~~~~~~~~
+
+[!] RollupError: src/tracker/index.ts (52:29): Expression expected (Note that you need plugins to import files that are not JavaScript)
+src/tracker/index.ts (52:29)
+50:     const domains = domain.split(',').map(n => n.trim());
+51:     const host = hostUrl ||
+52:         __COLLECT_API_HOST__ ||
+                                 ^
+53:         (currentScript ? currentScript.src.split('/').slice(0, -1).join('/') : '');
+54:     if (!currentScript && !host)
+    at Object.getRollupError (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\parseAst.js:326:41)
+    at ParseError.initialise (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\rollup.js:18129:40)
+    at convertNode (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\rollup.js:19602:10)
+    at convertProgram (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\rollup.js:18838:12)
+    at Module.setSource (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\rollup.js:20657:24)
+    at ModuleLoader.addModuleSource (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\rollup.js:24624:9)
+  [cause] RollupError: Expression expected
+      at Object.getRollupError (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\parseAst.js:326:41)
+      at ParseError.initialise (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\rollup.js:18129:40)
+      at convertNode (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\rollup.js:19602:10)
+      at convertProgram (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\rollup.js:18838:12)
+      at Module.setSource (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\rollup.js:20657:24)
+      at ModuleLoader.addModuleSource (<workspace>\umami-reference\node_modules\.pnpm\rollup@4.68.5\node_modules\rollup\dist\shared\rollup.js:24624:9)
+
+=== Original code: npx vitest run src/tracker (the one failure is the known flaky test)
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/base
+
+ ❯ src/tracker/index.test.ts (34 tests | 1 failed) 688ms
+   × does not initialize when there is no currentScript and no hostUrl 93ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/tracker/index.test.ts > does not initialize when there is no currentScript and no hostUrl
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
+
+Received:
+
+  1st vi.fn() call:
+
+    Array [
+      "https://analytics.example.com/api/send",
+      Object {
+        "body": "{"type":"event","payload":{"website":"website-id","screen":"0x0","language":"en-US","title":"","hostname":"localhost","url":"http://localhost:3000/","referrer":"/#"}}",
+        "credentials": "omit",
+        "headers": Object {
+          "Content-Type": "application/json",
+          "x-umami-hostname": "localhost",
+          "x-umami-website-id": "website-id",
+        },
+        "keepalive": true,
+        "method": "POST",
+      },
+    ]
+
+
+Number of calls: 1
+
+ ❯ src/tracker/index.test.ts:375:25
+    373|
+    374|   await new Promise(resolve => setTimeout(resolve, 50));
+    375|   expect(fetchMock).not.toHaveBeenCalled();
+       |                         ^
+    376|   expect(window.umami).toBeUndefined();
+    377| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 35 passed (36)
+   Start at  13:33:27
+   Duration  15.87s (environment 68%, setup 22%, tests 8%, transform 2%)
+
+=== Patched code: npx vitest run src/tracker
+RUN  v5.1.0 <workspace>/nightwatch-baseline/ptest/plain-4bbf
+
+ ❯ src/tracker/popstate-hash.test.ts (1 test | 1 failed) 196ms
+   × does not track page views for hash-only navigation 191ms
+ ❯ src/tracker/popstate.test.ts (1 test | 1 failed) 110ms
+   × tracks one page view per browser back/forward navigation (popstate) 106ms
+ ❯ src/tracker/index.test.ts (34 tests | 34 failed) 7900ms
+   × identifies data-distinct-id before the initial page view 94ms
+   × does not track when loaded in a frame named umami.disabled 369ms
+   × still tracks in a top-level window named umami.disabled 307ms
+   × ignores clicks dispatched on non-element targets 249ms
+   × lets tracked link clicks navigate without waiting for the collector 219ms
+   × does not hold tracked link clicks for a synchronous beforeSend 291ms
+   × holds tracked link clicks until an async beforeSend settles, then navigates 248ms
+   × holds tracked link clicks for a beforeSend that returns a non-native thenable 289ms
+   × configures tracker from umamiConfig only, with no data-* attributes 263ms
+   × data-* attribute takes precedence over umamiConfig 251ms
+   × tracks when the hostname is in domains given as an array in umamiConfig 249ms
+   × does not track when the hostname is not in domains given as an array in umamiConfig 369ms
+   × applies beforeSend given as a function in umamiConfig 223ms
+   × applies beforeSend given as a string name in umamiConfig 207ms
+   × does not initialize when there is no currentScript and no hostUrl 278ms
+   × initializes without currentScript when websiteId and hostUrl are provided in umamiConfig 203ms
+   × sends data-salt in the payload 44ms
+   × sends umamiConfig.salt in the payload 302ms
+   × omits salt when it is not configured 243ms
+   ❯ data-salt-rotation (9)
+     × generates the salt for hourly 293ms
+     × generates the salt for daily 213ms
+     × generates the salt for weekly 285ms
+     × generates the salt for monthly 264ms
+     × starts the week in the previous month when needed 253ms
+     × reads umamiConfig.saltRotation 113ms
+     × prefers an explicit salt 203ms
+     × omits salt for an unknown value 26ms
+     × rotates on a page that stays open 297ms
+   × records LCP and FCP when page is loaded in foreground and paint occurs before being hidden 114ms
+   × discards LCP and FCP when page is loaded in a background tab 243ms
+   × discards LCP and FCP when tab becomes hidden before paint fires 230ms
+   × discards LCP and FCP when tab was loaded in background even if visible when tracker initializes 282ms
+   × does not accept deferred FCP/LCP after SPA history navigation on background-loaded page 102ms
+   × records LCP and FCP relative to activation for a prerendered page 270ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 36 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/tracker/index.test.ts > identifies data-distinct-id before the initial page view
+ FAIL  src/tracker/popstate-hash.test.ts > does not track page views for hash-only navigation
+ FAIL  src/tracker/popstate.test.ts > tracks one page view per browser back/forward navigation (popstate)
+RolldownError: Parse failure: Parse failed with 1 error:
+Unexpected token
+42:   const autoPageview = config("auto-pageview") !== _false;
+43:   const domains = domain.split(",").map((n) => n.trim());
+44:   const host = hostUrl ||  || (currentScript ? currentScript.src.split("/").slice(0, -1).join("/") : "");
+                               ^
+45:   if (!currentScript && !host) return;
+46:   const endpoint = `${host.replace(/\/$/, "")}/api/send`;
+At file: /src/tracker/index.ts:44:26
+  File: /src/tracker/index.ts:44:26
+  42 |  	const autoPageview = config("auto-pageview") !== _false;
+  43 |  	const domains = domain.split(",").map((n) => n.trim());
+  44 |  	const host = hostUrl ||  || (currentScript ? currentScript.src.split("/").slice(0, -1).join("/") : "");
+     |                            ^
+  45 |  	if (!currentScript && !host) return;
+  46 |  	const endpoint = `${host.replace(/\/$/, "")}/api/send`;
+ ❯ error ../../../umami-reference/node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/shared/logs-DyTyzzWG.mjs:164:24
+ ❯ normalizeParseError ../../../umami-reference/node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/parse-ast-index.mjs:25:9
+ ❯ wrap ../../../umami-reference/node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/parse-ast-index.mjs:5:39
+ ❯ parseAstAsync ../../../umami-reference/node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/parse-ast-index.mjs:54:9
+ ❯ ssrTransformScript ../../../umami-reference/node_modules/.pnpm/vite@8.3.8_@types+node@26.6_c13fb0334218bcbb02a602fb5b3cdb45/node_modules/vite/dist/node/chunks/node.js:16480:9
+ ❯ loadAndTransform ../../../umami-reference/node_modules/.pnpm/vite@8.3.8_@types+node@26.6_c13fb0334218bcbb02a602fb5b3cdb45/node_modules/vite/dist/node/chunks/node.js:20146:64
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/36]⎯
+
+ FAIL  src/tracker/index.test.ts > does not track when loaded in a frame named umami.disabled
+ FAIL  src/tracker/index.test.ts > still tracks in a top-level window named umami.disabled
+ FAIL  src/tracker/index.test.ts > ignores clicks dispatched on non-element targets
+ FAIL  src/tracker/index.test.ts > lets tracked link clicks navigate without waiting for the collector
+ FAIL  src/tracker/index.test.ts > does not hold tracked link clicks for a synchronous beforeSend
+ FAIL  src/tracker/index.test.ts > holds tracked link clicks until an async beforeSend settles, then navigates
+ FAIL  src/tracker/index.test.ts > holds tracked link clicks for a beforeSend that returns a non-native thenable
+ FAIL  src/tracker/index.test.ts > configures tracker from umamiConfig only, with no data-* attributes
+ FAIL  src/tracker/index.test.ts > data-* attribute takes precedence over umamiConfig
+ FAIL  src/tracker/index.test.ts > tracks when the hostname is in domains given as an array in umamiConfig
+ FAIL  src/tracker/index.test.ts > does not track when the hostname is not in domains given as an array in umamiConfig
+ FAIL  src/tracker/index.test.ts > applies beforeSend given as a function in umamiConfig
+ FAIL  src/tracker/index.test.ts > applies beforeSend given as a string name in umamiConfig
+ FAIL  src/tracker/index.test.ts > does not initialize when there is no currentScript and no hostUrl
+ FAIL  src/tracker/index.test.ts > initializes without currentScript when websiteId and hostUrl are provided in umamiConfig
+ FAIL  src/tracker/index.test.ts > sends data-salt in the payload
+ FAIL  src/tracker/index.test.ts > sends umamiConfig.salt in the payload
+ FAIL  src/tracker/index.test.ts > omits salt when it is not configured
+ FAIL  src/tracker/index.test.ts > data-salt-rotation > generates the salt for hourly
+ FAIL  src/tracker/index.test.ts > data-salt-rotation > generates the salt for daily
+ FAIL  src/tracker/index.test.ts > data-salt-rotation > generates the salt for weekly
+ FAIL  src/tracker/index.test.ts > data-salt-rotation > generates the salt for monthly
+ FAIL  src/tracker/index.test.ts > data-salt-rotation > starts the week in the previous month when needed
+ FAIL  src/tracker/index.test.ts > data-salt-rotation > reads umamiConfig.saltRotation
+ FAIL  src/tracker/index.test.ts > data-salt-rotation > prefers an explicit salt
+ FAIL  src/tracker/index.test.ts > data-salt-rotation > omits salt for an unknown value
+ FAIL  src/tracker/index.test.ts > data-salt-rotation > rotates on a page that stays open
+ FAIL  src/tracker/index.test.ts > records LCP and FCP when page is loaded in foreground and paint occurs before being hidden
+ FAIL  src/tracker/index.test.ts > discards LCP and FCP when page is loaded in a background tab
+ FAIL  src/tracker/index.test.ts > discards LCP and FCP when tab becomes hidden before paint fires
+ FAIL  src/tracker/index.test.ts > discards LCP and FCP when tab was loaded in background even if visible when tracker initializes
+ FAIL  src/tracker/index.test.ts > does not accept deferred FCP/LCP after SPA history navigation on background-loaded page
+ FAIL  src/tracker/index.test.ts > records LCP and FCP relative to activation for a prerendered page
+RolldownError: Parse failure: Parse failed with 1 error:
+Unexpected token
+42:   const autoPageview = config("auto-pageview") !== _false;
+43:   const domains = domain.split(",").map((n) => n.trim());
+44:   const host = hostUrl ||  || (currentScript ? currentScript.src.split("/").slice(0, -1).join("/") : "");
+                               ^
+45:   if (!currentScript && !host) return;
+46:   const endpoint = `${host.replace(/\/$/, "")}/api/send`;
+At file: /src/tracker/index.ts:44:26
+  File: /src/tracker/index.ts:44:26
+  42 |  	const autoPageview = config("auto-pageview") !== _false;
+  43 |  	const domains = domain.split(",").map((n) => n.trim());
+  44 |  	const host = hostUrl ||  || (currentScript ? currentScript.src.split("/").slice(0, -1).join("/") : "");
+     |                            ^
+  45 |  	if (!currentScript && !host) return;
+  46 |  	const endpoint = `${host.replace(/\/$/, "")}/api/send`;
+ ❯ error ../../../umami-reference/node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/shared/logs-DyTyzzWG.mjs:164:24
+ ❯ normalizeParseError ../../../umami-reference/node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/parse-ast-index.mjs:25:9
+ ❯ wrap ../../../umami-reference/node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/parse-ast-index.mjs:5:39
+ ❯ parseAstAsync ../../../umami-reference/node_modules/.pnpm/rolldown@1.2.19/node_modules/rolldown/dist/parse-ast-index.mjs:54:9
+ ❯ ssrTransformScript ../../../umami-reference/node_modules/.pnpm/vite@8.3.8_@types+node@26.6_c13fb0334218bcbb02a602fb5b3cdb45/node_modules/vite/dist/node/chunks/node.js:16480:9
+ ❯ loadAndTransform ../../../umami-reference/node_modules/.pnpm/vite@8.3.8_@types+node@26.6_c13fb0334218bcbb02a602fb5b3cdb45/node_modules/vite/dist/node/chunks/node.js:20146:64
+ ❯ fetchModule ../../../umami-reference/node_modules/.pnpm/vite@8.3.8_@types+node@26.6_c13fb0334218bcbb02a602fb5b3cdb45/node_modules/vite/dist/node/chunks/node.js:36229:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/36]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  36 failed (36)
+   Start at  13:33:26
+   Duration  22.43s (environment 62%, setup 19%, tests 17%, transform 2%)

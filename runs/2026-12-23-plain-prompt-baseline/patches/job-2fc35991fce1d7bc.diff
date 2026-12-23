@@ -1,0 +1,13 @@
+diff --git a/src/components/hooks/useLocale.ts b/src/components/hooks/useLocale.ts
+index 81e93e6..143ba48 100644
+--- a/src/components/hooks/useLocale.ts
++++ b/src/components/hooks/useLocale.ts
+@@ -55,7 +55,7 @@ export function useLocale() {
+ 
+   useEffect(() => {
+     if (!messages[locale]) {
+-      saveLocale(locale);
++      void saveLocale(locale);
+     }
+   }, [locale]);
+ 

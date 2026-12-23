@@ -1,0 +1,13 @@
+diff --git a/src/tracker/index.ts b/src/tracker/index.ts
+index 614ed67..0fc79e5 100644
+--- a/src/tracker/index.ts
++++ b/src/tracker/index.ts
+@@ -730,7 +730,7 @@ type MetricEntry = PerformanceEntry & {
+ 
+       sent = true;
+       if (timeoutId) clearTimeout(timeoutId);
+-      send({ ...getPayload(), ...metrics }, 'performance');
++      void send({ ...getPayload(), ...metrics }, 'performance');
+     };
+ 
+     flushPerformance = () => {

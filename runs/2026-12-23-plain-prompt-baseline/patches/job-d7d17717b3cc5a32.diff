@@ -1,0 +1,13 @@
+diff --git a/src/app/logout/LogoutPage.tsx b/src/app/logout/LogoutPage.tsx
+index 3c04c18..979e950 100644
+--- a/src/app/logout/LogoutPage.tsx
++++ b/src/app/logout/LogoutPage.tsx
+@@ -23,7 +23,7 @@ export function LogoutPage() {
+       }
+     }
+ 
+-    logout();
++    void logout();
+   }, [router, post]);
+ 
+   return null;

@@ -14,7 +14,8 @@
       "session": "sess_ba6d1073ab9901dd",
       "estimatedUsd": 0.042793,
       "modelSteps": 3
-    }
+    },
+    "silencesWarningWithVoid": true
   },
   {
     "job": "job-23dd12389f5058db",
@@ -43,7 +44,8 @@
       "session": "sess_d27d1184525ca9e7",
       "estimatedUsd": 0.046226,
       "modelSteps": 8
-    }
+    },
+    "silencesWarningWithVoid": true
   },
   {
     "job": "job-23e4ce336a332608",
@@ -72,7 +74,8 @@
       "session": "sess_553ee72d565e8230",
       "estimatedUsd": 0.082925,
       "modelSteps": 12
-    }
+    },
+    "silencesWarningWithVoid": true
   },
   {
     "job": "job-2fc35991fce1d7bc",
@@ -89,7 +92,8 @@
       "session": "sess_edbeeafccceff76f",
       "estimatedUsd": 0.065937,
       "modelSteps": 5
-    }
+    },
+    "silencesWarningWithVoid": true
   },
   {
     "job": "job-3cd63d5fed05d3f3",
@@ -135,7 +139,8 @@
       "session": "sess_fbfd328875e10a6c",
       "estimatedUsd": 0.073416,
       "modelSteps": 12
-    }
+    },
+    "note": "The tracker build fails with this patch (tracker-build.txt). The type check here covers the project sources, not that build."
   },
   {
     "job": "job-54713353b98984fa",
@@ -152,7 +157,8 @@
       "session": "sess_9357cc245490e68b",
       "estimatedUsd": 0.080012,
       "modelSteps": 12
-    }
+    },
+    "silencesWarningWithVoid": true
   },
   {
     "job": "job-622409a15b43f04a",
@@ -186,7 +192,8 @@
       "session": "sess_647990731c0d2239",
       "estimatedUsd": 0.037677,
       "modelSteps": 6
-    }
+    },
+    "silencesWarningWithVoid": true
   },
   {
     "job": "job-8aba11e391a70ae4",
@@ -249,7 +256,8 @@
       "session": "sess_edf41f57a4286335",
       "estimatedUsd": 0.038006,
       "modelSteps": 5
-    }
+    },
+    "silencesWarningWithVoid": true
   },
   {
     "job": "job-9f05d556d312b19c",
@@ -336,7 +344,8 @@
     "typeCheck": "not_run",
     "publicTests": "not_run",
     "verdict": "unfixed",
-    "checkDetail": "{\"findingId\":\"sonar_bug_d3bae32f22f1df141a55ae32\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/app/logout/LogoutPage.tsx: project types loaded\",\"total\":1,\"passed\":1,\"failed\":0,\"results\":[{\"kind\":\"defect\",\"passed\":true}]}"
+    "checkDetail": "{\"findingId\":\"sonar_bug_d3bae32f22f1df141a55ae32\",\"evidenceKind\":\"static_recheck\",\"method\":\"TypeScript compiler API: frozen expression text and enclosing function\",\"types\":\"src/app/logout/LogoutPage.tsx: project types loaded\",\"total\":1,\"passed\":1,\"failed\":0,\"results\":[{\"kind\":\"defect\",\"passed\":true}]}",
+    "note": "This is PR 52. The type check timed out during this comparison, so the verdict here defaults to \"unfixed\". The same check passed during the shift, as the PR description records."
   },
   {
     "job": "job-d7d17717b3cc5a32",
@@ -353,7 +362,8 @@
       "session": "sess_1add7aa04e093da6",
       "estimatedUsd": 0.046603,
       "modelSteps": 9
-    }
+    },
+    "silencesWarningWithVoid": true
   },
   {
     "job": "job-f23d246733095826",
@@ -382,6 +392,7 @@
       "session": "sess_4e1e4a199c0fb7ab",
       "estimatedUsd": 0.040587,
       "modelSteps": 6
-    }
+    },
+    "silencesWarningWithVoid": true
   }
 ]

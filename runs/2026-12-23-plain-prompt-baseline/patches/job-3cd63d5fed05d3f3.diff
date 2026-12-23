@@ -1,0 +1,16 @@
+diff --git a/src/lib/prisma.ts b/src/lib/prisma.ts
+index 4d6047a..0eef3b9 100644
+--- a/src/lib/prisma.ts
++++ b/src/lib/prisma.ts
+@@ -308,7 +308,10 @@ function getQueryParams(filters: Record<string, any>) {
+ 
+ function parseFilters(filters: Record<string, any>, options?: QueryOptions) {
+   const joinSession = Object.keys(filters).find(key => {
+-    const baseName = key.replace(/\d+$/, '');
++    let baseName = key;
++    while (baseName.length > 0 && /\d$/.test(baseName)) {
++      baseName = baseName.slice(0, -1);
++    }
+     return ['referrer', ...SESSION_COLUMNS].includes(baseName);
+   });
+ 

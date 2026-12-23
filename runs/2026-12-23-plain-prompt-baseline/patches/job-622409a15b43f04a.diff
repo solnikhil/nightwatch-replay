@@ -1,0 +1,13 @@
+diff --git a/src/lib/react.ts b/src/lib/react.ts
+index c1cf141..022a925 100644
+--- a/src/lib/react.ts
++++ b/src/lib/react.ts
+@@ -68,7 +68,7 @@ export function renderChildren(
+   options?: { validChildren?: any[]; onlyRenderValid?: boolean },
+ ): ReactNode {
+   if (typeof children === 'function' && items?.length > 0) {
+-    return cloneChildren(items.map(children), handler, options);
++    return cloneChildren(items.map(item => children(item)), handler, options);
+   }
+ 
+   return cloneChildren(getFragmentChildren(children as ReactNode), handler, options);

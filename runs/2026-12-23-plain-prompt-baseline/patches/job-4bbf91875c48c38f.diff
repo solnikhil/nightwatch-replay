@@ -1,0 +1,34 @@
+diff --git a/.git-commit-msg.txt b/.git-commit-msg.txt
+new file mode 100644
+index 0000000..93dd72e
+--- /dev/null
++++ b/.git-commit-msg.txt
+@@ -0,0 +1,4 @@
++fix(tracker): remove string literal from || expression (S6638)
++
++The build-time placeholder __COLLECT_API_HOST__ should be an identifier
++rather than a string literal to avoid the constant truthiness warning.
+diff --git a/src/declaration.d.ts b/src/declaration.d.ts
+index d14a04f..7b7c3ba 100644
+--- a/src/declaration.d.ts
++++ b/src/declaration.d.ts
+@@ -14,3 +14,6 @@ declare module 'semver';
+ declare module 'tsup';
+ declare module 'uuid';
+ declare module '@umami/esbuild-plugin-css-modules';
++
++declare const __COLLECT_API_HOST__: string;
++declare const __COLLECT_API_ENDPOINT__: string;
+diff --git a/src/tracker/index.ts b/src/tracker/index.ts
+index 614ed67..6e813ad 100644
+--- a/src/tracker/index.ts
++++ b/src/tracker/index.ts
+@@ -317,7 +317,7 @@ type MetricEntry = PerformanceEntry & {
+   const domains = domain.split(',').map(n => n.trim());
+   const host =
+     hostUrl ||
+-    '__COLLECT_API_HOST__' ||
++    __COLLECT_API_HOST__ ||
+     (currentScript ? currentScript.src.split('/').slice(0, -1).join('/') : '');
+ 
+   if (!currentScript && !host) return;

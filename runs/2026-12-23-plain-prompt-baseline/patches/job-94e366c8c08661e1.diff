@@ -1,0 +1,13 @@
+diff --git a/src/components/metrics/ListTable.tsx b/src/components/metrics/ListTable.tsx
+index 055b750..a0b568d 100644
+--- a/src/components/metrics/ListTable.tsx
++++ b/src/components/metrics/ListTable.tsx
+@@ -93,7 +93,7 @@ export function ListTable({
+             rowProps={{}}
+           />
+         ) : (
+-          data.map(getRow)
++          data.map((row, index) => getRow(row, index))
+         )}
+       </Column>
+     </Column>
