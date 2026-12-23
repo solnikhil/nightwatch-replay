@@ -71,6 +71,21 @@ export interface RecoveryKillCycleResult {
   readonly postRecovery: RecoverySnapshot;
 }
 
+export interface RecoveryProofProvenance {
+  readonly rebuiltFrom: string;
+  readonly originalVerifiedAt: string;
+  readonly sourceShiftId: string | null;
+  readonly sourceSnapshots: readonly string[];
+  readonly budgetLogSummary?: {
+    readonly totalEvents: number;
+    readonly reserveEvents: number;
+    readonly settleEvents: number;
+    readonly distinctReservations: number;
+    readonly committedUsd: number;
+  };
+  readonly note: string;
+}
+
 export interface RecoveryProofVerification {
   readonly verifiedAt: string;
   readonly passed: boolean;
@@ -89,6 +104,7 @@ export interface RecoveryProofVerification {
   readonly preKill: RecoverySnapshot;
   readonly postKill: RecoverySnapshot | null;
   readonly postRecovery: RecoverySnapshot;
+  readonly provenance?: RecoveryProofProvenance;
 }
 
 function getSystem32Exe(name: string): string {
@@ -448,6 +464,80 @@ function checkNoDuplicatePrs(post: RecoverySnapshot): RecoveryInvariantResult {
   };
 }
 
+const CREW_INNER_JOB_RE = /^(job-[0-9a-f]{16})(?:-a\d+|_lane_a_author(?:_\d+)?)?$/;
+
+export function formatCommittedUsd(usd: number): string {
+  const fixed6 = Number(usd.toFixed(6));
+  if (Math.abs(fixed6 * 10_000 - Math.round(fixed6 * 10_000)) < 1e-6) {
+    return fixed6.toFixed(4);
+  }
+  return fixed6.toFixed(6).replace(/0+$/, '').replace(/\.$/, '.0000');
+}
+
+export interface RecoveryReservationSummary {
+  readonly unique: readonly ProofReservation[];
+  readonly postById: ReadonlyMap<string, ProofReservation>;
+  readonly conflicts: ReadonlySet<string>;
+  readonly distinctReservationCount: number;
+  readonly settledCount: number;
+  readonly unsettledCount: number;
+  readonly coveredInnerCount: number;
+  readonly rawRecordCount: number;
+  readonly committedUsd: number;
+}
+
+export function summarizeRecoveryReservations(
+  reservations: readonly ProofReservation[],
+): RecoveryReservationSummary {
+  const postById = new Map<string, ProofReservation>();
+  const conflicts = new Set<string>();
+  for (const res of reservations) {
+    const first = postById.get(res.reservationId);
+    if (first) {
+      if (first.runId !== res.runId || first.attemptIndex !== res.attemptIndex || first.status !== res.status ||
+          first.reservedUsd !== res.reservedUsd || first.settledUsd !== res.settledUsd || first.createdAt !== res.createdAt) {
+        conflicts.add(res.reservationId);
+      }
+      // If the same row is visible from both sources, preserve its crew provenance.
+      if (res.crewEnvelope && !first.crewEnvelope) postById.set(res.reservationId, res);
+      continue;
+    }
+    postById.set(res.reservationId, res);
+  }
+  const unique = [...postById.values()];
+  const envelopeJobs = new Set<string>();
+  for (const r of unique) {
+    if (r.crewEnvelope) envelopeJobs.add(r.runId);
+  }
+  let distinctReservationCount = 0;
+  let settledCount = 0;
+  let unsettledCount = 0;
+  let coveredInnerCount = 0;
+  for (const r of unique) {
+    if (!r.crewEnvelope) {
+      const job = CREW_INNER_JOB_RE.exec(r.runId)?.[1];
+      if (job && envelopeJobs.has(job)) {
+        coveredInnerCount += 1;
+        continue;
+      }
+    }
+    distinctReservationCount += 1;
+    if (r.status === 'reserved') unsettledCount += 1;
+    else if (r.status === 'settled' || r.settledUsd !== null) settledCount += 1;
+  }
+  return {
+    unique,
+    postById,
+    conflicts,
+    distinctReservationCount,
+    settledCount,
+    unsettledCount,
+    coveredInnerCount,
+    rawRecordCount: unique.length,
+    committedUsd: committedRecoverySpend(unique),
+  };
+}
+
 function committedRecoverySpend(reservations: readonly ProofReservation[]): number {
   const cost = (r: ProofReservation) => r.status === 'reserved' ? r.reservedUsd : r.settledUsd ?? 0;
   const envelope = new Map<string, number>();
@@ -458,7 +548,7 @@ function committedRecoverySpend(reservations: readonly ProofReservation[]): numb
   let total = 0;
   for (const r of reservations) {
     if (r.crewEnvelope) continue;
-    const job = /^(job-[0-9a-f]{16})(?:-a[12]|_lane_a_author(?:_\d+)?)?$/.exec(r.runId)?.[1];
+    const job = CREW_INNER_JOB_RE.exec(r.runId)?.[1];
     if (job && envelope.has(job)) detail.set(job, (detail.get(job) ?? 0) + cost(r));
     else total += cost(r);
   }
@@ -474,23 +564,9 @@ function checkNoDoubleChargedReservations(
   post: RecoverySnapshot,
   previousKills: readonly RecoverySnapshot[],
 ): RecoveryInvariantResult {
-  const postById = new Map<string, ProofReservation>();
+  const summary = summarizeRecoveryReservations(post.spendReservations);
+  const { unique, postById, conflicts, committedUsd } = summary;
   const attempts = new Map<string, ProofReservation[]>();
-  const conflicts = new Set<string>();
-  for (const res of post.spendReservations) {
-    const first = postById.get(res.reservationId);
-    if (first) {
-      if (first.runId !== res.runId || first.attemptIndex !== res.attemptIndex || first.status !== res.status ||
-          first.reservedUsd !== res.reservedUsd || first.settledUsd !== res.settledUsd || first.createdAt !== res.createdAt) {
-        conflicts.add(res.reservationId);
-      }
-      // If the same row is visible from both sources, preserve its crew provenance.
-      if (res.crewEnvelope && !first.crewEnvelope) postById.set(res.reservationId, res);
-      continue;
-    }
-    postById.set(res.reservationId, res);
-  }
-  const unique = [...postById.values()];
   for (const res of unique) {
     const key = `${res.runId}#${res.attemptIndex}`;
     const rows = attempts.get(key) ?? [];
@@ -498,7 +574,6 @@ function checkNoDoubleChargedReservations(
     attempts.set(key, rows);
   }
   const cap = post.shiftRun?.budgetCapUsd ?? null;
-  const committedUsd = committedRecoverySpend(unique);
   const withinCap = cap === null || committedUsd <= cap + 1e-6;
   const cuts = [...previousKills, killed ?? pre];
   const dupAttempts = [...attempts].filter(([, rows]) => {
@@ -520,13 +595,17 @@ function checkNoDoubleChargedReservations(
     }
   }
 
+  const preUnsettledSummary = summarizeRecoveryReservations(pre.unsettledReservations);
+  const innerNote = summary.coveredInnerCount > 0
+    ? `; ${summary.coveredInnerCount} inner ledger settlements matched to crew envelopes`
+    : '';
   const passed = conflicts.size === 0 && dupAttempts.length === 0 && missingPreIds.length === 0 && withinCap;
   return {
     name: 'no_double_charged_reservations',
     passed,
     detail: passed
-      ? `${unique.length} distinct spend reservations; ${pre.unsettledReservations.length} pre-kill unsettled reservation(s) preserved; committed $${committedUsd.toFixed(4)}${cap === null ? '' : ` <= $${cap.toFixed(2)} cap`}.`
-      : `Spend invariant failed: conflictingIds=[${[...conflicts].join(', ')}], dupAttempts=[${dupAttempts.join(', ')}], missingPreIds=[${missingPreIds.join(', ')}], committed=$${committedUsd.toFixed(4)} vs cap=$${cap ?? 'n/a'}.`,
+      ? `${summary.distinctReservationCount} distinct spend reservations (${summary.settledCount} settled${innerNote}); ${preUnsettledSummary.distinctReservationCount} pre-kill unsettled reservation(s) preserved; committed $${formatCommittedUsd(committedUsd)}${cap === null ? '' : ` <= $${cap.toFixed(2)} cap`}.`
+      : `Spend invariant failed: conflictingIds=[${[...conflicts].join(', ')}], dupAttempts=[${dupAttempts.join(', ')}], missingPreIds=[${missingPreIds.join(', ')}], committed=$${formatCommittedUsd(committedUsd)} vs cap=$${cap ?? 'n/a'}.`,
   };
 }
 
@@ -731,22 +810,132 @@ export function renderRecoveryProofMarkdown(proof: RecoveryProofVerification): s
     }
   }
 
+  const preSummary = summarizeRecoveryReservations(proof.preKill.unsettledReservations);
+  const postRecSummary = summarizeRecoveryReservations(proof.postRecovery.spendReservations);
+
   lines.push(
     '',
     '## Snapshot Timeline',
     '',
-    `- **Pre-Kill (${proof.preKill.capturedAt}):** shift status=\`${proof.preKill.shiftRun?.status ?? 'none'}\`, Omega runs=${proof.preKill.omegaRuns.length} (running=${proof.preKill.omegaRuns.filter((r) => r.status === 'running').length}), unsettled reservations=${proof.preKill.unsettledReservations.length}, active worker leases=${proof.preKill.activeWorkerLeases.length}, live process tree=${proof.preKill.liveProcessTree.length} process(es).`,
+    `- **Pre-Kill (${proof.preKill.capturedAt}):** shift status=\`${proof.preKill.shiftRun?.status ?? 'none'}\`, Omega runs=${proof.preKill.omegaRuns.length} (running=${proof.preKill.omegaRuns.filter((r) => r.status === 'running').length}), unsettled reservations=${preSummary.distinctReservationCount}, active worker leases=${proof.preKill.activeWorkerLeases.length}, live process tree=${proof.preKill.liveProcessTree.length} process(es).`,
   );
   if (proof.postKill) {
+    const postKillUnsettled = summarizeRecoveryReservations(proof.postKill.unsettledReservations);
     lines.push(
-      `- **Post-Kill (${proof.postKill.capturedAt}):** surviving Tirion PIDs=${proof.postKill.liveTirionPids.length}, Omega running=${proof.postKill.omegaRuns.filter((r) => r.status === 'running').length}, unsettled reservations=${proof.postKill.unsettledReservations.length}.`,
+      `- **Post-Kill (${proof.postKill.capturedAt}):** surviving Tirion PIDs=${proof.postKill.liveTirionPids.length}, Omega running=${proof.postKill.omegaRuns.filter((r) => r.status === 'running').length}, unsettled reservations=${postKillUnsettled.distinctReservationCount}.`,
     );
   }
   lines.push(
-    `- **Post-Recovery (${proof.postRecovery.capturedAt}):** shift status=\`${proof.postRecovery.shiftRun?.status ?? 'none'}\`, resumeCount=${proof.postRecovery.shiftRun?.resumeCount ?? 0}, ledger PR candidates=${proof.postRecovery.ledgerPrCandidates.length}, reservations=${proof.postRecovery.spendReservations.length}, surviving Tirion PIDs=${proof.postRecovery.liveTirionPids.length}, open worker leases=${proof.postRecovery.activeWorkerLeases.length}.`,
+    `- **Post-Recovery (${proof.postRecovery.capturedAt}):** shift status=\`${proof.postRecovery.shiftRun?.status ?? 'none'}\`, resumeCount=${proof.postRecovery.shiftRun?.resumeCount ?? 0}, ledger PR candidates=${proof.postRecovery.ledgerPrCandidates.length}, distinct reservations=${postRecSummary.distinctReservationCount} (${postRecSummary.settledCount} settled, committed $${formatCommittedUsd(postRecSummary.committedUsd)}), surviving Tirion PIDs=${proof.postRecovery.liveTirionPids.length}, open worker leases=${proof.postRecovery.activeWorkerLeases.length}.`,
   );
 
+  if (proof.provenance) {
+    lines.push(
+      '',
+      '## Provenance',
+      '',
+      `- **Rebuilt From:** \`${proof.provenance.rebuiltFrom}\``,
+      `- **Original Verified At:** ${proof.provenance.originalVerifiedAt}`,
+      `- **Source Shift ID:** \`${proof.provenance.sourceShiftId ?? 'unknown'}\``,
+      `- **Source Snapshots:** ${proof.provenance.sourceSnapshots.map((s) => `\`${s}\``).join(', ')}`,
+    );
+    if (proof.provenance.budgetLogSummary) {
+      const b = proof.provenance.budgetLogSummary;
+      lines.push(
+        `- **Budget Log Breakdown:** ${b.totalEvents} events (${b.reserveEvents} reserve + ${b.settleEvents} settle = ${b.distinctReservations} distinct reservations, committed $${formatCommittedUsd(b.committedUsd)})`,
+      );
+    }
+    lines.push(`- **Note:** ${redactSecrets(proof.provenance.note)}`);
+  }
+
   return `${lines.join('\n')}\n`;
+}
+
+function sanitizeSnapshotForExport(snap: RecoverySnapshot): RecoverySnapshot {
+  const base = path.basename(snap.stateDir).replace(/^\.+/, '') || 'state';
+  return { ...snap, stateDir: base };
+}
+
+export function sanitizeRecoveryProofForExport(proof: RecoveryProofVerification): RecoveryProofVerification {
+  return {
+    ...proof,
+    preKill: sanitizeSnapshotForExport(proof.preKill),
+    postKill: proof.postKill ? sanitizeSnapshotForExport(proof.postKill) : null,
+    postRecovery: sanitizeSnapshotForExport(proof.postRecovery),
+    ...(proof.cycles
+      ? {
+          cycles: proof.cycles.map((c) => ({
+            ...c,
+            preKill: sanitizeSnapshotForExport(c.preKill),
+            postKill: sanitizeSnapshotForExport(c.postKill),
+            postRecovery: sanitizeSnapshotForExport(c.postRecovery),
+          })),
+        }
+      : {}),
+  };
+}
+
+export function reverifySavedRecoveryProof(
+  existing: RecoveryProofVerification,
+  options?: { readonly provenance?: RecoveryProofProvenance; readonly verifiedAt?: string },
+): RecoveryProofVerification {
+  const sourceCycles = existing.cycles && existing.cycles.length > 0 ? existing.cycles : null;
+  if (!sourceCycles) {
+    const v = verifyPostRecoveryInvariants({
+      mode: existing.mode,
+      preKill: existing.preKill,
+      postKill: existing.postKill,
+      postRecovery: existing.postRecovery,
+      killDelayMs: existing.killDelayMs,
+      killedPid: existing.killedPid,
+      killMethod: existing.killMethod,
+      allowActiveNextWorker:
+        existing.postRecovery.shiftRun?.status === 'running' &&
+        existing.postRecovery.activeWorkerLeases.length > 0,
+    });
+    return {
+      ...existing,
+      verifiedAt: options?.verifiedAt ?? existing.verifiedAt,
+      passed: !existing.recoveryTimedOut && v.passed,
+      invariants: v.invariants,
+      ...(options?.provenance ? { provenance: options.provenance } : {}),
+    };
+  }
+
+  const rebuiltCycles: RecoveryKillCycleResult[] = [];
+  for (let i = 0; i < sourceCycles.length; i++) {
+    const cycle = sourceCycles[i]!;
+    const isFinal = i === sourceCycles.length - 1;
+    const v = verifyPostRecoveryInvariants({
+      mode: existing.mode,
+      preKill: cycle.preKill,
+      postKill: cycle.postKill,
+      postRecovery: cycle.postRecovery,
+      killDelayMs: cycle.plannedDelayMs,
+      killedPid: cycle.killedPid,
+      killMethod: cycle.killMethod,
+      allowActiveNextWorker: !isFinal && cycle.postRecovery.shiftRun?.status === 'running',
+      previousKills: sourceCycles.slice(0, i).map((c) => c.postKill),
+    });
+    rebuiltCycles.push({
+      ...cycle,
+      passed: !cycle.recoveryTimedOut && v.passed,
+      invariants: v.invariants,
+    });
+  }
+  const finalCycle = rebuiltCycles[rebuiltCycles.length - 1]!;
+  const planned = existing.plannedKills ?? rebuiltCycles.length;
+  return {
+    ...existing,
+    verifiedAt: options?.verifiedAt ?? existing.verifiedAt,
+    passed: rebuiltCycles.length === planned && rebuiltCycles.every((c) => c.passed),
+    cycles: rebuiltCycles,
+    invariants: finalCycle.invariants,
+    preKill: finalCycle.preKill,
+    postKill: finalCycle.postKill,
+    postRecovery: finalCycle.postRecovery,
+    ...(options?.provenance ? { provenance: options.provenance } : {}),
+  };
 }
 
 export interface AutomatedRecoveryProofOptions {
