@@ -10,7 +10,7 @@ Lead with the strongest proof. Every segment names the run it comes from, becaus
 | 1:05–1:20 | Architecture diagram in the README | "Six Omega roles pass each finding along. Tirion writes the fix. A separate Verifier checks it from a clean checkout." |
 | 1:20–1:55 | The live kill below, or the [rehearsal log](../runs/2026-12-23-rehearsal-3-mid-repair-kills/run-log.txt) at `resuming`. Caption: "Separate rehearsal" | "Now I kill it in the middle of a repair. It restarts, keeps the same deadline, picks that repair up again, and opens no duplicate PR." |
 | 1:55–2:30 | Top of the [Morning Report](../runs/2026-12-23-omega-crew-shift-v3-corrected/morning-report.html). Caption: "6h 30m shift, 23 Dec" | "This is what I read in the morning. Six and a half hours, 73 cents, four pull requests, none ready. SonarQube passed all four. No test covered them, so they stay drafts. One of them could drop analytics events, and the report says don't approve it." |
-| 2:30–2:45 | [Comparison](../runs/2026-12-23-plain-prompt-baseline/README.md) table | "{{BASE_DEMO}} You decide what ships." |
+| 2:30–2:45 | [Comparison](../runs/2026-12-23-plain-prompt-baseline/README.md) table | "On the same 17 issues, one plain prompt offered 17 patches, and two broke the code. The crew offered four, and none did. It also held back four good fixes, and we say so. You decide what ships." |
 
 If you run long, cut the architecture segment.
 

@@ -18,7 +18,7 @@ On 23 December it ran unattended for 6h 30m on Windows and survived two forced p
 | The crew ran unattended for 6h 30m and kept its deadline through two kills. | [Run log](../runs/night-shift.log) | That either kill interrupted a repair. |
 | In a separate rehearsal, two kills interrupted live repairs and the crew picked both up again. | [Recovery proof](../runs/2026-12-23-rehearsal-3-mid-repair-kills/recovery-proof-report.md) | That the interrupted Tirion session continued. It started over. |
 | SonarQube passed all four drafts and the crew still held them back. | PRs [50](https://github.com/solnikhil/umami/pull/50), [51](https://github.com/solnikhil/umami/pull/51), [52](https://github.com/solnikhil/umami/pull/52), [53](https://github.com/solnikhil/umami/pull/53) | That the four are good fixes. PR 50 should not be approved. |
-| {{BASE_CLAIM}} | [Comparison](../runs/2026-12-23-plain-prompt-baseline/README.md) | That the crew fixes more than a plain prompt. It does not. |
+| On the same 17 findings, a plain prompt offered 17 patches and two broke the build or types. The crew offered four and none did. | [Comparison](../runs/2026-12-23-plain-prompt-baseline/README.md) | That the crew fixes more than a plain prompt. It does not. |
 
 ## Feedback form
 

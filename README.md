@@ -12,7 +12,7 @@
 | **6h 30m unattended**, through two forced process kills, for an estimated $0.73. | [Run log](runs/night-shift.log) · [Recovery proof](runs/2026-12-23-omega-crew-shift-v3-corrected/recovery-proof-report.md) | The kills hit a scan and an upstream check, not a repair. |
 | **Two kills in the middle of live repairs.** The crew picked both jobs up again and opened no duplicate PR. | [Recovery proof](runs/2026-12-23-rehearsal-3-mid-repair-kills/recovery-proof-report.md) | A separate 30-minute rehearsal. The interrupted Tirion session starts over. |
 | **Four draft PRs, none approved.** SonarQube passed all four, but no public test covered them. | [Morning Report](runs/2026-12-23-omega-crew-shift-v3-corrected/summary.md) | They are small static fixes, and [PR 50](https://github.com/solnikhil/umami/pull/50) should not be approved. |
-| {{BASE_README}} | [Comparison](runs/2026-12-23-plain-prompt-baseline/README.md) | One run per finding. |
+| **Compared with one plain Tirion prompt** on the same 17 findings. The plain prompt offered 17 patches, and two break the build or types. The crew offered four, and none do. It also wrongly held back four good fixes. | [Comparison](runs/2026-12-23-plain-prompt-baseline/README.md) | One run per finding. |
 
 Try it without spending anything: [replay two frozen bugs](#1-zero-spend-end-to-end-behavioral-replay-check-npm-run-e2e).
 
