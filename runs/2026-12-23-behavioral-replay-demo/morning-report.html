@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  
+  <title>Nightwatch Replay — 9 AM Morning Report</title>
+  <style>
+  :root {
+    --bg: #0a0f1d;
+    --panel: #11182c;
+    --panel-alt: #16203a;
+    --border: #253459;
+    --text: #e8eefb;
+    --muted: #98a7c7;
+    --accent: #60a5fa;
+    --action: #38bdf8;
+    --pass: #22c55e;
+    --warn: #f59e0b;
+    --fail: #ef4444;
+    --draft: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; max-width: 100%; }
+  body {
+    margin: 0;
+    max-width: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  .wrap { width: 100%; max-width: 1220px; margin: 0 auto; padding: 16px 12px 48px; overflow-wrap: anywhere; }
+  .topbar {
+    display: flex; flex-direction: column; gap: 12px;
+    border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 16px;
+    min-width: 0; max-width: 100%;
+  }
+  .topbar > div, .section-head > div, .card-title-wrap { min-width: 0; max-width: 100%; }
+  h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.02em; line-height: 1.25; overflow-wrap: anywhere; }
+  h2 { margin: 0 0 8px; font-size: 16px; color: #dbeafe; overflow-wrap: anywhere; }
+  h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .subline { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .missing { color: #cbd5e1; font-style: italic; opacity: 0.85; }
+  .text-fail { color: #fca5a5; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; margin-bottom: 16px; min-width: 0; max-width: 100%;
+  }
+  .section-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; min-width: 0; max-width: 100%; }
+  .kpi-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; min-width: 0; }
+  .kpi-card {
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    min-width: 0; max-width: 100%; overflow-wrap: anywhere;
+  }
+  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+  .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; overflow-wrap: anywhere; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .meter { height: 5px; background: #0a1224; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+  .meter > span { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); }
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .filter-btn {
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600;
+    cursor: pointer; min-height: 40px; max-width: 100%; white-space: normal; text-align: center;
+  }
+  .filter-btn.is-active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
+  .pill-row, .source-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; max-width: 100%; }
+  .pill {
+    display: inline-block; padding: 3px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    max-width: 100%; overflow-wrap: anywhere;
+  }
+  .mini-pill {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px;
+    background: rgba(148, 163, 184, 0.12); border: 1px solid var(--border); color: var(--muted);
+    max-width: 100%; overflow-wrap: anywhere;
+  }
+  .rank-chip {
+    display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700;
+    background: rgba(96, 165, 250, 0.2); color: #bfdbfe; border: 1px solid rgba(96, 165, 250, 0.45);
+  }
+  .badge-action { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+  .badge-pass { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.42); }
+  .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.42); }
+  .badge-fail { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.42); }
+  .badge-draft { background: rgba(167, 139, 250, 0.18); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.42); }
+  .badge-neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.35); }
+  .card-head { margin-bottom: 12px; min-width: 0; }
+  .card-title { margin: 8px 0 4px; font-size: 17px; color: #f8fafc; overflow-wrap: anywhere; }
+  .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 10px; min-width: 0; }
+  .detail-box {
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    overflow-wrap: anywhere; min-width: 0; max-width: 100%;
+  }
+  .kv-list { display: flex; flex-direction: column; gap: 6px; font-size: 13px; margin-top: 6px; min-width: 0; }
+  .kv-list > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; min-width: 0; max-width: 100%; }
+  .kv-list > div > * { min-width: 0; max-width: 100%; }
+  .kv-k { color: var(--muted); min-width: 0; flex: 0 0 auto; font-size: 12px; }
+  .replay-compare { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 6px 0 8px; min-width: 0; }
+  .replay-col { background: #0c1324; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; max-width: 100%; }
+  .replay-role { font-size: 12px; font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
+  pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; max-width: 100%; overflow-x: auto; }
+  .code-fail { color: #fca5a5; background: rgba(239, 68, 68, 0.12); padding: 1px 5px; border-radius: 4px; }
+  .code-pass { color: #86efac; background: rgba(34, 197, 94, 0.12); padding: 1px 5px; border-radius: 4px; }
+  .code-pre {
+    background: #080d1a; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; max-width: 100%; overflow-x: auto; white-space: pre; word-break: normal;
+    margin: 8px 0 0; color: #cfe2ff;
+  }
+  .mono-excerpt {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    margin-top: 8px; padding: 6px 8px; background: #0c1324; border-radius: 6px;
+    border: 1px solid var(--border); max-width: 100%; overflow-x: auto; overflow-wrap: anywhere;
+  }
+  a.ext-link { color: #93c5fd; text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+  a.ext-link:hover { text-decoration: underline; }
+  .disclosure {
+    margin-top: 8px; border: 1px solid var(--border); border-radius: 8px;
+    background: rgba(10, 15, 29, 0.5); padding: 8px 10px; min-width: 0; max-width: 100%;
+  }
+  .disclosure.compact { margin-top: 8px; padding: 6px 8px; }
+  .disclosure summary { cursor: pointer; font-weight: 600; font-size: 13px; color: #cbd5e1; overflow-wrap: anywhere; }
+  .disclosure-body { margin-top: 8px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .event-list { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 0; }
+  .event-list li { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .audit-box {
+    background: rgba(56, 189, 248, 0.06); border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; min-width: 0; max-width: 100%;
+  }
+  .audit-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #7dd3fc; margin-bottom: 4px; }
+  .card-actions { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%; }
+  .action-buttons { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 14px;
+    cursor: pointer; border: 1px solid transparent; text-decoration: none;
+    max-width: 100%; white-space: normal; text-align: center;
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(135deg, #2563eb, #4f46e5); color: #fff; }
+  .btn-approve { background: #15803d; color: #fff; border-color: #22c55e; }
+  .btn-reject { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: rgba(239, 68, 68, 0.45); }
+  .btn-ghost { background: var(--panel-alt); color: var(--text); border-color: var(--border); }
+  .blockers-note { font-size: 12px; color: #fcd34d; overflow-wrap: anywhere; }
+  .confirm-drawer {
+    background: #0c1324; border: 1px solid #3b82f6; border-radius: 10px; padding: 12px;
+    display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%;
+  }
+  .drawer-title { font-weight: 700; font-size: 14px; color: #dbeafe; overflow-wrap: anywhere; }
+  .warning-line { font-size: 12px; color: #fcd34d; background: rgba(245, 158, 11, 0.12); padding: 6px 8px; border-radius: 6px; overflow-wrap: anywhere; }
+  .field-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; max-width: 100%; }
+  .text-input {
+    width: 100%; max-width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; font-size: 14px; font-family: inherit;
+  }
+  .check-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; cursor: pointer; min-width: 0; max-width: 100%; }
+  .check-row > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .drawer-btns { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+  .action-status { padding: 10px 12px; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; max-width: 100%; }
+  .status-ok { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+  .status-err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; }
+  .rejected-list { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .rejected-item {
+    background: var(--panel-alt); border: 1px solid var(--border); border-left: 3px solid var(--fail);
+    border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    min-width: 0; max-width: 100%;
+  }
+  .rejected-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+  .rejected-head > * { min-width: 0; max-width: 100%; }
+  .rejected-cause { font-size: 13px; color: #f1f5f9; overflow-wrap: anywhere; }
+  .empty-queue { text-align: center; padding: 28px 14px; color: var(--muted); }
+
+  @media (min-width: 640px) {
+    .wrap { padding: 20px 18px 56px; }
+    h1 { font-size: 26px; }
+    .kv-k { min-width: 112px; }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .replay-compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .action-buttons { flex-direction: row; flex-wrap: wrap; }
+    .section-head { flex-direction: row; justify-content: space-between; align-items: flex-start; }
+    .rejected-head { flex-direction: row; justify-content: space-between; align-items: center; }
+  }
+
+  @media (min-width: 1024px) {
+    .wrap { padding: 28px 24px 64px; }
+    .topbar { flex-direction: row; justify-content: space-between; align-items: flex-end; }
+    .kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .detail-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <div class="pill-row">
+          <span class="pill badge-neutral">Static Export · Self-Contained · No Secrets</span>
+          <span class="mini-pill">Generated 2026-12-23 12:16:03 UTC</span>
+        </div>
+        <h1>Nightwatch Replay — 9 AM Morning Report</h1>
+        <div class="subline">Autonomous repair decision queue · commit-bound Replay Receipts · human-in-the-loop approval (never merges)</div>
+      </div>
+      <nav class="filter-bar" aria-label="Filter decision queue">
+        <button type="button" class="filter-btn is-active js-filter-btn" data-filter="all">All (1)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="action_needed">Action Needed (1)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="review_or_blocked">Review / Blocked (0)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter="decided">Decided (0)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="behavioral_replay">Behavioral Replay (1)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="static_recheck">Static Re-check (0)</button>
+        <button type="button" class="filter-btn js-filter-btn" data-filter-kind="rerun_statistics">Rerun Statistics (0)</button>
+      </nav>
+    </header>
+
+    
+
+    
+
+    
+  <section class="panel summary-section" aria-label="Shift Summary">
+    <div class="section-head">
+      <div>
+        <h2>Shift Summary</h2>
+        <div class="subline">Window: 2026-12-21 17:48:11 UTC → 2026-12-23 12:16:02 UTC · Elapsed: <strong>42h 27m 51s</strong> · Repair Window: 2026-12-21 17:48:36 UTC → 2026-12-23 12:16:02 UTC (<strong>42h 27m 26s</strong>) · State dir: nightwatch-behavioral-replay-demo</div>
+      </div>
+      <div class="source-chips">
+        <span class="mini-pill">state: nightwatch-behavioral-replay-demo</span>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Scouted Findings</div>
+        <div class="kpi-val">153 open</div>
+        <div class="kpi-sub">27 eligible · 110 skipped</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Runs Attempted</div>
+        <div class="kpi-val">1 run</div>
+        <div class="kpi-sub">1 verified · 0 failed/incomplete</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">9 AM Decision Queue</div>
+        <div class="kpi-val">1 ready of 1</div>
+        <div class="kpi-sub">1 behavioral replay · 0 static re-check · 0 rerun stats · 0 flaky diagnoses · 0 blocked/local</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Tirion Spend vs Cap</div>
+        <div class="kpi-val">$0.035878</div>
+        <div class="kpi-sub">$1.00 cap · 1 Tirion attempt</div>
+        <div class="meter" aria-hidden="true"><span style="width:3.6%"></span></div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Recoveries Performed</div>
+        <div class="kpi-val">2</div>
+        <div class="kpi-sub">0 crash stale · 2 requeues</div>
+      </div>
+    </div>
+
+    <details class="disclosure">
+      <summary>SonarCloud Scout Breakdown (solnikhil_umami @ master · 71b7be5424)</summary>
+      <div class="disclosure-body">
+        <div class="subline">Source: <code>nightwatch-behavioral-replay-demo/umami-sonar-s7767-m2</code> · Fetched: 2026-12-21 17:48:12 UTC</div>
+        <div class="pill-row"><span class="mini-pill">unsupported rule: <strong>41</strong></span><span class="mini-pill">missing public test: <strong>24</strong></span><span class="mini-pill">non source or script: <strong>22</strong></span><span class="mini-pill">security or hotspot: <strong>20</strong></span><span class="mini-pill">sensitive file: <strong>3</strong></span></div>
+      </div>
+    </details>
+
+    
+
+    <details class="disclosure">
+      <summary>Omega Recovery Events (2)</summary>
+      <div class="disclosure-body">
+        <ul class="event-list"><li>
+              <span class="pill badge-neutral">Requeue</span>
+              <code>umami-sonar-s7767-m2</code> (nightwatch-behavioral-replay-demo) · <code>requeued:controller_pid_22920_dc1c9c</code> · <span class="muted">2026-12-21 17:51:39 UTC</span>
+            </li><li>
+              <span class="pill badge-neutral">Requeue</span>
+              <code>umami-sonar-s7767-m2</code> (nightwatch-behavioral-replay-demo) · <code>requeued:controller_pid_31512_11a281</code> · <span class="muted">2026-12-21 17:50:04 UTC</span>
+            </li></ul>
+      </div>
+    </details>
+  </section>
+
+    
+
+    <section aria-label="Decision Queue">
+      <div class="section-head">
+        <div>
+          <h2>Decision Queue (1)</h2>
+          <div class="subline">Ordered by what needs a human decision first: SHA-bound ready candidates before blocked/local drafts and settled decisions.</div>
+        </div>
+      </div>
+      
+  <article class="panel candidate-card" data-bucket="action_needed" data-evidence-kind="behavioral_replay" data-candidate-key="umami-sonar-s7767-m2">
+    <div class="card-head">
+      <div class="card-title-wrap">
+        <div class="pill-row">
+          <span class="rank-chip">#1</span>
+          <span class="pill badge-action">Action Needed</span>
+          <span class="pill badge-pass">Behavioral Replay</span>
+          
+          
+          
+          <span class="mini-pill">run: <code>umami-sonar-s7767-m2</code></span>
+          <span class="mini-pill">state: nightwatch-behavioral-replay-demo</span>
+        </div>
+        <h2 class="card-title">Use `Math.trunc` instead of `~~`.</h2>
+        <div class="subline">Ready for 9 AM decision: behavioral replay fixed, receipt valid, Sonar PR gate OK &amp; SHA-bound.</div>
+      </div>
+    </div>
+
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Sonar / Static Finding</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Rule</span><code>typescript:S7767</code></div>
+        <div><span class="kv-k">Location</span><code>src/lib/format.ts:5</code> · <code>parseTime</code></div>
+        <div><span class="kv-k">Finding Link</span><span><a class="ext-link" href="https://sonarcloud.io/project/issues?id=solnikhil_umami&amp;issues=AaKZUsnUvgEq35w5fd6w&amp;open=AaKZUsnUvgEq35w5fd6w" target="_blank" rel="noopener noreferrer">AaKZUsnUvgEq35w5fd6w ↗</a> <span class="muted">(+4 related)</span></span></div>
+        <div><span class="kv-k">Source</span><span>sonarcloud · severity medium</span></div>
+      </div>
+    </div>
+    <div class="detail-box">
+      <h3>Minimized Input</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Failing Input</span><code class="code-fail">2147483648</code></div>
+        <div><span class="kv-k">Passing Neighbor</span><code class="code-pass">2147483647</code></div>
+        <div><span class="kv-k">Strategy</span><span>binary_search_numeric_boundary (35 evals)</span></div>
+        
+        <div><span class="kv-k">Path Hit</span><span>Confirmed · lines 5, 6, 7, 8, 9</span></div>
+      </div>
+    </div>
+  </div>
+    
+    
+  <div class="detail-grid">
+    <div class="detail-box">
+      <h3>Baseline vs Candidate Behavioral Replay</h3>
+      <div class="replay-compare">
+        <div class="replay-col">
+          <div class="replay-role">Baseline <code>71b7be5424</code></div>
+          <span class="pill badge-fail">FAIL (Reproduced)</span>
+          <div class="muted small">exit 1 · 19s</div>
+        </div>
+        <div class="replay-col">
+          <div class="replay-role">Candidate <code>99498970a9</code></div>
+          <span class="pill badge-pass">PASS (Fixed)</span>
+          <div class="muted small">exit 0 · 11s</div>
+        </div>
+      </div>
+      <div class="small muted">Replay <code>rpl_46a614fded6b4f</code> · verdict <strong>fixed</strong> · 6 total runs</div>
+    </div>
+    <div class="detail-box">
+      <h3>Public Tests Run</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Result</span><span class="pill badge-pass">PASS</span> <span>12 passed</span></div>
+        <div><span class="kv-k">Test Files</span><span><code>src/lib/format.test.ts</code>, <code>src/app/(main)/websites/[websiteId]/(reports)/funnels/format.test.ts</code></span></div>
+        <div><span class="kv-k">Protected Tests</span><span>Preserved (251 protected · +0 additive)</span></div>
+      </div>
+      <div class="small muted mono-excerpt">Test Files  2 passed (2) | Tests  12 passed (12) | Start at  12:15:56 | Duration  5.06s (environment 71%, setup 24%, transform 4%, import 1%, tests 1%)</div>
+    </div>
+  </div>
+    
+  <div class="detail-grid detail-grid-3">
+    <div class="detail-box">
+      <h3>Sonar PR Gate</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">passed</span>
+        <span class="pill badge-pass">SHA-bound</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Gate / Issues</span><span>OK · 0 new issues</span></div>
+        <div><span class="kv-k">Analyzed SHA</span><code>99498970a9</code> vs <code>99498970a9</code></div>
+      </div>
+      <div class="small muted">Sonar PR candidate quality gate passed (OK) and commit-bound to candidate head.</div>
+    </div>
+
+    <div class="detail-box">
+      <h3>Commit-Bound Receipt</h3>
+      <div class="pill-row">
+        <span class="pill badge-pass">VALID</span>
+        <span class="mini-pill">v: nightwatch-replay/0.1.0</span>
+      </div>
+      <div class="kv-list">
+        <div><span class="kv-k">Receipt ID</span><code>rcpt_be652e1aee8efc6c</code></div>
+        <div><span class="kv-k">Base → Head</span><code>71b7be5424</code> → <code>99498970a9</code></div>
+      </div>
+      
+      <details class="disclosure compact">
+        <summary>Digests &amp; Proof IDs</summary>
+        <div class="disclosure-body small">
+          <div>Omega Proof: <code>opr-3c00ad17f2760979</code></div>
+          <div>Evidence SHA-256: <code>ec7f7862294fcba2e07e08de5f9656925996f52aa06797120b6a715911188810</code></div>
+          <div>Patch SHA-256: <code>981c44410113c7202c957961ff000dff12aa2aefc9763414b3249182e8c5d9eb</code></div>
+          <div>Receipt Digest: <code>2cfc302f52e41f1ed2201625b2240ba4a49229527d6b3df399fb94d9fe37e929</code></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="detail-box">
+      <h3>Diff Size &amp; PR</h3>
+      <div class="kv-list">
+        <div><span class="kv-k">Diff Size</span><strong>1 file(s) · +5 / -5 (10 lines)</strong></div>
+        <div><span class="kv-k">PR State</span><span class="pill badge-draft">draft</span> <span class="muted small">github_draft_pr</span></div>
+        <div><span class="kv-k">Pull Request</span><span><a class="ext-link" href="https://github.com/solnikhil/umami/pull/1" target="_blank" rel="noopener noreferrer">solnikhil/umami #1 ↗</a></span></div>
+        <div><span class="kv-k">Spend</span><span>$0.035878 (1 attempt(s))</span></div>
+      </div>
+      <details class="disclosure compact"><summary>View diff stat</summary><pre class="code-pre">src/lib/format.ts | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)</pre></details>
+    </div>
+  </div>
+    
+    
+  <div class="card-actions" data-candidate-key="umami-sonar-s7767-m2" data-head-commit="99498970a9615b66c5d9fa97e42b62176534a655" data-run-id="umami-sonar-s7767-m2" data-evidence-kind="behavioral_replay">
+    <div class="action-buttons">
+      <button type="button" class="btn btn-primary js-replay-btn" data-key="umami-sonar-s7767-m2">▶ Replay Bundle</button>
+      <button type="button" class="btn btn-approve js-approve-toggle" data-key="umami-sonar-s7767-m2" disabled>✓ Approve (Mark Ready)</button>
+      <button type="button" class="btn btn-reject js-reject-toggle" data-key="umami-sonar-s7767-m2" disabled>✕ Reject (Keep Draft)</button>
+      
+    </div>
+    
+    <div class="muted small">Static export mode: start <code>npx tsx src/cli.ts serve --state-dir &lt;dir&gt;</code> on 127.0.0.1 for live Replay, Approve, and Reject actions.</div>
+
+    <div class="confirm-drawer js-approve-drawer" hidden>
+      <div class="drawer-title">Confirm Approve — Mark Draft PR Ready for Review</div>
+      <div class="small muted">Target: <strong>solnikhil/umami #1 (https://github.com/solnikhil/umami/pull/1)</strong> · Head SHA <code>99498970a9</code> · Receipt <code>rcpt_be652e1aee8efc6c</code>.</div>
+      <div class="warning-line">This marks the draft PR ready for human review. Nightwatch never merges pull requests.</div>
+      <label class="field-label">Optional review note
+        <input type="text" class="text-input js-approve-note" placeholder="Verified behavioral replay and Sonar PR gate OK" />
+      </label>
+      <label class="check-row">
+        <input type="checkbox" class="js-approve-check" />
+        <span>I confirm marking this draft PR ready for review for commit <code>99498970a9</code>.</span>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-approve js-approve-submit" data-key="umami-sonar-s7767-m2" data-head="99498970a9615b66c5d9fa97e42b62176534a655">Confirm Mark Ready</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="confirm-drawer js-reject-drawer" hidden>
+      <div class="drawer-title">Reject Candidate (PR Stays Draft)</div>
+      <div class="small muted">Records your rejection reason in the SQLite audit ledger. GitHub PR remains a draft.</div>
+      <label class="field-label">Rejection reason (required)
+        <textarea class="text-input js-reject-reason" rows="2" placeholder="Explain why this candidate is rejected..."></textarea>
+      </label>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-reject js-reject-submit" data-key="umami-sonar-s7767-m2">Confirm Reject</button>
+        <button type="button" class="btn btn-ghost js-drawer-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="action-status js-action-status" role="status" aria-live="polite" hidden></div>
+  </div>
+  </article>
+    </section>
+
+    
+
+    
+
+    
+  <section class="panel" aria-label="Failure and Rejection Events">
+    <div class="section-head">
+      <div>
+        <h2>Failure &amp; Rejection Events (2)</h2>
+        <div class="subline">Per-event failures and rejections across runs (includes intermediate or recovered failures on runs that later verified, terminal run failures, and human rejections).</div>
+      </div>
+    </div>
+    <div class="rejected-list">
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Static Re-check Rejected</span>
+            <span class="mini-pill">run: <code>umami-sonar-s7767-m2</code></span>
+            <span class="mini-pill">state: nightwatch-behavioral-replay-demo</span>
+            
+            <span class="mini-pill">finding: <code>sonar_typescript_s7767__src_lib_format_ts__parsetime__</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-21 17:50:25 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Static re-check rpl_a4b3bcba847d42 on head 99498970a961 returned verdict &quot;unfixed&quot; (base construct present=true, head construct removed=true, public tests=pass).</div>
+        <div class="muted small">Head: <code>99498970a9</code></div>
+      </div>
+      <div class="rejected-item">
+        <div class="rejected-head">
+          <div class="pill-row">
+            <span class="pill badge-fail">Controller Stage Failure (Recovered)</span>
+            <span class="mini-pill">run: <code>umami-sonar-s7767-m2</code></span>
+            <span class="mini-pill">state: nightwatch-behavioral-replay-demo</span>
+            
+            <span class="mini-pill">finding: <code>sonar_typescript_s7767__src_lib_format_ts__parsetime__</code></span>
+          </div>
+          <div class="muted small">
+            
+            
+            2026-12-21 17:49:16 UTC
+          </div>
+        </div>
+        <div class="rejected-cause">Command failed: C:\Program Files\Git\cmd\git.exe --git-dir <workspace>\nightwatch-replay\.nightwatch-m2-live\mirror.git worktree add --detach --force <workspace>\nightwatch-replay\.nightwatch-m2-live\replay-checkouts\replay-base-71b7be5424-1797875353368-2e4654 71b7be542490e6b7b342e4cf6873af592fbc1833
+Preparing worktree (detached HEAD 71b7be5)
+Updating files:  53% (1174/2204)Updating files:  54% (1191/2204)Updating files:  55% (1213/2204)Updating files:  56% (1235/2204)Updating files:  57% (1257/2204)error: unable to create file src/app/api/websites/[websiteId]/event-data-pivot/array-series/contract.generated.ts: Filename too long
+error: unable to create file src/app/api/websites/[websiteId]/event-data-pivot/numeric-series/contract.generated.ts: Filename too long
+error: unable to create file src/app/api/websites/[websiteId]/event-data-pivot/numeric-stats/contract.generated.ts: Filename too long
+error: unable to create file src/app/api/websites/[websiteId]/event-data-pivot/property-series/contract.generated.ts: Filename too long
+Updating files:  58% (1279/2204)Updating files:  59% (1301/2204)Updating files:  60% (1323/2204)Updating files:  61% (1345/2204)Updating files:  62% (1367/2204)Updating files:  63% (1389/2204)error: unable to create file src/app/api/websites/[websiteId]/sessions/[sessionId]/activity/contract.generated.ts: Filename too long
+error: unable to create file src/app/api/websites/[websiteId]/sessions/[sessionId]/properties/contract.generated.ts: Filename too long
+Updating files:  64% (1411/2204)Updating files:  65% (1433/2204)Updating files:  66% (1455/2204)Updating files:  67% (1477/2204)Updating files:  68% (1499/2204)Updating files:  69% (1521/2204)Updating files:  70% (1543/2204)Updating files:  71% (1565/2204)Updating files:  72% (1587/2204)Updating files:  73% (1609/2204)Updating files:  74% (1631/2204)Updating files:  75% (1653/2204)Updating files:  76% (1676/2204)Updating files:  77% (1698/2204)Updating files:  78% (1720/2204)Updating files:  79% (1742/2204)Updating files:  80% (1764/2204)Updating files:  81% (1786/2204)Updating files:  82% (1808/2204)Updating files:  83% (1830/2204)Updating files:  84% (1852/2204)Updating files:  85% (1874/2204)Updating files:  86% (1896/2204)Updating files:  87% (1918/2204)Updating files:  88% (1940/2204)Updating files:  89% (1962/2204)Updating files:  90% (1984/2204)Updating files:  91% (2006/2204)Updating files:  92% (2028/2204)Updating files:  93% (2050/2204)Updating files:  94% (2072/2204)Updating files:  95% (2094/2204)Updating files:  96% (2116/2204)Updating files:  97% (2138/2204)Updating files:  98% (2160/2204)Updating files:  99% (2182/2204)Updating files: 100% (2204/2204)Updating files: 100% (2204/2204), done.
+fatal: Could not reset index file to revision &#39;HEAD&#39;.
+</div>
+        
+      </div></div>
+  </section>
+  </div>
+  <script>
+  (function () {
+    const mode = "static";
+    const csrfMeta = document.querySelector('meta[name="nightwatch-csrf"]');
+    const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') || '' : '';
+
+    const filterBtns = Array.from(document.querySelectorAll('.js-filter-btn'));
+    const cards = Array.from(document.querySelectorAll('.candidate-card'));
+    for (const btn of filterBtns) {
+      btn.addEventListener('click', function () {
+        const targetBucket = btn.getAttribute('data-filter');
+        const targetKind = btn.getAttribute('data-filter-kind');
+        for (const b of filterBtns) b.classList.toggle('is-active', b === btn);
+        for (const c of cards) {
+          const bucket = c.getAttribute('data-bucket') || '';
+          const kind = c.getAttribute('data-evidence-kind') || '';
+          if (targetKind) {
+            c.hidden = kind !== targetKind;
+          } else {
+            c.hidden = targetBucket !== 'all' && bucket !== targetBucket;
+          }
+        }
+      });
+    }
+
+    function showStatus(actionsEl, message, isError) {
+      const box = actionsEl.querySelector('.js-action-status');
+      if (!box) return;
+      box.hidden = false;
+      box.className = 'action-status js-action-status ' + (isError ? 'status-err' : 'status-ok');
+      box.textContent = message;
+    }
+
+    async function postAction(url, bodyObj) {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Nightwatch-CSRF': csrfToken,
+        },
+        body: JSON.stringify(bodyObj),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || ('HTTP ' + resp.status));
+      }
+      return data;
+    }
+
+    for (const actionsEl of Array.from(document.querySelectorAll('.card-actions'))) {
+      const approveDrawer = actionsEl.querySelector('.js-approve-drawer');
+      const rejectDrawer = actionsEl.querySelector('.js-reject-drawer');
+      const replayBtn = actionsEl.querySelector('.js-replay-btn');
+      const approveToggle = actionsEl.querySelector('.js-approve-toggle');
+      const rejectToggle = actionsEl.querySelector('.js-reject-toggle');
+      const approveSubmit = actionsEl.querySelector('.js-approve-submit');
+      const rejectSubmit = actionsEl.querySelector('.js-reject-submit');
+
+      for (const cancelBtn of Array.from(actionsEl.querySelectorAll('.js-drawer-cancel'))) {
+        cancelBtn.addEventListener('click', function () {
+          if (approveDrawer) approveDrawer.hidden = true;
+          if (rejectDrawer) rejectDrawer.hidden = true;
+        });
+      }
+
+      if (approveToggle && approveDrawer) {
+        approveToggle.addEventListener('click', function () {
+          if (rejectDrawer) rejectDrawer.hidden = true;
+          approveDrawer.hidden = !approveDrawer.hidden;
+        });
+      }
+
+      if (rejectToggle && rejectDrawer) {
+        rejectToggle.addEventListener('click', function () {
+          if (approveDrawer) approveDrawer.hidden = true;
+          rejectDrawer.hidden = !rejectDrawer.hidden;
+        });
+      }
+
+      if (replayBtn) {
+        replayBtn.addEventListener('click', async function () {
+          const key = replayBtn.getAttribute('data-key') || '';
+          const runId = actionsEl.getAttribute('data-run-id') || key;
+          if (mode === 'static' || window.location.protocol === 'file:') {
+            showStatus(
+              actionsEl,
+              'Offline static report. Run locally: npx tsx src/cli.ts replay --state-dir <stateDir> --run-id ' + runId,
+              false,
+            );
+            return;
+          }
+          replayBtn.disabled = true;
+          const cardKind = actionsEl.getAttribute('data-evidence-kind') || 'behavioral_replay';
+          showStatus(
+            actionsEl,
+            cardKind === 'behavioral_replay'
+              ? 'Running live behavioral replay on frozen evidence bundle...'
+              : 'Running frozen static re-check and public tests...',
+            false,
+          );
+          try {
+            const data = await postAction('/api/morning/replay/' + encodeURIComponent(key), {});
+            const r = data.replay;
+            const isBeh = (r.evidenceKind || 'behavioral_replay') === 'behavioral_replay';
+            const summary = isBeh
+              ? 'Behavioral replay ' + r.replayId +
+                ' complete · verdict: ' + r.differentialVerdict +
+                ' · receipt valid: ' + String(data.receiptVerification.valid) +
+                ' · base: ' + (r.base.independentEvidencePassed ? 'PASS' : 'FAIL (reproduced)') +
+                ' · head: ' + (r.head.independentEvidencePassed ? 'PASS (fixed)' : 'FAIL') +
+                ' · public tests: ' + ((r.head.publicTestsOutcome === 'not_run' || String(r.head.publicTestsSummary || '').indexOf('No test files specified') === 0 || String(r.head.publicTestsSummary || '').indexOf('No matching test files') === 0) ? 'NOT RUN' : (r.head.publicTestsPassed ? 'PASS' : 'FAIL'))
+              : 'Static re-check ' + r.replayId +
+                ' complete · flagged construct ' + (r.head.independentEvidencePassed ? 'removed' : 'still present') +
+                ' · receipt valid: ' + String(data.receiptVerification.valid) +
+                ' · public tests: ' + ((r.head.publicTestsOutcome === 'not_run' || String(r.head.publicTestsSummary || '').indexOf('No test files specified') === 0 || String(r.head.publicTestsSummary || '').indexOf('No matching test files') === 0) ? 'NOT RUN' : (r.head.publicTestsPassed ? 'PASS' : 'FAIL'));
+            showStatus(actionsEl, summary, r.differentialVerdict !== 'fixed');
+          } catch (err) {
+            showStatus(actionsEl, 'Replay failed: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            replayBtn.disabled = false;
+          }
+        });
+      }
+
+      if (approveSubmit) {
+        approveSubmit.addEventListener('click', async function () {
+          const check = actionsEl.querySelector('.js-approve-check');
+          const noteInput = actionsEl.querySelector('.js-approve-note');
+          if (!check || !check.checked) {
+            showStatus(actionsEl, 'Please tick the confirmation checkbox before marking the PR ready.', true);
+            return;
+          }
+          const key = approveSubmit.getAttribute('data-key') || '';
+          const head = approveSubmit.getAttribute('data-head') || '';
+          approveSubmit.disabled = true;
+          showStatus(actionsEl, 'Verifying live PR head SHA against receipt and marking draft PR ready...', false);
+          try {
+            const data = await postAction('/api/morning/approve/' + encodeURIComponent(key), {
+              confirm: true,
+              expectedHeadCommit: head,
+              note: noteInput ? noteInput.value : '',
+            });
+            showStatus(
+              actionsEl,
+              'Approved: PR #' + data.prNumber + ' marked ready for review (never merged). Audit ID: ' + data.decision.decisionId,
+              false,
+            );
+            if (approveDrawer) approveDrawer.hidden = true;
+            setTimeout(function () { window.location.reload(); }, 900);
+          } catch (err) {
+            showStatus(actionsEl, 'Approve refused: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            approveSubmit.disabled = false;
+          }
+        });
+      }
+
+      if (rejectSubmit) {
+        rejectSubmit.addEventListener('click', async function () {
+          const reasonEl = actionsEl.querySelector('.js-reject-reason');
+          const reason = reasonEl ? String(reasonEl.value || '').trim() : '';
+          if (!reason) {
+            showStatus(actionsEl, 'Please enter a rejection reason.', true);
+            return;
+          }
+          const key = rejectSubmit.getAttribute('data-key') || '';
+          rejectSubmit.disabled = true;
+          showStatus(actionsEl, 'Recording rejection in SQLite audit ledger...', false);
+          try {
+            const data = await postAction('/api/morning/reject/' + encodeURIComponent(key), {
+              reason: reason,
+            });
+            showStatus(
+              actionsEl,
+              'Rejected (PR stays ' + data.prState + '). Audit ID: ' + data.decision.decisionId,
+              false,
+            );
+            if (rejectDrawer) rejectDrawer.hidden = true;
+            setTimeout(function () { window.location.reload(); }, 900);
+          } catch (err) {
+            showStatus(actionsEl, 'Reject failed: ' + (err instanceof Error ? err.message : String(err)), true);
+          } finally {
+            rejectSubmit.disabled = false;
+          }
+        });
+      }
+    }
+  })();
+  </script>
+</body>
+</html>

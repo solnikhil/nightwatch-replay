@@ -18,6 +18,7 @@ runs/*/*/**
 # Sensitive and live state exclusions also apply inside runs/.
 .env
 .env.*
+!/.env.example
 *.pem
 *.key
 *.pfx

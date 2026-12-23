@@ -65,7 +65,7 @@ Executed read-only via `git archive` against base `71b7be542490` and each PR's r
 
 ## 4. Preserved vs Added Evidence Files
 
-- **Original files kept unmodified:** `morning-report.html`, `morning-report.json`, `ledger-summary.json`, `spend-ledger.json`, `shift-log.jsonl`, `crash-resume-timeline.md`, and the raw `.nightwatch-trial-20261222-1h/` state directory.
+- **Original files kept unmodified at audit time** (the published shift log subsequently replaced the local workspace prefix with `<workspace>`): `morning-report.html`, `morning-report.json`, `ledger-summary.json`, `spend-ledger.json`, `shift-log.jsonl`, `crash-resume-timeline.md`, and the raw `.nightwatch-trial-20261222-1h/` state directory.
 - **Added correction files:**
   - `docs/evidence/trial-20261222-1h/CORRECTION.md` (this document)
   - `docs/evidence/trial-20261222-1h/morning-report.corrected.html`

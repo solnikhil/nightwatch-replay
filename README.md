@@ -3,10 +3,18 @@
 Nightwatch Replay is a durable six-role **Omega Crew** for overnight maintenance: it triages low-risk findings and flaky suites, runs budget-capped headless **Tirion** repairs, verifies candidates independently, and records draft PR outcomes and a 9 AM Morning Report. Built for **Windows + Node 24 (no Docker)**.
 
 > **Evidence Integrity Notices (`CORRECTION.md`):**
-> - **1h Trial (`trial-20261222-1h`):** An independent audit of our initial 1-hour live trial (verifier `0.1.0`) uncovered a synthetic proxy timing loop in `typescript:S8786` minimization, static rule re-checks presented with behavioral replay labels, and stale Sonar gate text in PR bodies. All three defects were fixed in verifier `nightwatch-replay/0.2.0`, every trial PR body (#2–#17) was corrected against real base-vs-head re-verification, and the unmodified original trial artifacts plus full correction audit remain preserved in [`docs/evidence/trial-20261222-1h/CORRECTION.md`](docs/evidence/trial-20261222-1h/CORRECTION.md).
+> - **1h Trial (`trial-20261222-1h`):** An independent audit of our initial 1-hour live trial (verifier `0.1.0`) uncovered a synthetic proxy timing loop in `typescript:S8786` minimization, static rule re-checks presented with behavioral replay labels, and stale Sonar gate text in PR bodies. All three defects were fixed in verifier `nightwatch-replay/0.2.0`, every trial PR body (#2–#17) was corrected against real base-vs-head re-verification, and the original trial artifacts (with the path redaction described below) plus full correction audit remain preserved in [`docs/evidence/trial-20261222-1h/CORRECTION.md`](docs/evidence/trial-20261222-1h/CORRECTION.md).
 > - **Work-Lanes Smoke (`lanes-smoke-20261222`):** A pre-launch review uncovered finding-specific pre-written tests in Lane A (`deterministic_author` / mislabeled `human_authored` for `typescript:S2871`, actually written pre-shift by developer AI agent Gemini Neon -> `developer_agent_authored`), `performance.now()` timing assertions eligible for PR commits, and an ordering-preference claim on `S2871` without an independent consumer/doc source. Original smoke files are preserved unmodified alongside [`docs/evidence/lanes-smoke-20261222/CORRECTION.md`](docs/evidence/lanes-smoke-20261222/CORRECTION.md) and [`lane-a-smoke-results.corrected.json`](docs/evidence/lanes-smoke-20261222/lane-a-smoke-results.corrected.json), and all fixes are verified in [`docs/evidence/lanes-smoke-fix-20261222/`](docs/evidence/lanes-smoke-fix-20261222/).
 
 ---
+
+## Night Shift evidence
+
+[Run log and corrected reports](runs/README.md) · [Submission kit and recording plan](docs/submission-kit.md) · [Umami draft PRs](https://github.com/solnikhil/umami/pulls) · [SonarQube Cloud](https://sonarcloud.io/dashboard?id=solnikhil_nightwatch-replay)
+
+On December 23 the crew ran unattended for 6h 30m with two automated restarts. It produced four static rechecks, all left in draft. No public tests were selected for those repairs. The behavioral replay command below uses separate earlier examples.
+
+**Privacy note.** Three archived shift logs (smoke, lanes-smoke-fix and the one-hour trial) use `<workspace>` in place of the local checkout parent. This is the only change to those log copies. The original correction notices describe the evidence at the time of each audit.
 
 ## What Nightwatch Replay Does
 
@@ -111,6 +119,8 @@ These archived artifacts document runs and PRs from before the six-role crew cut
   - **Tirion CLI** (`tirion.exe`) with a configured provider profile (e.g. `claude_code`).
   - **GitHub CLI (`gh`)** authenticated with `repo` scope for `--publish github`.
   - A clean local reference checkout of the target repo (e.g. `../umami-reference` with dependencies installed via `pnpm install --frozen-lockfile`; see [`tools/BASELINE.md`](tools/BASELINE.md)).
+
+See [the environment reference](.env.example) for optional controller credentials. The CLI reads the process environment directly.
 
 ### Install, Build & Verify (Clean-Room)
 
