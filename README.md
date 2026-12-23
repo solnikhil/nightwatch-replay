@@ -157,10 +157,9 @@ Run this in PowerShell from an empty folder with a short path, such as `C:\nw`:
 git clone https://github.com/solnikhil/nightwatch-replay.git
 git -c core.longpaths=true clone https://github.com/solnikhil/umami.git umami-reference
 
-# Umami only installs with pnpm 12.3.4. This keeps it out of your global tools.
-npm install --prefix pnpm-tool pnpm@12.3.4
+# Umami only installs with pnpm 12.3.4. Corepack comes with Node 24 and runs that exact version.
 Set-Location umami-reference
-..\pnpm-tool\node_modules\.bin\pnpm.cmd install --frozen-lockfile
+corepack pnpm@12.3.4 install --frozen-lockfile
 
 Set-Location ..\nightwatch-replay
 npm ci
@@ -168,7 +167,7 @@ npm run build
 npm run e2e -- --repo ..\umami-reference
 ```
 
-The output should show `"passed": true` and `"differentialVerdict": "fixed"` twice. If it says `not_reproduced_on_base`, Umami's dependencies are probably missing, so check that the `pnpm.cmd install` step succeeded.
+The output should show `"passed": true` and `"differentialVerdict": "fixed"` twice. If it says `not_reproduced_on_base`, Umami's dependencies are probably missing, so check that the `corepack` step succeeded.
 
 ### 2. Pre-Flight Check Before an Unattended Shift
 
