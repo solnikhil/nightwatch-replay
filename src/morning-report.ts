@@ -632,9 +632,10 @@ export function parseDiffStatSummary(diffStat: string | null | undefined): {
       diffStat: null,
     };
   }
-  const filesMatch = /(\d+)\s+files?\s+changed/.exec(diffStat);
-  const insMatch = /(\d+)\s+insertions?\(\+\)/.exec(diffStat);
-  const delMatch = /(\d+)\s+deletions?\(-\)/.exec(diffStat);
+  // Bounded repeats keep these linear on long input.
+  const filesMatch = /(\d{1,9})\s{1,4}files?\s{1,4}changed/.exec(diffStat);
+  const insMatch = /(\d{1,9})\s{1,4}insertions?\(\+\)/.exec(diffStat);
+  const delMatch = /(\d{1,9})\s{1,4}deletions?\(-\)/.exec(diffStat);
   const filesChanged = filesMatch ? Number.parseInt(filesMatch[1], 10) : null;
   const insertions = insMatch ? Number.parseInt(insMatch[1], 10) : 0;
   const deletions = delMatch ? Number.parseInt(delMatch[1], 10) : 0;
@@ -665,8 +666,8 @@ function parsePublicTestsSummary(summary: string | null | undefined): {
 
   if (testsLineMatch) {
     const line = testsLineMatch[1];
-    const passMatch = /(\d+)\s+passed/.exec(line);
-    const failMatch = /(\d+)\s+failed/.exec(line);
+    const passMatch = /(\d{1,9})\s{1,4}passed/.exec(line);
+    const failMatch = /(\d{1,9})\s{1,4}failed/.exec(line);
     if (passMatch) passedCount = Number.parseInt(passMatch[1], 10);
     if (failMatch) failedCount = Number.parseInt(failMatch[1], 10);
   }
