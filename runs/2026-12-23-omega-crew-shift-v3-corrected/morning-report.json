@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-23T13:40:24.130Z",
+  "generatedAt": "2026-12-23T13:56:22.891Z",
   "shiftSummary": {
     "isShift": true,
     "shiftWindow": {
@@ -816,6 +816,7 @@
   ],
   "attention": {
     "headline": "Good morning. Nothing is ready to merge, and here is why.",
+    "facts": "Ran for 6h 30m · 2 restarts · about $0.73 of a $8.00 limit spent on AI",
     "items": [
       {
         "tone": "info",

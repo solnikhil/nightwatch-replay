@@ -764,6 +764,7 @@ function renderAttention(attention: MorningAttention | undefined): string {
   return `
   <section class="panel attention" aria-label="What needs you">
     <h2>${safeText(attention.headline)}</h2>
+    ${attention.facts ? `<p class="attention-facts">${safeText(attention.facts)}</p>` : ''}
     <ul>${attention.items.map((item) => `<li class="attention-${item.tone}"><strong>${safeText(item.title)}</strong><span>${safeText(item.detail)}</span></li>`).join('')}</ul>
   </section>`;
 }
@@ -1199,6 +1200,7 @@ const MORNING_REPORT_CSS = `
   }
   .attention { border-color: var(--accent); padding: 18px; }
   .attention h2 { font-size: 22px; line-height: 1.3; margin: 0 0 12px; }
+  .attention .attention-facts { margin: -6px 0 14px; color: var(--muted); }
   .attention ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .attention li { border-left: 4px solid var(--muted); padding: 4px 0 4px 12px; }
   .attention li span { display: block; color: var(--muted); }

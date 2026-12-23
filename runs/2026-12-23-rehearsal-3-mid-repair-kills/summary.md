@@ -2,6 +2,8 @@
 ended: deadline
 
 ## Good morning. Nothing is ready to merge, and here is why.
+Ran for 0h 30m · 2 restarts · about $0.60 of a $1.50 limit spent on AI.
+
 - **3 repairs in the queue, 0 ready to approve.** SonarQube passed 3 of 3 on the exact commit. No public test ran for 3 of 3, so those stay in draft.
 
 ## Problems

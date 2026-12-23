@@ -17,6 +17,8 @@ export interface AttentionItem {
 
 export interface MorningAttention {
   readonly headline: string;
+  /** Length, restarts and spend. Empty when no shift was recorded. */
+  readonly facts: string;
   readonly items: readonly AttentionItem[];
 }
 
@@ -95,6 +97,18 @@ function driftItem(data: Source): AttentionItem | undefined {
   };
 }
 
+function runFacts(summary: Source['shiftSummary']): string {
+  if (!summary.isShift || !summary.shiftWindow.durationMs) return '';
+  const minutes = Math.round(summary.shiftWindow.durationMs / 60_000);
+  const { totalSettledUsd, totalCapUsd } = summary.spend;
+  const cap = totalCapUsd === null ? '' : ` of a $${totalCapUsd.toFixed(2)} limit`;
+  return [
+    `Ran for ${Math.floor(minutes / 60)}h ${minutes % 60}m`,
+    plural(summary.recoveries.controllerRestartCount ?? 0, 'restart'),
+    `about $${totalSettledUsd.toFixed(2)}${cap} spent on AI`,
+  ].join(' · ');
+}
+
 export function buildMorningAttention(data: Source): MorningAttention {
   const ready = data.shiftSummary.counts.readyForApproval;
   const notes = (data.reviewNotes ?? []).map((n): AttentionItem => ({
@@ -107,6 +121,7 @@ export function buildMorningAttention(data: Source): MorningAttention {
   );
   return {
     headline: ready > 0 ? `Good morning. ${plural(ready, 'repair')} ready for your decision.` : 'Good morning. Nothing is ready to merge, and here is why.',
+    facts: runFacts(data.shiftSummary),
     items,
   };
 }

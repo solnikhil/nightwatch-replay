@@ -18,6 +18,14 @@ If you run long, cut the architecture segment.
 
 Run these from the repository root in PowerShell, after `npm ci` and `npm run build`.
 
+The commands print temporary paths, which contain your Windows username. To keep it off screen, run this first in the same window:
+
+```powershell
+New-Item -ItemType Directory -Force C:\nw-demo | Out-Null
+$env:TEMP = $env:TMP = 'C:\nw-demo'
+function prompt { '> ' }
+```
+
 ```powershell
 # Replay two frozen bugs. No AI spend, no PRs.
 npm run e2e -- --repo ..\umami-reference

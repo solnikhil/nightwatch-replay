@@ -266,7 +266,7 @@ export function renderCrewSummaryMarkdown(activity: CrewActivity, attention?: Mo
       : [];
   return [
     `# Crew run ${runId}`, `ended: ${ended}`,
-    ...(attention ? ['', `## ${attention.headline}`, ...attention.items.map((item) => `- **${item.title}.** ${inline(item.detail)}`)] : []),
+    ...(attention ? ['', `## ${attention.headline}`, ...(attention.facts ? [`${attention.facts}.`, ''] : []), ...attention.items.map((item) => `- **${item.title}.** ${inline(item.detail)}`)] : []),
     '', '## Problems',
     ...(problems.length ? groupProblems(problems).map((p) => `- ${p.kind} ${p.target}: ${p.headline}`) : ['- None recorded']),
     '', '## Time totals',

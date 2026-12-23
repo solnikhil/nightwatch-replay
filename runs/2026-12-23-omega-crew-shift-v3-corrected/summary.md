@@ -2,6 +2,8 @@
 ended: deadline
 
 ## Good morning. Nothing is ready to merge, and here is why.
+Ran for 6h 30m · 2 restarts · about $0.73 of a $8.00 limit spent on AI.
+
 - **4 repairs in the queue, 0 ready to approve.** SonarQube passed 4 of 4 on the exact commit. No public test ran for 4 of 4, so those stay in draft.
 - **Do not approve PR #50.** The patch makes tracking calls that used to run together wait for each other. If one is rejected, the later events are never sent. SonarQube still passed it. (Added after the shift by a Claude Code audit, 2026-12-23.)
 - **src/tracker/index.test.ts is flaky.** Failures by timezone: UTC 11/105, Asia/Kolkata 10/105, America/New_York 14/105.

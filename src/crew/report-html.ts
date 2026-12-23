@@ -45,7 +45,7 @@ export function renderCrewActivity(activity: CrewActivity, text: Text): string {
     <h2>Crew Activity</h2>
     <p>Run ${text(runId)} · ended: ${text(ended)} · started ${text(new Date(activity.startedAtMs).toISOString())} · deadline ${text(new Date(activity.deadlineMs).toISOString())}${elapsedPart}${repairPart}</p>
     <h3>Problems first</h3>
-    ${problems.length ? `<ul>${groupProblems(problems).map((p) => renderProblem(p, text)).join('')}</ul>` : '<p>No problems recorded.</p>'}
+    ${problems.length ? `<details><summary>Every recorded problem (${text(groupProblems(problems).length)})</summary><ul>${groupProblems(problems).map((p) => renderProblem(p, text)).join('')}</ul></details>` : '<p>No problems recorded.</p>'}
     ${activity.time ? `<h3>Time totals</h3><p>${text(timeSummary(activity.time, elapsedMs))}</p>` : ''}
     ${restartsHtml}
     ${activity.watcher ? `<h3>Watcher activity</h3><p>${text(watcherSummary(activity.watcher))}</p>` : ''}
